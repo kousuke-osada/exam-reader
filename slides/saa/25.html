@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<title>DNS・ルーティング Route 53（SAA Domain 2 T5）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:17px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv text.mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 到着したら消える点（data-b で到着の割合を決めたとき用） */
+  @keyframes endsW{0%{opacity:0}5%,79%{opacity:1}85%,100%{opacity:0}}
+  @keyframes endsH{0%{opacity:0}5%,46%{opacity:1}52%,100%{opacity:0}}
+
+  /* 4. 加重：重みのメーターと枝の太さが 90:10 → 50:50 に動く */
+  #m4{transform:scaleX(.9);transform-origin:255px 155px}
+  .slide.active #m4{animation:m4 1.6s ease-in-out 10.6s both}
+  @keyframes m4{from{transform:scaleX(.9)}to{transform:scaleX(.5)}}
+  #p4a{stroke-width:16} #p4b{stroke-width:2.5}
+  .slide.active #p4a{animation:p4a 1.6s ease-in-out 10.6s both}
+  .slide.active #p4b{animation:p4b 1.6s ease-in-out 10.6s both}
+  @keyframes p4a{from{stroke-width:16}to{stroke-width:9}}
+  @keyframes p4b{from{stroke-width:2.5}to{stroke-width:9}}
+
+  /* 9. CNAME の札：置き場に入ろうとして、弾き返される */
+  #cn9{opacity:0}
+  .slide.active #cn9{animation:cn9 2.4s ease-in-out 4.4s both}
+  @keyframes cn9{0%{opacity:0;transform:translateY(-14px)}12%{opacity:1;transform:none}30%{transform:none}
+    55%{transform:translateY(104px)}76%{transform:translateY(-12px)}100%{opacity:1;transform:none}}
+
+  /* 6. 4枚のカード */
+  .pcs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .pc{display:flex;gap:16px;align-items:center;background:#131d2b;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:20px 16px}
+  .pc svg.pg{width:150px;height:100px;flex:none;overflow:hidden}
+  .pc .tx{flex:1;min-width:0}
+  .pc b{display:block;font-size:24px;line-height:1.35}
+  .pc b i{font-style:normal;display:inline-block;border:2px solid var(--c);color:var(--c);border-radius:999px;padding:0 10px;font-size:18px;margin-left:10px;vertical-align:3px}
+  .pc p{font-size:22px;line-height:1.4;margin-top:2px}
+  .pc em{display:block;font-style:normal;font-size:20px;line-height:1.4;color:var(--sub);margin-top:2px}
+  .pc em s{text-decoration:none;color:var(--accent);font-weight:700}
+  .pg .rg{transform-origin:26px 50px;transform:scale(0);opacity:0}
+  .slide.active .pg .rg{animation:rg 2s ease-out var(--a) infinite}
+  @keyframes rg{0%{transform:scale(0);opacity:.9}100%{transform:scale(1);opacity:0}}
+
+  /* 7. 汎用ルールの2列 */
+  .rl2{display:flex;gap:18px;margin-top:10px}
+  .rc{flex:1;display:flex;align-items:center;gap:14px;background:#131d2b;border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+  .rc svg{width:170px;height:64px;flex:none}
+  .rc p{font-size:20px;line-height:1.4}
+  .rc p b{display:block;font-size:22px}
+
+  /* 10. ★の札 */
+  .row10{display:flex;gap:32px;align-items:center}
+  .bdgs{display:flex;flex-direction:column;gap:14px;width:440px;flex:none}
+  .bdg{border:2px solid var(--accent);background:rgba(255,153,0,.08);border-radius:12px;padding:10px 16px}
+  .bdg b{display:block;font-size:22px;color:var(--accent);line-height:1.4}
+  .bdg small{display:block;font-size:18px;line-height:1.45;color:var(--text)}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  th.vp{color:var(--blue)} th.dx{color:var(--green)} th.pr{color:var(--blue)} th.tg{color:var(--purple)}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  td.c2{width:440px}
+  table.tt td,table.tt th{padding:9px 16px}
+  .slide.active tr.hot td{animation:hot .6s forwards;animation-delay:var(--h,0s)}
+  @keyframes hot{to{background:rgba(255,153,0,.13)}}
+  table.t11{font-size:20px}
+  table.t11 td,table.t11 th{padding:8px 16px}
+  table.t11 td:first-child{white-space:normal;width:310px}
+  table.t11 td.c2{width:470px}
+  table.t11 small{font-size:18px;color:var(--sub);font-weight:400}
+
+  /* 問題文 → 正解 */
+  .laws{display:flex;flex-direction:column;gap:10px}
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  .laws .q{font-size:22px;padding:9px 18px;line-height:1.4}
+  .laws .an{font-size:22px;padding:7px 14px;width:var(--aw,380px)}
+  .laws .an.tg{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+  .laws .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+
+  /* まとめ */
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .nx.rule .base{width:440px;font-size:22px;line-height:1.45}
+  .nx.rule .topic{font-size:22px;line-height:1.45;font-weight:400;border-color:var(--line);background:var(--panel)}
+  .nx.rule .topic b{margin-right:0}
+  .nx.rule .topic b.r{color:var(--red)}
+  .endl{margin-top:26px;font-size:24px;font-weight:700}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 2 ｜ T5</div>
+    <h1 class="r" style="--d:.3s;font-size:72px">DNS・ルーティング（Route 53）</h1>
+    <p class="r" style="--d:.9s">平常時にトラフィックがどう流れるかで切り分ける</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">ルーティングポリシー</div><div class="r" style="--d:2.1s">Alias</div>
+      <div class="r" style="--d:2.4s">CNAME</div><div class="r" style="--d:2.7s">ヘルスチェック</div>
+    </div>
+    <p class="src r" style="--d:3.4s">対応：SAA_Domain2_Resilience.md T5</p>
+  </section>
+
+  <!-- 2 Route 53 の役割 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 1 ｜ AWSのDNSサービス</div>
+    <h1 class="r h1s" style="--d:.3s">Route 53 の役割</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="ユーザーがexample.comはどこかと尋ね、Route 53がIPアドレスを答え、ユーザーはそのIPアドレスのサーバーへ接続する。Route 53にはヘルスチェックによる自動迂回と高度なルーティング制御もある">
+      <!-- 通り道 -->
+      <line class="ln" x1="170" y1="66" x2="980" y2="66"/>
+      <polyline class="ln" points="150,118 232,193 398,193"/>
+      <!-- ユーザー -->
+      <circle class="usr" cx="100" cy="30" r="20"/>
+      <path class="usr" d="M58,112 Q58,62 100,62 Q142,62 142,112 Z"/>
+      <text x="100" y="142" font-size="20" font-weight="700" text-anchor="middle">ユーザー</text>
+      <!-- サーバー -->
+      <rect class="bx" x="985" y="12" width="160" height="108" rx="10"/>
+      <line x1="1005" y1="44" x2="1125" y2="44" stroke="#3ecf8e" stroke-width="2"/>
+      <line x1="1005" y1="68" x2="1125" y2="68" stroke="#3ecf8e" stroke-width="2"/>
+      <line x1="1005" y1="92" x2="1125" y2="92" stroke="#3ecf8e" stroke-width="2"/>
+      <text x="1065" y="148" font-size="20" font-weight="700" text-anchor="middle">サーバー</text>
+      <text x="1065" y="176" font-size="18" text-anchor="middle" style="fill:#9fb0c6">203.0.113.10（例）</text>
+      <!-- 問い合わせ → 答え → 接続 -->
+      <circle class="dot tk" r="8" data-path="150,118 232,193 398,193" data-anim="1.4s ease-in-out 2s 1"/>
+      <circle class="dot" r="8" data-path="398,193 232,193 150,118" data-anim="1.4s ease-in-out 3.6s 1"/>
+      <circle class="dot" r="8" data-path="172,66 980,66" data-anim="2.2s linear 5.6s infinite"/>
+      <circle class="dot" r="8" data-path="172,66 980,66" data-anim="2.2s linear 6.3s infinite"/>
+      <circle class="dot" r="8" data-path="172,66 980,66" data-anim="2.2s linear 7s infinite"/>
+      <text class="ap" style="--a:5.4s;fill:#9fb0c6" x="576" y="52" font-size="18" font-weight="700" text-anchor="middle">そのIPアドレスのサーバーへ接続</text>
+      <!-- Route 53 -->
+      <rect x="400" y="150" width="352" height="88" rx="12" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+      <text x="576" y="188" font-size="26" font-weight="700" text-anchor="middle" style="fill:#b78cff">Route 53</text>
+      <text x="576" y="220" font-size="18" text-anchor="middle">AWSのDNSサービス</text>
+      <!-- 吹き出し -->
+      <g class="aph" style="--a:1.4s;--z:4.3s"><rect data-fit="14" fill="#172233" stroke="#9fb0c6" stroke-width="2"/>
+        <text x="318" y="119" font-size="20" font-weight="700" text-anchor="middle">example.com はどこ？</text></g>
+      <g class="ap" style="--a:4.6s"><rect data-fit="14" fill="#13261f" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="318" y="119" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">203.0.113.10 です（例）</text></g>
+      <!-- 3つの役割 -->
+      <g class="drop" style="--a:7.4s"><polyline points="576,238 576,248 202,248 202,258" fill="none" stroke="#3ecf8e" stroke-width="2"/>
+        <rect data-fit="14" fill="#13261f" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="202" y="284" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ドメイン名 → IPアドレスの変換</text></g>
+      <g class="drop" style="--a:10.2s"><polyline points="576,248 603,248 603,258" fill="none" stroke="#ff9900" stroke-width="2"/>
+        <rect data-fit="14" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="603" y="284" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">＋ ヘルスチェックによる障害時の自動迂回</text></g>
+      <g class="drop" style="--a:12.6s"><polyline points="603,248 977,248 977,258" fill="none" stroke="#ff9900" stroke-width="2"/>
+        <rect data-fit="14" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="977" y="284" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">＋ 高度なルーティング制御</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:15s"><span>ここがポイント</span>Route 53 は「名前 → IP」を答えるだけではない。どのIPを答えるかを状況で変えられる。それが次から見るルーティングポリシー。</div>
+  </section>
+
+  <!-- 3 フェイルオーバー（等角図） -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">Step 2 ｜ ルーティングポリシー</div>
+        <h1 class="r" style="--d:.3s">フェイルオーバー：落ちたら予備へ</h1>
+        <ul class="terms">
+          <li class="ok r" style="--d:2.6s"><b class="g">平常時はメイン1か所へ</b>予備には流さない</li>
+          <li class="ng r" style="--d:13.6s"><b class="r">メインが落ちたら</b>ヘルスチェックで検知 → 予備へ</li>
+        </ul>
+        <div class="why r" style="--d:19.4s"><span>ここがポイント</span>使いどき：アクティブ/スタンバイのDR構成。平常時は1か所に寄せ、障害時だけ<i class="nw">切り替える</i>のが他のポリシーとの違い。</div>
+      </div>
+      <div class="slot"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左奥にメイン、右奥に予備のサーバー。手前のユーザーの通信は平常時はすべてメインへ流れる。Route 53のヘルスチェックがメインの応答なしを検知すると、通信は予備へ切り替わる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 加重 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">Step 2 ｜ ルーティングポリシー</div>
+    <h1 class="r h1s" style="--d:.3s">加重：割合で振り分ける</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 290" height="290" xmlns="http://www.w3.org/2000/svg" aria-label="Route 53がトラフィックを現行バージョンに90%、新バージョンに10%で振り分ける。その後、割合を例えば50対50へと動かして新バージョンへ徐々に流す">
+      <rect class="usr" x="0" y="100" width="150" height="80" rx="10"/>
+      <text x="75" y="148" font-size="22" font-weight="700" text-anchor="middle">ユーザー</text>
+      <line class="ln" x1="150" y1="140" x2="230" y2="140"/>
+      <polyline id="p4a" points="510,140 600,140 680,50 820,50" fill="none" stroke="#3ecf8e" stroke-opacity=".4" stroke-linejoin="round"/>
+      <polyline id="p4b" points="600,140 680,230 820,230" fill="none" stroke="#ff9900" stroke-opacity=".5" stroke-linejoin="round"/>
+      <!-- 点：前半は10個のうち1個だけ新へ（90:10）、後半は2個に1個（50:50） -->
+      <g id="d4"></g>
+      <!-- Route 53 と重みのメーター -->
+      <rect x="230" y="70" width="280" height="140" rx="12" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+      <text x="370" y="110" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">Route 53</text>
+      <rect x="255" y="142" width="230" height="26" rx="4" fill="#ff9900"/>
+      <rect id="m4" x="255" y="142" width="230" height="26" rx="4" fill="#3ecf8e"/>
+      <text x="255" y="196" font-size="18" font-weight="700" style="fill:#3ecf8e">現行</text>
+      <text x="485" y="196" font-size="18" font-weight="700" text-anchor="end" style="fill:#ffb84d">新</text>
+      <!-- 行き先 -->
+      <rect x="820" y="10" width="332" height="80" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+      <text x="986" y="58" font-size="22" font-weight="700" text-anchor="middle">現行バージョン</text>
+      <rect x="820" y="190" width="332" height="80" rx="12" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+      <text x="986" y="238" font-size="22" font-weight="700" text-anchor="middle">新バージョン</text>
+      <!-- 割合 -->
+      <text class="aph" style="--a:2s;--z:10.8s;fill:#3ecf8e" x="750" y="36" font-size="30" font-weight="700" text-anchor="middle">90%</text>
+      <text class="aph" style="--a:2.4s;--z:10.8s;fill:#ffb84d" x="750" y="268" font-size="30" font-weight="700" text-anchor="middle">10%</text>
+      <text class="ap" style="--a:11.6s;fill:#3ecf8e" x="750" y="36" font-size="30" font-weight="700" text-anchor="middle">50%</text>
+      <text class="ap" style="--a:11.6s;fill:#ffb84d" x="750" y="268" font-size="30" font-weight="700" text-anchor="middle">50%</text>
+      <g class="drop" style="--a:12.2s"><rect data-fit="14" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="370" y="254" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">例：90:10 → 50:50 と徐々に</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:14.2s"><span>ここがポイント</span>使いどき：カナリアリリース・A/Bテスト。割合を変えるだけで、新バージョンへ流す量を少しずつ増やせる。</div>
+  </section>
+
+  <!-- 5 レイテンシー -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">Step 2 ｜ ルーティングポリシー</div>
+    <h1 class="r h1s" style="--d:.3s">レイテンシー：最も遅延の少ないリージョンへ</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="2人のユーザーと2つのリージョン。それぞれのユーザーは、遅延の小さい方のリージョンへ誘導される">
+      <!-- リージョン -->
+      <rect x="40" y="0" width="280" height="96" rx="12" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+      <text x="180" y="42" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">リージョンA</text>
+      <text x="180" y="74" font-size="18" text-anchor="middle" style="fill:#9fb0c6">（例：東京）</text>
+      <rect x="832" y="0" width="280" height="96" rx="12" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+      <text x="972" y="42" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">リージョンB</text>
+      <text x="972" y="74" font-size="18" text-anchor="middle" style="fill:#9fb0c6">（例：欧州）</text>
+      <!-- 候補の線（ユーザー1） -->
+      <g class="ap" style="--a:1.8s"><line class="ln" x1="180" y1="212" x2="180" y2="98"/></g>
+      <g class="dimv" style="--a:4.2s"><g class="ap" style="--a:1.8s"><line class="ln" x1="196" y1="216" x2="846" y2="98"/></g>
+        <g class="ap" style="--a:3s"><rect data-fit="12" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/>
+          <text x="358" y="193" font-size="18" font-weight="700" text-anchor="middle">例：200ms</text></g></g>
+      <!-- 候補の線（ユーザー2） -->
+      <g class="ap" style="--a:1.8s"><line class="ln" x1="972" y1="212" x2="972" y2="98"/></g>
+      <g class="dimv" style="--a:7.8s"><g class="ap" style="--a:1.8s"><line class="ln" x1="956" y1="216" x2="306" y2="98"/></g>
+        <g class="ap" style="--a:6.4s"><rect data-fit="12" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/>
+          <text x="794" y="193" font-size="18" font-weight="700" text-anchor="middle">例：200ms</text></g></g>
+      <!-- 選ばれた線と点 -->
+      <g class="ap" style="--a:3.8s"><line class="glw" style="--a:4.2s" x1="180" y1="212" x2="180" y2="98" stroke="#3ecf8e" stroke-width="5"/></g>
+      <g class="ap" style="--a:7.4s"><line class="glw" style="--a:7.8s" x1="972" y1="212" x2="972" y2="98" stroke="#3ecf8e" stroke-width="5"/></g>
+      <circle class="dot" r="8" data-path="180,210 180,100" data-anim="1.2s linear 4.2s infinite"/>
+      <circle class="dot" r="8" data-path="180,210 180,100" data-anim="1.2s linear 4.6s infinite"/>
+      <circle class="dot" r="8" data-path="180,210 180,100" data-anim="1.2s linear 5s infinite"/>
+      <circle class="dot" r="8" data-path="972,210 972,100" data-anim="1.2s linear 7.8s infinite"/>
+      <circle class="dot" r="8" data-path="972,210 972,100" data-anim="1.2s linear 8.2s infinite"/>
+      <circle class="dot" r="8" data-path="972,210 972,100" data-anim="1.2s linear 8.6s infinite"/>
+      <g class="ap" style="--a:2.6s"><rect data-fit="12" fill="#0f1722" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="180" y="161" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">例：20ms</text></g>
+      <g class="ap" style="--a:6s"><rect data-fit="12" fill="#0f1722" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="972" y="161" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">例：20ms</text></g>
+      <!-- ユーザー -->
+      <circle class="usr" cx="180" cy="234" r="16"/>
+      <path class="usr" d="M154,290 Q154,252 180,252 Q206,252 206,290 Z"/>
+      <text x="180" y="320" font-size="20" font-weight="700" text-anchor="middle">ユーザー（例：日本）</text>
+      <circle class="usr" cx="972" cy="234" r="16"/>
+      <path class="usr" d="M946,290 Q946,252 972,252 Q998,252 998,290 Z"/>
+      <text x="972" y="320" font-size="20" font-weight="700" text-anchor="middle">ユーザー（例：欧州）</text>
+      <g class="drop" style="--a:9.4s"><rect data-fit="14" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+        <text x="576" y="306" font-size="20" font-weight="700" text-anchor="middle">Route 53 は遅延の小さいリージョンを答える</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:11.6s"><span>ここがポイント</span>使いどき：複数リージョンで最速の拠点に誘導。選ぶ基準は地図上の近さではなく「遅延」。</div>
+  </section>
+
+  <!-- 6 残りの4つ -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 2 ｜ ルーティングポリシー</div>
+    <h1 class="r h1s" style="--d:.3s">地域で分ける2つと、残りの2つ</h1>
+    <div class="pcs">
+      <div class="pc r" style="--d:1s;--c:#4da3ff">
+        <svg class="fsv pg" viewBox="0 0 150 100" xmlns="http://www.w3.org/2000/svg" aria-label="国ごとの旗から、それぞれ自分の国向けのサーバーへ">
+          <line class="ln" x1="46" y1="25" x2="100" y2="25"/><line class="ln" x1="46" y1="75" x2="100" y2="75"/>
+          <line x1="16" y1="10" x2="16" y2="46" stroke="#9fb0c6" stroke-width="3"/><rect x="17" y="10" width="26" height="17" fill="#4da3ff"/>
+          <line x1="16" y1="58" x2="16" y2="94" stroke="#9fb0c6" stroke-width="3"/><rect x="17" y="58" width="26" height="17" fill="#3ecf8e"/>
+          <rect x="102" y="8" width="40" height="34" rx="5" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+          <rect x="102" y="58" width="40" height="34" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+          <circle class="dot" r="6" style="fill:#4da3ff" data-path="46,25 100,25" data-anim="1.4s linear 1.6s infinite"/>
+          <circle class="dot" r="6" data-path="46,75 100,75" data-anim="1.4s linear 2.3s infinite"/>
+        </svg>
+        <div class="tx"><b>位置情報（Geolocation）<i>地域</i></b><p>ユーザーの地域で振り分け</p><em><s>使いどき</s>　国別コンテンツ配信・法規制対応</em></div>
+      </div>
+      <div class="pc r" style="--d:4.4s;--c:#4da3ff">
+        <svg class="fsv pg" viewBox="0 0 150 100" xmlns="http://www.w3.org/2000/svg" aria-label="ユーザーから近い方のサーバーへ">
+          <circle class="rg" style="--a:5s" cx="26" cy="50" r="64" fill="none" stroke="#4da3ff" stroke-width="2.5"/>
+          <line class="ln" x1="34" y1="50" x2="64" y2="50"/>
+          <rect x="66" y="34" width="30" height="32" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+          <rect x="114" y="34" width="30" height="32" rx="5" fill="#16263a" stroke="#9fb0c6" stroke-width="2"/>
+          <text x="81" y="92" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">近</text>
+          <text x="129" y="92" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">遠</text>
+          <circle class="dot" r="6" data-path="34,50 64,50" data-anim="1s linear 5.2s infinite"/>
+          <circle cx="26" cy="50" r="9" fill="#eef3f9"/>
+        </svg>
+        <div class="tx"><b>地理的近接<i>地域</i></b><p>地理的な近さで振り分け</p><em><s>使いどき</s>　トラフィックの地理最適化</em></div>
+      </div>
+      <div class="pc r" style="--d:7.8s;--c:#b78cff">
+        <svg class="fsv pg" viewBox="0 0 150 100" xmlns="http://www.w3.org/2000/svg" aria-label="3つのうち、異常な1つを除いた健全なサーバーへランダムに">
+          <line class="ln" x1="42" y1="46" x2="106" y2="17"/><line class="ln" x1="42" y1="54" x2="106" y2="83"/>
+          <line class="ln" x1="42" y1="50" x2="106" y2="50" style="opacity:.35"/>
+          <rect x="4" y="34" width="36" height="32" rx="6" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+          <rect x="108" y="4" width="36" height="26" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+          <rect x="108" y="37" width="36" height="26" rx="5" fill="#3a1d22" stroke="#ff5d5d" stroke-width="2"/>
+          <text x="126" y="58" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">✕</text>
+          <rect x="108" y="70" width="36" height="26" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+          <circle class="dot" r="6" data-path="42,46 106,17" data-anim="3s linear 8.4s infinite" data-b="40" data-fade="endsW"/>
+          <circle class="dot" r="6" data-path="42,54 106,83" data-anim="3s linear 9s infinite" data-b="40" data-fade="endsW"/>
+          <circle class="dot" r="6" data-path="42,54 106,83" data-anim="3s linear 9.5s infinite" data-b="40" data-fade="endsW"/>
+          <circle class="dot" r="6" data-path="42,46 106,17" data-anim="3s linear 10.5s infinite" data-b="40" data-fade="endsW"/>
+        </svg>
+        <div class="tx"><b>複数値回答</b><p>複数の健全なIPをランダム返却</p><em><s>使いどき</s>　簡易的な負荷分散</em></div>
+      </div>
+      <div class="pc r" style="--d:11.2s;--c:#9fb0c6">
+        <svg class="fsv pg" viewBox="0 0 150 100" xmlns="http://www.w3.org/2000/svg" aria-label="1つのサーバーだけへ">
+          <line class="ln" x1="42" y1="50" x2="102" y2="50"/>
+          <rect x="4" y="34" width="36" height="32" rx="6" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+          <rect x="104" y="30" width="40" height="40" rx="6" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+          <circle class="dot" r="6" data-path="42,50 102,50" data-anim="1.2s linear 11.8s infinite"/>
+          <circle class="dot" r="6" data-path="42,50 102,50" data-anim="1.2s linear 12.4s infinite"/>
+        </svg>
+        <div class="tx"><b>シンプル</b><p>1つのリソースに固定</p><em><s>使いどき</s>　単純な単一構成</em></div>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:14.4s"><span>見分け方</span>位置情報は「どの国・地域か」で決める（国別配信・法規制）。地理的近接は「どれだけ近いか」で決める。</div>
+  </section>
+
+  <!-- 7 ポリシーの選び方 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 2 ｜ 試験の鉄則</div>
+    <h1 class="r h1s" style="--d:.3s">ポリシーの選び方</h1>
+    <div class="laws" style="--aw:300px">
+      <div class="law"><div class="q r" style="--d:1s">「災害時に予備サイトへ自動切替」</div><div class="ka" style="--d:1.8s"></div><div class="an" style="--d:2.2s">フェイルオーバー</div></div>
+      <div class="law"><div class="q r" style="--d:4s">「新バージョンに徐々にトラフィックを流す」</div><div class="ka" style="--d:4.8s"></div><div class="an vp" style="--d:5.2s">加重</div></div>
+      <div class="law"><div class="q r" style="--d:7s">「ユーザーを最も速いリージョンへ」</div><div class="ka" style="--d:7.8s"></div><div class="an tg" style="--d:8.2s">レイテンシー</div></div>
+    </div>
+    <div class="why w14 r" style="--d:10.6s"><span>汎用ルール</span>ポリシーは「平常時にトラフィックがどう流れるか」で切り分ける。
+      <div class="rl2">
+        <div class="rc">
+          <svg class="fsv" viewBox="0 0 170 64" style="width:170px" xmlns="http://www.w3.org/2000/svg" aria-label="平常時から2か所に分かれて流れる">
+            <line class="ln" x1="20" y1="32" x2="128" y2="14"/><line class="ln" x1="20" y1="32" x2="128" y2="50"/>
+            <circle cx="12" cy="32" r="9" fill="#eef3f9"/>
+            <rect x="130" y="2" width="36" height="24" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+            <rect x="130" y="38" width="36" height="24" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+            <circle class="dot" r="6" data-path="20,32 128,14" data-anim="1.6s linear 11.6s infinite"/>
+            <circle class="dot" r="6" data-path="20,32 128,50" data-anim="1.6s linear 12.4s infinite"/>
+          </svg>
+          <p><b class="g">平常時から分散</b>加重・レイテンシー・地理系</p>
+        </div>
+        <div class="rc">
+          <svg class="fsv" viewBox="0 0 170 64" style="width:170px" xmlns="http://www.w3.org/2000/svg" aria-label="平常時は1か所だけに流れ、予備は待機">
+            <line class="ln" x1="20" y1="32" x2="128" y2="14"/><line class="ln" x1="20" y1="32" x2="128" y2="50" style="opacity:.35"/>
+            <circle cx="12" cy="32" r="9" fill="#eef3f9"/>
+            <rect x="130" y="2" width="36" height="24" rx="5" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+            <rect x="130" y="38" width="36" height="24" rx="5" fill="#16263a" stroke="#4da3ff" stroke-width="2" stroke-dasharray="5 4"/>
+            <circle class="dot" r="6" data-path="20,32 128,14" data-anim="1.6s linear 11.6s infinite"/>
+            <circle class="dot" r="6" data-path="20,32 128,14" data-anim="1.6s linear 12.4s infinite"/>
+          </svg>
+          <p><b class="o">平常時は1か所、障害時だけ切替</b>フェイルオーバー</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 CNAME -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 3 ｜ Alias vs CNAME</div>
+    <h1 class="r h1s" style="--d:.3s">CNAME：別のドメイン名へ転送</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="上：www.example.comはALBのドメイン名の別名、という CNAME レコード。名前から名前へたどってALBに着く。下：example.com（Zone Apex）にCNAMEを置こうとすると、設定できない">
+      <defs><marker id="ah8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+      <!-- 上段：CNAME の例 -->
+      <rect class="pbg" x="0" y="0" width="1152" height="150" rx="14"/>
+      <text x="24" y="34" font-size="20" font-weight="700" style="fill:#4da3ff">CNAME（一般的なDNSの仕組み）</text>
+      <g class="drop" style="--a:1.4s"><rect x="24" y="52" width="202" height="44" rx="8" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text class="mono" x="125" y="81" font-size="22" font-weight="700" text-anchor="middle">www.example.com</text></g>
+      <text class="ap" style="--a:2.2s" x="244" y="82" font-size="22" font-weight="700">は</text>
+      <g class="drop" style="--a:2.4s"><rect x="272" y="52" width="508" height="44" rx="8" fill="#16263a" stroke="#9fb0c6" stroke-width="2"/>
+        <text class="mono" x="526" y="80" font-size="20" text-anchor="middle">abc-alb-123.ap-northeast-1.elb.amazonaws.com</text></g>
+      <text class="ap" style="--a:3.2s" x="794" y="82" font-size="22" font-weight="700">の別名です</text>
+      <g class="ap" style="--a:3.8s"><line x1="912" y1="74" x2="980" y2="74" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/>
+        <rect class="bx" x="990" y="46" width="138" height="56" rx="10"/>
+        <text x="1059" y="83" font-size="24" font-weight="700" text-anchor="middle">ALB</text></g>
+      <polyline class="ap" style="--a:4.4s;fill:none;stroke:#4da3ff;stroke-width:2;stroke-dasharray:4 5;stroke-opacity:.7" points="125,98 125,114 526,114 526,98 526,114 1059,114 1059,104"/>
+      <circle class="dot" r="8" style="fill:#4da3ff" data-path="125,100 125,114 526,114 526,100 526,114 1059,114 1059,106" data-anim="3.2s ease-in-out 4.6s 2"/>
+      <text class="ap" style="--a:6.6s;fill:#9fb0c6" x="24" y="138" font-size="20" font-weight="700">→ 別のドメイン名へ転送する標準のレコード（サブドメインには置ける）</text>
+      <!-- 下段：Zone Apex に置こうとすると -->
+      <g class="ap" style="--a:9.4s">
+        <rect class="pbg" x="0" y="164" width="1152" height="136" rx="14"/>
+        <text x="24" y="198" font-size="20" font-weight="700" style="fill:#ff9900">Zone Apex（example.com そのもの）に置こうとすると？</text></g>
+      <g class="drop" style="--a:10.4s"><rect x="24" y="214" width="156" height="44" rx="8" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text class="mono" x="102" y="243" font-size="22" font-weight="700" text-anchor="middle">example.com</text></g>
+      <text class="ap" style="--a:11s" x="194" y="244" font-size="22" font-weight="700">は</text>
+      <g class="drop" style="--a:11.2s"><rect x="222" y="214" width="300" height="44" rx="8" fill="#16263a" stroke="#9fb0c6" stroke-width="2"/>
+        <text class="mono" x="372" y="242" font-size="20" text-anchor="middle">abc-alb-123…amazonaws.com</text></g>
+      <text class="ap" style="--a:11.8s" x="536" y="244" font-size="22" font-weight="700">の別名です</text>
+      <g class="ap" style="--a:13s"><rect x="0" y="164" width="1152" height="136" rx="14" fill="rgba(255,93,93,.07)" stroke="#ff5d5d" stroke-width="2.5"/></g>
+      <polyline class="draw" style="--a:13s;stroke:#ff5d5d;stroke-width:4;fill:none" pathLength="1" points="16,236 652,236"/>
+      <g class="drop" style="--a:13.6s"><rect data-fit="16" fill="#3a1d22" stroke="#ff5d5d" stroke-width="3"/>
+        <text x="830" y="244" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">✕ 設定できない</text></g>
+      <text class="ap" style="--a:14.6s" x="680" y="288" font-size="20" font-weight="700">DNSの規格上の制約。<tspan style="fill:#9fb0c6">AWSの都合ではない</tspan></text>
+    </svg>
+    <div class="why w14 r" style="--d:16.4s"><span>ここがポイント</span>CNAMEはサブドメイン（www.example.com）には置けるが、Zone Apex（example.com）には置けない。</div>
+  </section>
+
+  <!-- 9 なぜ Zone Apex に CNAME を置けないのか -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 3 ｜ Point</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ Zone Apex に CNAME を置けないのか</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="example.comのレコード置き場には、管理情報のSOAとNSが必ずある。CNAMEは入ろうとして弾き出され、Aliasはその隣に収まる">
+      <!-- 置き場 -->
+      <rect x="150" y="76" width="330" height="40" rx="8" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+      <text class="mono" x="166" y="104" font-size="20" font-weight="700">example.com<tspan font-family="Yu Gothic UI,Meiryo,sans-serif">（Zone Apex）</tspan></text>
+      <rect x="150" y="110" width="850" height="160" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/>
+      <g class="drop" style="--a:1.4s"><rect x="180" y="132" width="180" height="90" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/>
+        <text x="270" y="175" font-size="28" font-weight="700" text-anchor="middle">SOA</text>
+        <text x="270" y="205" font-size="18" text-anchor="middle" style="fill:#9fb0c6">管理情報</text></g>
+      <g class="drop" style="--a:2s"><rect x="380" y="132" width="180" height="90" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/>
+        <text x="470" y="175" font-size="28" font-weight="700" text-anchor="middle">NS</text>
+        <text x="470" y="205" font-size="18" text-anchor="middle" style="fill:#9fb0c6">管理情報</text></g>
+      <text class="ap" style="--a:2.8s;fill:#9fb0c6" x="370" y="256" font-size="18" font-weight="700" text-anchor="middle">ドメインの管理情報（必ず存在）</text>
+      <!-- CNAME：入ろうとして弾かれる -->
+      <g id="cn9"><rect x="700" y="6" width="180" height="80" rx="10" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <rect class="ap" style="--a:6.8s" x="700" y="6" width="180" height="80" rx="10" fill="#3a1d22" stroke="#ff5d5d" stroke-width="3"/>
+        <text x="790" y="56" font-size="26" font-weight="700" text-anchor="middle">CNAME</text>
+        <text class="ap" style="--a:6.8s;fill:#ff5d5d" x="854" y="36" font-size="24" font-weight="700" text-anchor="middle">✕</text></g>
+      <text class="ap" style="--a:7.2s;fill:#ff8a8a" x="684" y="54" font-size="20" font-weight="700" text-anchor="end">CNAMEは他のレコードと同居できない</text>
+      <!-- Alias：隣に収まる -->
+      <g class="drop" style="--a:9.6s"><rect class="glw" style="--a:10.4s" x="700" y="132" width="180" height="90" rx="10" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+        <text x="790" y="175" font-size="28" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Alias</text>
+        <text x="790" y="205" font-size="18" text-anchor="middle">Route 53 独自</text></g>
+      <text class="ap" style="--a:10.8s;fill:#3ecf8e" x="790" y="294" font-size="20" font-weight="700" text-anchor="middle">Alias：Route 53側で名前解決を行う独自の仕組み</text>
+    </svg>
+    <div class="why w14 r" style="--d:13s"><span>Point</span>DNSの規格では、CNAMEは他のレコードと同居できない。Zone ApexにはSOA・NSが必ずあるので置けない。この制約を回避するためにAWSが用意したのがAlias。</div>
+  </section>
+
+  <!-- 10 Alias -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 3 ｜ Route 53 独自の拡張レコード</div>
+    <h1 class="r h1s" style="--d:.3s">Alias：AWSリソースを直接指す</h1>
+    <div class="row10">
+      <svg class="fsv r" style="--d:.6s;width:680px" viewBox="0 0 680 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="example.comからALBへ直接の矢印。ALBのIPアドレスが変わっても矢印は付いたまま">
+        <defs><marker id="ah10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker></defs>
+        <text x="0" y="30" font-size="22" font-weight="700">「example.com は、このALBです」</text>
+        <line class="glw" style="--a:15.6s" x1="176" y1="138" x2="440" y2="138" stroke="#ff9900" stroke-width="5" marker-end="url(#ah10)"/>
+        <text x="308" y="122" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">Alias</text>
+        <circle class="dot" r="8" style="fill:#ff9900" data-path="180,138 436,138" data-anim="1.8s linear 2s infinite"/>
+        <circle class="dot" r="8" style="fill:#ff9900" data-path="180,138 436,138" data-anim="1.8s linear 2.9s infinite"/>
+        <rect x="0" y="110" width="176" height="56" rx="10" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text class="mono" x="88" y="146" font-size="24" font-weight="700" text-anchor="middle">example.com</text>
+        <rect class="bx" x="450" y="80" width="190" height="116" rx="12"/>
+        <text x="545" y="148" font-size="30" font-weight="700" text-anchor="middle">ALB</text>
+        <!-- ★1：Zone Apex -->
+        <g class="drop" style="--a:5.6s"><rect data-fit="12" fill="#2a2213" stroke="#ff9900" stroke-width="2"/>
+          <text x="88" y="92" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">Zone Apex</text></g>
+        <!-- ★2：無料 -->
+        <g class="drop" style="--a:10s"><rect data-fit="12" fill="#13261f" stroke="#3ecf8e" stroke-width="2"/>
+          <text x="308" y="186" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">問い合わせ無料</text></g>
+        <!-- ★3：IP が変わっても付いていく -->
+        <g class="hd" style="--a:15.2s"><rect data-fit="12" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/>
+          <text x="545" y="238" font-size="18" font-weight="700" text-anchor="middle">IP 198.51.100.7（例）</text></g>
+        <g class="ap" style="--a:15.4s"><rect class="glw" style="--a:15.4s" data-fit="12" fill="#0f1722" stroke="#ff9900" stroke-width="2"/>
+          <text x="545" y="238" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">IP 203.0.113.25（例）</text></g>
+        <g class="drop" style="--a:16s"><rect data-fit="12" fill="#2a2213" stroke="#ff9900" stroke-width="2"/>
+          <text x="545" y="282" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">↑ 自動追従</text></g>
+      </svg>
+      <div class="bdgs">
+        <div class="bdg r" style="--d:5.2s"><b>★ Zone Apex にも設定できる</b><small>example.com そのものに置ける</small></div>
+        <div class="bdg r" style="--d:9.6s"><b>★ 問い合わせが無料</b><small>Route 53 への問い合わせ（CNAMEは課金あり）</small></div>
+        <div class="bdg r" style="--d:14s"><b>★ IPが変わっても自動追従</b><small>ALB等のIPアドレスが変わっても追いかける</small></div>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:18s"><span>試験の鉄則</span>ALB・CloudFront・S3静的ウェブサイト・API Gateway を独自ドメインで指すなら Alias。<br>「コストを抑えたい」が付いても、問い合わせ無料の Alias が正解。</div>
+  </section>
+
+  <!-- 11 Alias と CNAME を比べる -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">Step 3 ｜ Aliasレコード vs CNAMEレコード</div>
+    <h1 class="r h1s" style="--d:.3s">Alias と CNAME を比べる</h1>
+    <table class="t11">
+      <tr class="r" style="--d:1s"><th>比較軸</th><th class="dx">Aliasレコード</th><th class="pr">CNAMEレコード</th></tr>
+      <tr class="r hot" style="--d:2.2s;--h:17.4s"><td>Zone Apex（<span class="mono">example.com</span>）に設定</td><td class="c2"><b class="g">できる</b></td><td><b class="r">できない</b>（DNSの規格上の制約）</td></tr>
+      <tr class="r" style="--d:5.2s"><td>サブドメイン（<span class="mono">www.example.com</span>）に設定</td><td class="c2">できる</td><td>できる</td></tr>
+      <tr class="r" style="--d:8.2s"><td>指せる相手</td><td class="c2"><b class="g">AWSリソース</b>（ALB・NLB・CloudFront・S3静的サイト・API Gateway など）</td><td>任意のドメイン名</td></tr>
+      <tr class="r hot" style="--d:11.2s;--h:17.8s"><td>Route 53への問い合わせ料金</td><td class="c2"><b class="g">無料</b></td><td>有料</td></tr>
+      <tr class="r" style="--d:14.2s"><td>ヘルスチェックとの連携</td><td class="c2">対象がAWSリソースなら自動評価も可能</td><td>手動設定が必要</td></tr>
+    </table>
+    <div class="why r" style="--d:18.6s;margin-top:12px;padding:12px 20px"><span>試験の鉄則</span>「wwwなしの example.com でALBを指す」→ CNAMEは不可能／「コストを抑えたい」→ 無料のAlias</div>
+  </section>
+
+  <!-- 12 ヘルスチェックとの連携 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">Step 4 ｜ ヘルスチェック</div>
+    <h1 class="r h1s" style="--d:.3s">ヘルスチェックとの連携</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="Route 53のヘルスチェックが2つのエンドポイントを監視する。Aが応答しなくなると、DNSの答えが健全なBに切り替わり、ユーザーの通信はBへ向かう">
+      <!-- 線 -->
+      <line class="ln" x1="112" y1="160" x2="618" y2="72"/>
+      <line class="ln" x1="112" y1="180" x2="618" y2="250"/>
+      <line x1="958" y1="138" x2="862" y2="92" stroke="#4da3ff" stroke-width="2" stroke-dasharray="4 5"/>
+      <line x1="958" y1="182" x2="862" y2="228" stroke="#4da3ff" stroke-width="2" stroke-dasharray="4 5"/>
+      <!-- ユーザーの通信 -->
+      <circle class="dot" r="8" data-path="112,160 618,72" data-anim="2.2s linear 3s 3"/>
+      <circle class="dot" r="8" data-path="112,160 618,72" data-anim="2.2s linear 3.7s 2"/>
+      <circle class="dot" r="8" data-path="112,160 618,72" data-anim="2.2s linear 4.4s 2"/>
+      <circle class="dot" r="8" data-path="112,180 618,250" data-anim="2.2s linear 10.6s infinite"/>
+      <circle class="dot" r="8" data-path="112,180 618,250" data-anim="2.2s linear 11.3s infinite"/>
+      <circle class="dot" r="8" data-path="112,180 618,250" data-anim="2.2s linear 12s infinite"/>
+      <!-- 死活監視（行って戻る）。A は途中から戻らなくなる -->
+      <circle class="dot" r="6" style="fill:#4da3ff" data-path="958,138 862,92 958,138" data-anim="2s linear 1.6s 3"/>
+      <circle class="dot" r="6" style="fill:#4da3ff" data-path="958,138 862,92" data-anim="2s linear 7.6s infinite" data-b="50" data-fade="endsH"/>
+      <circle class="dot" r="6" style="fill:#4da3ff" data-path="958,182 862,228 958,182" data-anim="2s linear 2s infinite"/>
+      <!-- ユーザー -->
+      <circle class="usr" cx="80" cy="142" r="16"/>
+      <path class="usr" d="M54,200 Q54,162 80,162 Q106,162 106,200 Z"/>
+      <text x="80" y="232" font-size="20" font-weight="700" text-anchor="middle">ユーザー</text>
+      <!-- エンドポイント -->
+      <rect x="620" y="20" width="240" height="100" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+      <text x="740" y="62" font-size="22" font-weight="700" text-anchor="middle">エンドポイントA</text>
+      <text x="740" y="96" font-size="18" text-anchor="middle" style="fill:#9fb0c6">（例：リージョン1）</text>
+      <rect x="620" y="200" width="240" height="100" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+      <text x="740" y="242" font-size="22" font-weight="700" text-anchor="middle">エンドポイントB</text>
+      <text x="740" y="276" font-size="18" text-anchor="middle" style="fill:#9fb0c6">（例：リージョン2）</text>
+      <g class="ap" style="--a:9s"><rect x="620" y="20" width="240" height="100" rx="12" fill="rgba(255,93,93,.25)" stroke="#ff5d5d" stroke-width="3"/>
+        <text x="905" y="72" font-size="40" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">✕</text></g>
+      <g class="ap" style="--a:8.6s"><rect data-fit="10" fill="#3a1d22" stroke="#ff5d5d" stroke-width="2"/>
+        <text x="912" y="30" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">応答なし</text></g>
+      <!-- ヘルスチェック -->
+      <rect x="960" y="100" width="192" height="120" rx="12" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+      <text x="1056" y="148" font-size="22" font-weight="700" text-anchor="middle" style="fill:#b78cff">Route 53</text>
+      <text x="1056" y="182" font-size="20" font-weight="700" text-anchor="middle">ヘルスチェック</text>
+      <!-- DNS の答え -->
+      <g class="aph" style="--a:2.4s;--z:10s"><rect data-fit="12" fill="#13261f" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="96" y="78" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">DNSの答え：A</text></g>
+      <g class="ap" style="--a:10.2s"><rect class="glw" style="--a:10.2s" data-fit="12" fill="#13261f" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="96" y="78" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">DNSの答え：B</text></g>
+      <g class="drop" style="--a:12.2s"><rect data-fit="14" fill="#13261f" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="330" y="306" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">健全なBへDNSレベルで誘導</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:14s"><span>ここがポイント</span>死活を監視し、異常を検知すると自動的に健全なリソースへDNSレベルで誘導する。これがマルチリージョンDRの要。</div>
+  </section>
+
+  <!-- 13 汎用ルールと次 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">汎用ルール ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">AliasとCNAMEは、この2つで切る</h1>
+    <div class="nexts" style="margin-top:8px">
+      <div class="nx rule"><div class="base r" style="--d:1s"><small>問題文の場面</small>AWSリソースをドメインで指す</div><div class="arr" style="--d:1.6s"></div><div class="topic r" style="--d:2s">原則 <b class="o">Alias</b>（ALB／NLB／CloudFront／S3静的サイト／API Gateway）</div></div>
+      <div class="nx rule"><div class="base r" style="--d:5s"><small>問題文の語</small><span class="nw">「Zone Apex」</span><span class="nw">「wwwなしのドメイン」</span><span class="nw">「DNSの料金」</span>のどれか</div><div class="arr" style="--d:5.6s"></div><div class="topic r" style="--d:6s"><b class="r">CNAMEを含む選択肢</b>は落とす</div></div>
+    </div>
+    <p class="endl r" style="--d:9.6s">T5 はここまで。</p>
+    <div class="nexts" style="margin-top:14px">
+      <div class="nx"><div class="base r" style="--d:10.4s"><small>いま：T5</small>DNS・ルーティング（Route 53）</div><div class="arr" style="--d:10.9s"></div><div class="topic r" style="--d:11.3s"><b>次</b>T6 S3の耐久性・可用性</div></div>
+    </div>
+    <p class="srcline r" style="--d:12.2s">対応：SAA_Domain2_Resilience.md T5</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <span id="hint">スペース：一時停止　← →：前後</span>
+    <span id="count"></span>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){
+    var x=c[0], y=c[1];
+    mk('path',{d:'M'+f1(x-26)+','+f1(y)+' Q'+f1(x-26)+','+f1(y-38)+' '+f1(x)+','+f1(y-38)+' Q'+f1(x+26)+','+f1(y-38)+' '+f1(x+26)+','+f1(y)+' Z',
+      fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par);
+    mk('circle',{cx:f1(x),cy:f1(y-56),r:16,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par);
+  }
+
+  /* ---------- スライド3：フェイルオーバー（拍1：平常時はメインだけ、拍2：メインが応答しなくなり予備へ） ---------- */
+  var T3={base:.6,lab:1,f1:2.6,d1:3.2,tag1:4.4,ping:5.6,pf:11.6,fail:13,ans2:14.6,f2:15.2,d2:15.8,tag2:17.4};
+  function buildFail(svg){
+    var o=new Iso(0,0,1,1.4), T=T3, g, a, d, k;
+    var MP={x:-20,y:260,z:0,w:160,d:160,h:10},  /* メインの板 */
+        SP={x:260,y:-20,z:0,w:160,d:160,h:10},  /* 予備の板 */
+        MS={x:30, y:310,z:10,w:60, d:60, h:60}, /* メインのサーバー */
+        SS={x:310,y:30, z:10,w:60, d:60, h:60}, /* 予備のサーバー */
+        R5={x:300,y:540,z:0, w:70, d:70, h:34}; /* Route 53 */
+    var U=o.p(500,500,0), mE=o.p(90,370,40), sE=o.p(370,90,40), rT=o.p(335,575,34);
+    var uM=[U[0]-14,U[1]-48], uS=[U[0]+14,U[1]-48];
+    /* 1) 板 */
+    g=lv(svg,1,T.base);
+    bx(o,g,MP,{col:plateCol(GR,.16),edge:GR,ew:2.5});
+    bx(o,g,SP,{col:plateCol(BL,.16),edge:BL,ew:2.5});
+    /* 2) 予備への道（平常時は薄い点線） */
+    g=lv(svg,1,T.base);
+    mk('line',{x1:f1(uS[0]),y1:f1(uS[1]),x2:f1(sE[0]),y2:f1(sE[1]),stroke:SUB,'stroke-width':3,'stroke-dasharray':'7 7','stroke-opacity':.45},g);
+    /* 3) 拍1：メインへの通信 */
+    var gm=lv(svg,2,T.f1,GR);
+    mk('polyline',{'class':'flow dm3',points:f1(uM[0])+','+f1(uM[1])+' '+f1(mE[0])+','+f1(mE[1]),fill:'none',stroke:GR,'stroke-width':5,'stroke-linecap':'round'},gm);
+    travel('mv3m',[uM,mE],0,100);
+    [4,3,3].forEach(function(n,k){
+      mk('circle',{r:7,fill:GR,stroke:'#fff','stroke-width':2,'class':'d3m d3m'+k},gm);
+      var dl=T.d1+k*.8;
+      dyn.push('.slide.active #g3 .d3m'+k+'{animation:mv3m 2.4s linear '+dl+'s '+n+' both,ends 2.4s linear '+dl+'s '+n+' both}');
+    });
+    /* 4) ヘルスチェック（Route 53 → メイン）。初めは行って戻る、途中から戻らない */
+    var gp=lv(svg,'p',T.ping,BL);
+    mk('line',{x1:f1(rT[0]),y1:f1(rT[1]),x2:f1(mE[0]),y2:f1(mE[1]),stroke:BL,'stroke-width':2.5,'stroke-dasharray':'4 6'},gp);
+    travel('mp3',[rT,mE,rT],0,100); travel('mq3',[rT,mE],0,50);
+    mk('circle',{r:6,fill:BL,stroke:'#fff','stroke-width':2,'class':'d3p'},gp);
+    mk('circle',{r:6,fill:BL,stroke:'#fff','stroke-width':2,'class':'d3q'},gp);
+    dyn.push('.slide.active #g3 .d3p{animation:mp3 2s linear '+T.ping+'s 3 both,ends 2s linear '+T.ping+'s 3 both}');
+    dyn.push('.slide.active #g3 .d3q{animation:mq3 2s linear '+T.pf+'s infinite both,endsH 2s linear '+T.pf+'s infinite both}');
+    /* 5) 拍2：予備への通信 */
+    var gs=lv(svg,3,T.f2,GR);
+    mk('polyline',{'class':'flow',points:f1(uS[0])+','+f1(uS[1])+' '+f1(sE[0])+','+f1(sE[1]),fill:'none',stroke:GR,'stroke-width':5,'stroke-linecap':'round'},gs);
+    travel('mv3s',[uS,sE],0,100);
+    for(k=0;k<3;k++){ mk('circle',{r:7,fill:GR,stroke:'#fff','stroke-width':2,'class':'d3s d3s'+k},gs);
+      dyn.push('.slide.active #g3 .d3s'+k+'{animation:mv3s 2.4s linear '+(T.d2+k*.8)+'s infinite both,ends 2.4s linear '+(T.d2+k*.8)+'s infinite both}'); }
+    /* 6) サーバー（線の端を隠す） */
+    g=lv(svg,1,T.base);
+    bx(o,g,MS,{col:solidCol('#2f8f68'),edge:'#bff0d8'});
+    bx(o,g,SS,{col:solidCol('#4a6f9c'),edge:'#cfe6ff'});
+    g=lv(svg,3,T.f2,GR); bx(o,g,SS,{col:solidCol('#2f8f68'),edge:'#bff0d8',ew:2.5,hl:true});
+    /* 7) メインの障害（赤くなって ✕） */
+    g=lv(svg,4,T.fail,RD);
+    bx(o,g,MS,{col:solidCol('#9a3038'),edge:RD,ew:3,hl:true});
+    a=o.p(60,340,44); text(g,add(a,0,14),'✕',{fs:44,bold:true,anchor:'middle',fill:'#fff'});
+    /* 8) 手前：Route 53 とユーザー */
+    g=lv(svg,1,T.base);
+    bx(o,g,R5,{col:solidCol('#6b4fb0'),edge:'#e6d7ff',ew:2.5});
+    person(g,U,SUB);
+
+    /* 9) ラベル（最後に描くので何にも隠れない） */
+    g=lv(svg,1,T.lab);
+    a=o.p(30,310,70); text(g,add(a,0,-20),'メイン（アクティブ）',{fs:20,bold:true,anchor:'middle',fill:GR});
+    a=o.p(310,30,70); text(g,add(a,0,-20),'予備（スタンバイ）',{fs:20,bold:true,anchor:'middle',fill:BL});
+    a=o.p(370,610,0); text(g,add(a,0,32),'Route 53',{fs:20,bold:true,anchor:'middle',fill:PU});
+    text(g,add(U,0,30),'ユーザー',{fs:20,bold:true,anchor:'middle'});
+    g=lv(svg,'pl',T.ping); text(g,[-232,340],'ヘルスチェック',{fs:20,bold:true,anchor:'end',fill:BL});
+    /* 札 */
+    g=lv(svg,2,T.tag1,GR); var g1=mk('g',{'class':'gone'},g); g1.style.setProperty('--z',(T.fail+.2)+'s');
+    pill(g1,[0,140],'平常時は1か所に寄せる',{fs:20,stroke:GR,fill:GR,hl:true});
+    g=lv(svg,3,T.f2,RD); pill(g,[0,140],'障害時だけ予備へ切り替え',{fs:20,stroke:RD,fill:'#ff8a8a',hl:true});
+    g=lv(svg,2,T.f1); var g2=mk('g',{'class':'gone'},g); g2.style.setProperty('--z',(T.ans2-.3)+'s');
+    pill(g2,add(U,150,-30),'答え：メインのIP',{fs:20,stroke:SUB,fill:'#eef3f9'});
+    g=lv(svg,3,T.ans2,GR); pill(g,add(U,150,-30),'答え：予備のIP',{fs:20,stroke:GR,fill:GR,hl:true});
+    g=lv(svg,4,T.fail+.4,RD); pill(g,[-320,372],'応答なし',{fs:20,stroke:RD,fill:'#ff8a8a'});
+    g=lv(svg,5,T.tag2,OR); pill(g,add(U,215,30),'アクティブ/スタンバイのDR構成',{fs:20,stroke:OR,fill:OR,hl:true});
+
+    dyn.push('#g3 .d3m,#g3 .d3s,#g3 .d3p,#g3 .d3q{opacity:0}');
+    dyn.push('.slide.active #g3 .dm3{animation:march 1s linear infinite,dimTo .6s '+(T.fail+.4)+'s forwards}');
+  }
+
+  /* ---------- スライド4：加重の点（10個のうち、前半は1個、後半は5個が新バージョンへ） ---------- */
+  function buildWeighted(g){
+    var top='150,140 600,140 680,50 818,50', bot='150,140 600,140 680,230 818,230';
+    for(var ph=0;ph<2;ph++) for(var k=0;k<10;k++){
+      var toNew= ph===0 ? k===4 : k%2===1;
+      var c=mk('circle',{'class':'dot',r:7,'data-path':toNew?bot:top,'data-b':80,'data-fade':'endsW',
+        'data-col':(toNew?'#ff9900':'#3ecf8e')+'@51'},g);
+      c.setAttribute('data-anim', ph===0 ? '3s linear '+(1.6+k*.3).toFixed(1)+'s 3' : '3s linear '+(10.6+k*.3).toFixed(1)+'s infinite');
+    }
+  }
+
+  var g3=document.getElementById('g3');
+  buildFail(g3); fitView([g3],8);
+  buildWeighted(document.getElementById('d4'));
+
+  /* 札の下地（rect[data-fit]）を、すぐ後ろの文字の大きさに合わせる。値＝左右の余白 */
+  [].forEach.call(document.querySelectorAll('rect[data-fit]'),function(r){
+    var t=r.nextElementSibling; if(!t||t.tagName.toLowerCase()!=='text') return;
+    var b=t.getBBox(), px=+r.getAttribute('data-fit'), py=6, h=b.height+2*py-2;
+    r.setAttribute('x',(b.x-px).toFixed(1)); r.setAttribute('width',(b.width+2*px).toFixed(1));
+    r.setAttribute('y',(b.y-py+1).toFixed(1)); r.setAttribute('height',h.toFixed(1)); r.setAttribute('rx',(h/2).toFixed(1));
+  });
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0;
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1) show(i+1);
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
