@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<title>RDBの高可用性（SAA Domain 2 T3）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:17px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 3. 3つのカード（VPC・VPCエンドポイント・VPN） */
+  .c3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .cd{position:relative;background:var(--panel);border:2px solid var(--line);border-top:6px solid var(--c);border-radius:14px;padding:12px 18px 14px}
+  .cd .cov{position:absolute;inset:-2px;border:3px solid var(--red);border-radius:14px;pointer-events:none}
+  .cd h2{font-size:30px;line-height:1.3;color:var(--c)}
+  .cd h2 i{font-style:normal}
+  .slide.active .cd h2 i{animation:vpk .6s var(--a,8s) forwards}
+  @keyframes vpk{to{color:#0f1722;background:var(--accent);border-radius:4px}}
+  .cd .wh{font-size:18px;color:var(--sub);margin-top:2px}
+  .cd p{font-size:22px;line-height:1.5;margin-top:4px}
+  .cd .fsv{width:100%;height:auto;margin-top:10px}
+  .cd .tg3{display:inline-block;margin-top:10px;border-radius:999px;padding:2px 14px;font-size:20px;font-weight:700;border:2px solid var(--c);color:var(--c)}
+  .cd .tg3.no{border-color:var(--red);color:var(--red);background:rgba(255,93,93,.12)}
+  /* 6. 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  th.gw{color:var(--green)} th.if{color:var(--blue)}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:190px}
+  td.c2{width:400px}
+  .slide.active tr.hot td{animation:hot .6s forwards;animation-delay:var(--h,0s)}
+  @keyframes hot{to{background:rgba(255,153,0,.13)}}
+  /* 8. ENI */
+  .quote{margin-top:14px;border:2px solid var(--blue);background:rgba(77,163,255,.08);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700;line-height:1.5}
+  /* 11. まとめ */
+  .sum{display:flex;flex-direction:column;gap:10px}
+  .sm{display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:10px 18px}
+  .sm b{flex:none;width:230px;font-size:24px;color:var(--c)}
+  .sm span{font-size:22px;line-height:1.4}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+
+  /* ===== このデッキで追加 ===== */
+  .split .txt h1.h32{font-size:32px}
+  ul.terms li.gy{border-left-color:#6b7a90}
+  .lead{font-size:22px;line-height:1.45;color:var(--sub);margin:-4px 0 16px}
+  /* 等角図：障害（04 と同じ見た目）。板が赤く沈み、DB が暗くなる */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes pdim{to{opacity:.18}}
+  .iso .swg{transform-box:fill-box;transform-origin:0 0}
+  .iso .gfill{transform-box:fill-box;transform-origin:50% 100%}
+  /* 平面図：短い線描き・接続口の点滅・順番待ちの出入り・メーター */
+  .slide.active .fsv .draw.q{animation-duration:1s}
+  .fsv .chn{opacity:0}
+  .slide.active .fsv .chn{animation:chn 1.1s linear var(--a) infinite}
+  @keyframes chn{0%,49%{opacity:0}50%,100%{opacity:.95}}
+  .fsv .qf{opacity:0}
+  .slide.active .fsv .qf{animation:qf 3.2s linear var(--a) infinite}
+  @keyframes qf{0%{opacity:0}12%,62%{opacity:1}76%,100%{opacity:0}}
+  .fsv .gb8{transform-box:fill-box;transform-origin:0 50%;transform:scaleX(.06)}
+  .slide.active .fsv .gb8{animation:gb8 14s linear 1.2s both,gc8 14s linear 1.2s both}
+  @keyframes gb8{0%{transform:scaleX(.06)}3%,15.7%{transform:scaleX(.2)}17.9%,27%{transform:scaleX(.4)}29%,60%{transform:scaleX(.58)}62%,77%{transform:scaleX(.76)}82%,100%{transform:scaleX(.96)}}
+  @keyframes gc8{0%,29%{fill:#3ecf8e}62%{fill:#ffb347}82%,100%{fill:#ff5d5d}}
+  .slide.active .fsv .ng8{animation:ng8 .5s var(--a) forwards}
+  @keyframes ng8{to{stroke:#ff5d5d}}
+  /* 4・6・12 の表 */
+  table.t4 td,table.t4 th{padding:13px 16px}
+  table.trap td:first-child{color:var(--text);font-weight:400;white-space:normal;width:auto}
+  table.trap td.ans{color:var(--green);font-weight:700;width:470px}
+  table.trap td,table.trap th{padding:11px 16px}
+  /* 10. 3つのカード：見出しは 24px（カード幅に収める） */
+  .cd h2{font-size:24px}
+  .cd svg.fsv{margin-top:8px}
+  .cd p{margin-top:6px}
+  /* 13. 汎用ルール */
+  .sm b{width:190px}
+  .nx .topic small{display:block;font-size:20px;color:var(--sub);font-weight:400}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 2 ｜ T3</div>
+    <h1 class="r" style="--d:.3s">RDBの高可用性</h1>
+    <p class="r" style="--d:.9s">Multi-AZは「可用性」、リードレプリカは「性能」</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">Multi-AZ</div><div class="r" style="--d:2.1s">リードレプリカ</div>
+      <div class="r" style="--d:2.4s">Aurora</div><div class="r" style="--d:2.7s">RDS Proxy</div>
+    </div>
+    <p class="src r" style="--d:3.4s">対応：SAA_Domain2_Resilience.md T3</p>
+  </section>
+
+  <!-- 2 Multi-AZ（等角図） -->
+  <section class="slide" data-dur="30">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">Step 1 ｜ Multi-AZ</div>
+        <h1 class="r h32" style="--d:.3s">Multi-AZ＝<br>可用性のための仕組み</h1>
+        <ul class="terms">
+          <li class="ok r" style="--d:1.4s"><b class="g">プライマリDB（AZ-a）</b>同期レプリケーションで待機系へコピー</li>
+          <li class="gy r" style="--d:5.2s"><b>スタンバイDB（AZ-c）</b>待機系。通常は読み書き不可</li>
+          <li class="ng r" style="--d:15s"><b class="r">プライマリが落ちたら</b>自動でスタンバイに切替（フェイルオーバー）</li>
+        </ul>
+        <div class="why r" style="--d:21s"><span>ここがポイント</span>スタンバイはふだん読み書きできない「控え」。目的は性能ではなく、落ちても止まらないこと（可用性）。</div>
+      </div>
+      <div class="slot"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="AZ-aのプライマリDBからAZ-cのスタンバイDBへ同期レプリケーション。プライマリが落ちると、アプリの接続先がスタンバイに切り替わる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 リードレプリカ（等角図） -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">Step 1 ｜ リードレプリカ</div>
+        <h1 class="r h32" style="--d:.3s">リードレプリカ＝<br>読み取り性能のための仕組み</h1>
+        <ul class="terms">
+          <li class="rb r" style="--d:1.4s"><b class="o">書き込み</b>プライマリへ（レプリカは読み取り専用）</li>
+          <li class="ib r" style="--d:6s"><b class="b">リードレプリカ</b>読み取り専用・複数作成可。非同期でコピー</li>
+          <li class="ok r" style="--d:13.4s"><b class="g">読み取りを分散</b>プライマリの負荷が下がる</li>
+        </ul>
+        <div class="why r" style="--d:19s"><span>ここがポイント</span>コピーは非同期なので少し遅れて届く。目的は読み取りの負荷分散（性能）。</div>
+      </div>
+      <div class="slot"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="プライマリDBに読み取り専用のリードレプリカが1台ずつ増え、読み取りが分散してプライマリの負荷が下がる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 4つの軸で比べる -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 1 ｜ 根本的な違い（最重要）</div>
+    <h1 class="r h1s" style="--d:.3s">4つの軸で比べる</h1>
+    <table class="t4">
+      <tr class="r" style="--d:1s"><th>比較軸</th><th class="gw">Multi-AZ</th><th class="if">リードレプリカ</th></tr>
+      <tr class="r" style="--d:2.2s"><td>目的</td><td class="c2"><b class="g">高可用性・災害対策</b></td><td><b class="b">読み取り負荷の分散</b></td></tr>
+      <tr class="r" style="--d:5.4s"><td>レプリケーション</td><td class="c2">同期</td><td>非同期</td></tr>
+      <tr class="r" style="--d:8.6s"><td>待機系への読み取り</td><td class="c2">不可</td><td>可能（読み取り専用）</td></tr>
+      <tr class="r hot" style="--d:11.8s;--h:13s"><td>フェイルオーバー</td><td class="c2"><b class="g">自動</b></td><td>手動で昇格が必要</td></tr>
+    </table>
+    <div class="why r" style="--d:15.4s"><span>試験の鉄則</span>SAA最頻出の引っかけ。「高可用性・自動フェイルオーバー」→ <b class="g">Multi-AZ</b>／「読み取りが重い」→ <b class="b">リードレプリカ</b></div>
+  </section>
+
+  <!-- 5 Aurora とは（等角図） -->
+  <section class="slide" data-dur="26">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">Step 2 ｜ Aurora</div>
+        <h1 class="r" style="--d:.3s">Aurora とは</h1>
+        <p class="lead r" style="--d:.8s">AWSが再設計した<br>高性能・高可用なマネージドDB<br>（MySQL/PostgreSQL互換）</p>
+        <ul class="terms">
+          <li class="ib r" style="--d:3.4s"><b class="b">ストレージ</b>3つのAZに6つのコピーを自動保持</li>
+          <li class="ib r" style="--d:8.4s"><b class="b">リードレプリカ</b>最大15台</li>
+          <li class="ok r" style="--d:15s"><b class="g">高速フェイルオーバー</b>数十秒以内で自動切替</li>
+        </ul>
+        <div class="why r" style="--d:19.6s"><span>ここがポイント</span>データは3つのAZに自動で分かれて保存。障害時も数十秒以内に自動で切り替わる。</div>
+      </div>
+      <div class="slot"><svg id="g5" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="3つのAZにまたがるAurora。ストレージは各AZに2つずつ計6つのコピー。リードレプリカが増え、プライマリが落ちると数十秒以内に切り替わる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 6 Aurora の5つの特徴 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 2 ｜ Aurora の特徴</div>
+    <h1 class="r h1s" style="--d:.3s">Aurora の5つの特徴</h1>
+    <table>
+      <tr class="r" style="--d:1s"><th>特徴</th><th>内容</th></tr>
+      <tr class="r" style="--d:2s"><td>ストレージ自動レプリケーション</td><td>3つのAZに6つのコピーを自動保持（超高耐久）</td></tr>
+      <tr class="r" style="--d:4.4s"><td>高速フェイルオーバー</td><td>数十秒以内で自動切替</td></tr>
+      <tr class="r" style="--d:6.8s"><td>リードレプリカ最大15台</td><td>読み取りを大きくスケール可能</td></tr>
+      <tr class="r hot" style="--d:9.2s;--h:10.2s"><td>Aurora Serverless</td><td>負荷に応じて容量を自動増減（断続的な負荷向け）</td></tr>
+      <tr class="r" style="--d:11.6s"><td>グローバルデータベース</td><td>複数リージョンへ低遅延レプリケーション（DR向け）</td></tr>
+    </table>
+    <div class="why r" style="--d:14.4s"><span>試験の鉄則</span>「高可用性＋高性能＋マネージド」→ <b class="o">Aurora</b>／「使用量が読めない・断続的」→ <b class="o">Aurora Serverless</b></div>
+  </section>
+
+  <!-- 7 接続には上限がある -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">Step 3 ｜ RDS Proxy の前に</div>
+    <h1 class="r h1s" style="--d:.3s">接続（コネクション）には上限がある</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="アプリがDBに接続を確立してからSQLを送る。DBの接続の数には上限があり、埋まっていく">
+    <text class="ap" style="--a:1.4s;fill:#ff9900" x="200" y="26" font-size="20" font-weight="700">① まず接続を確立（電話の「番号を押して相手が出るまで」）</text>
+    <rect x="20" y="112" width="170" height="76" rx="12" fill="#223047" stroke="#8fa6c4" stroke-width="2"/><text x="105" y="158" font-size="24" font-weight="700" text-anchor="middle">アプリ</text>
+    <rect x="780" y="40" width="120" height="250" rx="12" fill="#131d2b" stroke="#3a4e6b" stroke-width="2"/>
+    <text x="840" y="30" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">接続の数</text>
+    <rect x="800" y="54" width="80" height="30" rx="6" fill="#1a2433" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="800" y="92" width="80" height="30" rx="6" fill="#1a2433" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="800" y="130" width="80" height="30" rx="6" fill="#1a2433" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="800" y="168" width="80" height="30" rx="6" fill="#1a2433" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="800" y="206" width="80" height="30" rx="6" fill="#1a2433" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="800" y="244" width="80" height="30" rx="6" fill="#1a2433" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="5 4"/>
+    <polyline class="draw" style="--a:1.6s" pathLength="1" points="190,150 800,69" fill="none" stroke="#ffc36b" stroke-width="3"/>
+    <polyline class="draw q" style="--a:9.4s" pathLength="1" points="190,150 800,107" fill="none" stroke="#ffc36b" stroke-width="3"/>
+    <polyline class="draw q" style="--a:10.2s" pathLength="1" points="190,150 800,145" fill="none" stroke="#ffc36b" stroke-width="3"/>
+    <polyline class="draw q" style="--a:11.0s" pathLength="1" points="190,150 800,183" fill="none" stroke="#ffc36b" stroke-width="3"/>
+    <polyline class="draw q" style="--a:11.8s" pathLength="1" points="190,150 800,221" fill="none" stroke="#ffc36b" stroke-width="3"/>
+    <polyline class="draw q" style="--a:12.6s" pathLength="1" points="190,150 800,259" fill="none" stroke="#ffc36b" stroke-width="3"/>
+    <rect class="ap" style="--a:3.8s" x="800" y="54" width="80" height="30" rx="6" fill="rgba(255,153,0,.35)" stroke="#ff9900" stroke-width="2.5"/>
+    <rect class="ap" style="--a:10.4s" x="800" y="92" width="80" height="30" rx="6" fill="rgba(255,153,0,.35)" stroke="#ff9900" stroke-width="2.5"/>
+    <rect class="ap" style="--a:11.2s" x="800" y="130" width="80" height="30" rx="6" fill="rgba(255,153,0,.35)" stroke="#ff9900" stroke-width="2.5"/>
+    <rect class="ap" style="--a:12.0s" x="800" y="168" width="80" height="30" rx="6" fill="rgba(255,153,0,.35)" stroke="#ff9900" stroke-width="2.5"/>
+    <rect class="ap" style="--a:12.8s" x="800" y="206" width="80" height="30" rx="6" fill="rgba(255,153,0,.35)" stroke="#ff9900" stroke-width="2.5"/>
+    <rect class="ap" style="--a:13.6s" x="800" y="244" width="80" height="30" rx="6" fill="rgba(255,153,0,.35)" stroke="#ff9900" stroke-width="2.5"/>
+    <line x1="900" y1="165" x2="960" y2="165" stroke="#3a4e6b" stroke-width="3"/>
+    <path d="M960,50 v130 a70,16 0 0 0 140,0 v-130 z" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><ellipse cx="1030" cy="50" rx="70" ry="16" fill="#1f4a42" stroke="#3ecf8e" stroke-width="2.5"/>
+    <text x="1030" y="140" font-size="26" font-weight="700" text-anchor="middle">DB</text>
+    <text class="ap" style="--a:4s;fill:#3ecf8e" x="926" y="230" font-size="20" font-weight="700">✓ 認証</text>
+    <text class="ap" style="--a:4.6s;fill:#3ecf8e" x="926" y="258" font-size="20" font-weight="700">✓ 暗号化の準備</text>
+    <text class="ap" style="--a:5.2s;fill:#3ecf8e" x="926" y="286" font-size="20" font-weight="700">✓ メモリ（1本ごと）</text>
+    <text class="ap" style="--a:6.2s;fill:#ffc36b" x="200" y="286" font-size="20" font-weight="700">② そのあとでSQLを送る</text>
+    <circle class="dot" r="8" style="fill:#ffc36b" data-path="190,150 800,69" data-anim="1.3s linear 6.4s 2"/>
+    <rect class="ap" style="--a:13.8s" x="780" y="40" width="120" height="250" rx="12" fill="none" stroke="#ff5d5d" stroke-width="3.5"/>
+    <text class="ap" style="--a:14s;fill:#ff5d5d" x="766" y="286" font-size="20" font-weight="700" text-anchor="end">同時に持てる数には上限</text>
+    </svg>
+    <div class="why w14 r" style="--d:15.4s"><span>ここがポイント</span>SQLを送る前に、必ず接続を確立する。DBはそのたびに認証や暗号化の準備をし、接続1本ごとにメモリを使う。だから同時に持てる接続の数には上限がある。</div>
+  </section>
+
+  <!-- 8 Lambda が増えると接続があふれる -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">Step 3 ｜ 何が問題か</div>
+    <h1 class="r h1s" style="--d:.3s">Lambda が増えると接続があふれる</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="Lambdaが増え、それぞれがRDSに接続を作る。上限を超えた分は接続できず、DBのCPU・メモリも削られる">
+    <text class="aph" style="--a:1.2s;--z:3.0s;fill:#ff9900" x="20" y="26" font-size="22" font-weight="700">Lambda ×1（例）</text>
+    <text class="aph" style="--a:3.0s;--z:4.6s;fill:#ff9900" x="20" y="26" font-size="22" font-weight="700">Lambda ×10（例）</text>
+    <text class="aph" style="--a:4.6s;--z:9.0s;fill:#ff9900" x="20" y="26" font-size="22" font-weight="700">Lambda ×100（例）</text>
+    <text class="ap" style="--a:9.0s;fill:#ff9900" x="20" y="26" font-size="22" font-weight="700">Lambda ×1,000（例）</text>
+    <text class="ap" style="--a:9.6s;fill:#9fb0c6" x="520" y="26" font-size="20" font-weight="700" text-anchor="middle">接続1,000本（例）</text>
+    <text class="ap" style="--a:7s;fill:#ff5d5d" x="842" y="22" font-size="20" font-weight="700" text-anchor="middle">上限500本（例）</text>
+    <rect x="790" y="30" width="104" height="274" rx="12" fill="#131d2b" stroke="#3a4e6b" stroke-width="2"/>
+    <rect x="802" y="40" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="66" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="92" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="118" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="144" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="170" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="196" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="222" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="248" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="274" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="894" y1="116" x2="950" y2="116" stroke="#3a4e6b" stroke-width="3"/>
+    <path d="M950,52 v124 a75,16 0 0 0 150,0 v-124 z" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><ellipse cx="1025" cy="52" rx="75" ry="16" fill="#1f4a42" stroke="#3ecf8e" stroke-width="2.5"/>
+    <text x="1025" y="134" font-size="26" font-weight="700" text-anchor="middle">RDS</text>
+    <text x="930" y="226" font-size="20" font-weight="700" style="fill:#9fb0c6">CPU・メモリ</text>
+    <rect x="930" y="238" width="210" height="24" rx="6" fill="#1d2a3d"/>
+    <rect class="gb8" x="930" y="238" width="210" height="24" rx="6" fill="#3ecf8e"/>
+    <polyline class="draw q" style="--a:1.50s" pathLength="1" points="48,70 802,50" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:3.30s" pathLength="1" points="120,70 802,76" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:3.40s" pathLength="1" points="48,132 802,102" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:3.50s" pathLength="1" points="120,132 802,128" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:4.90s" pathLength="1" points="192,70 802,154" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:5.00s" pathLength="1" points="264,70 802,180" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:5.10s" pathLength="1" points="192,132 802,206" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:5.20s" pathLength="1" points="264,132 802,232" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:5.30s" pathLength="1" points="48,194 802,258" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:5.40s" pathLength="1" points="120,194 802,284" fill="none" stroke="#9fb0c6" stroke-width="2.5"/>
+    <polyline class="draw q" style="--a:9.40s" pathLength="1" points="192,194 722,196" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+    <text class="ap" style="--a:10.40s;fill:#ff5d5d" x="736" y="204" font-size="22" font-weight="700" text-anchor="middle">✕</text>
+    <polyline class="draw q" style="--a:9.48s" pathLength="1" points="264,194 722,211" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+    <text class="ap" style="--a:10.48s;fill:#ff5d5d" x="736" y="219" font-size="22" font-weight="700" text-anchor="middle">✕</text>
+    <polyline class="draw q" style="--a:9.56s" pathLength="1" points="48,256 722,226" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+    <text class="ap" style="--a:10.56s;fill:#ff5d5d" x="736" y="234" font-size="22" font-weight="700" text-anchor="middle">✕</text>
+    <polyline class="draw q" style="--a:9.64s" pathLength="1" points="120,256 722,241" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+    <text class="ap" style="--a:10.64s;fill:#ff5d5d" x="736" y="249" font-size="22" font-weight="700" text-anchor="middle">✕</text>
+    <polyline class="draw q" style="--a:9.72s" pathLength="1" points="192,256 722,256" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+    <text class="ap" style="--a:10.72s;fill:#ff5d5d" x="736" y="264" font-size="22" font-weight="700" text-anchor="middle">✕</text>
+    <polyline class="draw q" style="--a:9.80s" pathLength="1" points="264,256 722,271" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+    <text class="ap" style="--a:10.80s;fill:#ff5d5d" x="736" y="279" font-size="22" font-weight="700" text-anchor="middle">✕</text>
+    <rect class="ap" style="--a:2.50s" x="802" y="40" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:4.30s" x="802" y="66" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:4.40s" x="802" y="92" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:4.50s" x="802" y="118" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:5.90s" x="802" y="144" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:6.00s" x="802" y="170" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:6.10s" x="802" y="196" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:6.20s" x="802" y="222" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:6.30s" x="802" y="248" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="ap" style="--a:6.40s" x="802" y="274" width="80" height="20" rx="5" fill="rgba(159,176,198,.45)" stroke="#c3cfdd" stroke-width="2"/>
+    <rect class="chn" style="--a:13.40s" x="800" y="38" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:13.77s" x="800" y="64" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:14.14s" x="800" y="90" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:13.41s" x="800" y="116" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:13.78s" x="800" y="142" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:14.15s" x="800" y="168" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:13.42s" x="800" y="194" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:13.79s" x="800" y="220" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:14.16s" x="800" y="246" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="chn" style="--a:13.43s" x="800" y="272" width="84" height="24" rx="6" fill="#0f1722" stroke="#ff5d5d" stroke-width="2"/>
+    <rect class="ap" style="--a:7s" x="790" y="30" width="104" height="274" rx="12" fill="none" stroke="#ff5d5d" stroke-width="3.5"/>
+    <g class="ap" style="--a:1.20s"><rect x="20" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:3.00s"><rect x="92" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:3.10s"><rect x="20" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:3.20s"><rect x="92" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:4.60s"><rect x="164" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:4.70s"><rect x="236" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:4.80s"><rect x="164" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:4.90s"><rect x="236" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:5.00s"><rect x="20" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:5.10s"><rect x="92" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:9.00s"><rect x="164" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:9.08s"><rect x="236" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:9.16s"><rect x="20" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:9.24s"><rect x="92" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:9.32s"><rect x="164" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:9.40s"><rect x="236" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="ap" style="--a:11s"><rect x="438" y="222" width="164" height="34" rx="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="520" y="246" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">接続できません</text></g>
+    <text class="ap" style="--a:13.4s;fill:#ff5d5d" x="1150" y="324" font-size="20" font-weight="700" text-anchor="end">接続を作っては捨てる処理だけで、DBのCPU・メモリが削られる</text>
+    </svg>
+    <div class="why w14 r" style="--d:16s"><span>ここがポイント</span>Lambdaは呼び出しが増えると実行環境（関数が動く小さな箱）を次々に増やし、箱ごとに自分の接続を作ろうとする。</div>
+  </section>
+
+  <!-- 9 RDS Proxy が接続を使い回す -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">Step 3 ｜ RDS Proxy</div>
+    <h1 class="r h1s" style="--d:.3s">RDS Proxy が接続を使い回す</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="LambdaはRDS Proxyにつなぎ、ProxyとRDSの間は少ない接続を使い回す。すぐ貸せない分はProxyの中で順番待ち">
+    <text x="20" y="26" font-size="22" font-weight="700" style="fill:#ff9900">Lambda ×1,000（例）</text>
+    <text x="842" y="22" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">上限500本（例）</text>
+    <rect x="790" y="30" width="104" height="274" rx="12" fill="#131d2b" stroke="#3a4e6b" stroke-width="2"/>
+    <rect x="802" y="40" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="66" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="92" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="118" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="144" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="170" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="196" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="222" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="248" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="802" y="274" width="80" height="20" rx="5" fill="#1a2433" stroke="#3a4e6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="894" y1="116" x2="950" y2="116" stroke="#3a4e6b" stroke-width="3"/>
+    <path d="M950,52 v124 a75,16 0 0 0 150,0 v-124 z" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><ellipse cx="1025" cy="52" rx="75" ry="16" fill="#1f4a42" stroke="#3ecf8e" stroke-width="2.5"/>
+    <text x="1025" y="134" font-size="26" font-weight="700" text-anchor="middle">RDS</text>
+    <text x="930" y="226" font-size="20" font-weight="700" style="fill:#9fb0c6">CPU・メモリ</text>
+    <rect x="930" y="238" width="210" height="24" rx="6" fill="#1d2a3d"/>
+    <g class="gr" style="--a:7.4s;transform-origin:930px 250px"><rect x="930" y="238" width="48" height="24" rx="6" fill="#3ecf8e"/></g>
+    <polyline class="draw q" style="--a:3.00s" pathLength="1" points="48,70 440,62" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.04s" pathLength="1" points="120,70 440,76" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.08s" pathLength="1" points="192,70 440,90" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.12s" pathLength="1" points="264,70 440,104" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.16s" pathLength="1" points="48,132 440,118" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.20s" pathLength="1" points="120,132 440,132" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.24s" pathLength="1" points="192,132 440,146" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.28s" pathLength="1" points="264,132 440,160" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.32s" pathLength="1" points="48,194 440,174" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.36s" pathLength="1" points="120,194 440,188" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.40s" pathLength="1" points="192,194 440,202" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.44s" pathLength="1" points="264,194 440,216" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.48s" pathLength="1" points="48,256 440,230" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.52s" pathLength="1" points="120,256 440,244" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.56s" pathLength="1" points="192,256 440,258" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <polyline class="draw q" style="--a:3.60s" pathLength="1" points="264,256 440,272" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-opacity=".75"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="48,70 440,62" data-anim="1.6s linear 4.20s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="120,132 440,132" data-anim="1.6s linear 4.40s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="192,194 440,202" data-anim="1.6s linear 4.60s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="264,256 440,272" data-anim="1.6s linear 4.80s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="264,70 440,104" data-anim="1.6s linear 5.00s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="48,256 440,230" data-anim="1.6s linear 5.20s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="192,132 440,146" data-anim="1.6s linear 5.40s infinite"/>
+    <circle class="dot" r="7" style="fill:#ffc36b" data-path="120,194 440,188" data-anim="1.6s linear 5.60s infinite"/>
+    <g><rect x="20" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="92" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="164" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="236" y="48" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="79" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="20" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="92" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="164" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="236" y="110" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="141" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="20" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="92" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="164" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="236" y="172" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="203" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="20" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="48" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="92" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="120" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="164" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="192" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g><rect x="236" y="234" width="56" height="44" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="2"/><text x="264" y="265" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">λ</text></g>
+    <g class="drop" style="--a:2s"><rect x="440" y="40" width="210" height="256" rx="14" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/><text x="545" y="76" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">RDS Proxy</text></g>
+    <g class="ap" style="--a:5s"><rect x="458" y="92" width="174" height="84" rx="10" fill="#1a1530" stroke="#b78cff" stroke-width="2" stroke-dasharray="6 4"/><text x="470" y="141" font-size="20" font-weight="700">プール</text><rect x="540" y="110" width="92" height="16" rx="5" fill="#b78cff"/><rect x="540" y="140" width="92" height="16" rx="5" fill="#b78cff"/></g>
+    <polyline class="draw q" style="--a:5.6s" pathLength="1" points="632,118 802,50" fill="none" stroke="#b78cff" stroke-width="4"/>
+    <rect class="ap" style="--a:6.6s" x="802" y="40" width="80" height="20" rx="5" fill="rgba(183,140,255,.45)" stroke="#b78cff" stroke-width="2"/>
+    <circle class="dot" r="7" style="fill:#e6d7ff" data-path="632,118 802,50" data-anim="1.1s linear 7.00s infinite"/>
+    <polyline class="draw q" style="--a:5.8s" pathLength="1" points="632,148 802,76" fill="none" stroke="#b78cff" stroke-width="4"/>
+    <rect class="ap" style="--a:6.8s" x="802" y="66" width="80" height="20" rx="5" fill="rgba(183,140,255,.45)" stroke="#b78cff" stroke-width="2"/>
+    <circle class="dot" r="7" style="fill:#e6d7ff" data-path="632,148 802,76" data-anim="1.1s linear 7.50s infinite"/>
+    <text class="ap" style="--a:6.6s;fill:#b78cff" x="720" y="214" font-size="20" font-weight="700" text-anchor="middle">例：100本を</text>
+    <text class="ap" style="--a:6.6s;fill:#b78cff" x="720" y="240" font-size="20" font-weight="700" text-anchor="middle">使い回す</text>
+    <g class="ap" style="--a:8.8s"><text x="545" y="212" font-size="20" font-weight="700" text-anchor="middle">順番待ち</text>
+    <rect x="462" y="224" width="36" height="36" rx="6" fill="none" stroke="#7d6aa8" stroke-width="2" stroke-dasharray="4 3"/>
+    <rect x="506" y="224" width="36" height="36" rx="6" fill="none" stroke="#7d6aa8" stroke-width="2" stroke-dasharray="4 3"/>
+    <rect x="550" y="224" width="36" height="36" rx="6" fill="none" stroke="#7d6aa8" stroke-width="2" stroke-dasharray="4 3"/>
+    <rect x="594" y="224" width="36" height="36" rx="6" fill="none" stroke="#7d6aa8" stroke-width="2" stroke-dasharray="4 3"/>
+    </g>
+    <rect class="qf" style="--a:10.7s" x="466" y="228" width="28" height="28" rx="5" fill="#ffc36b"/>
+    <rect class="qf" style="--a:10.2s" x="510" y="228" width="28" height="28" rx="5" fill="#ffc36b"/>
+    <rect class="qf" style="--a:9.7s" x="554" y="228" width="28" height="28" rx="5" fill="#ffc36b"/>
+    <rect class="qf" style="--a:9.2s" x="598" y="228" width="28" height="28" rx="5" fill="#ffc36b"/>
+    <text class="ap" style="--a:9.6s;fill:#9fb0c6" x="545" y="288" font-size="18" text-anchor="middle">すぐ貸せない分は待つ</text>
+    <text class="ap" style="--a:10.6s;fill:#3ecf8e" x="1035" y="294" font-size="20" font-weight="700" text-anchor="middle">DBは溢れない</text>
+    <text class="ap" style="--a:12s;fill:#3ecf8e" x="545" y="326" font-size="22" font-weight="700" text-anchor="middle">Lambdaの数が増えても、DBから見た接続の数はProxyが抑える</text>
+    </svg>
+    <div class="why w14 r" style="--d:15s"><span>ここがポイント</span>Proxyは接続を「プール（貯めておく場所）」に持ち、空いたものを次の依頼に貸し出す。置くのはDBと同じVPCの中（インターネットからの入口にはならない）。</div>
+  </section>
+
+  <!-- 10 RDS Proxy の3つの効き目 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 3 ｜ 回復性にも効く</div>
+    <h1 class="r h1s" style="--d:.3s">RDS Proxy の3つの効き目</h1>
+    <div class="c3">
+      <div class="cd r" style="--d:1.2s;--c:#b78cff">
+        <h2>接続の使い回し<br>（接続プーリング）</h2>
+        <svg class="fsv" viewBox="0 0 330 110" xmlns="http://www.w3.org/2000/svg" aria-label="たくさんの接続をProxyがまとめ、DBへは少ない接続で届ける">
+          <g stroke="#9fb0c6" stroke-width="2" stroke-opacity=".8"><line x1="2" y1="14" x2="120" y2="55"/><line x1="2" y1="34" x2="120" y2="55"/><line x1="2" y1="55" x2="120" y2="55"/><line x1="2" y1="76" x2="120" y2="55"/><line x1="2" y1="96" x2="120" y2="55"/></g>
+          <rect x="120" y="32" width="80" height="46" rx="8" fill="#241c38" stroke="#b78cff" stroke-width="2"/>
+          <text x="160" y="61" font-size="18" font-weight="700" text-anchor="middle" style="fill:#b78cff">Proxy</text>
+          <line x1="200" y1="48" x2="262" y2="48" stroke="#b78cff" stroke-width="3"/><line x1="200" y1="64" x2="262" y2="64" stroke="#b78cff" stroke-width="3"/>
+          <path d="M262,30 v50 a30,8 0 0 0 60,0 v-50 z" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/><ellipse cx="292" cy="30" rx="30" ry="8" fill="#1f4a42" stroke="#3ecf8e" stroke-width="2"/>
+          <text x="292" y="68" font-size="18" font-weight="700" text-anchor="middle">DB</text>
+          <circle class="dot" r="5" style="fill:#e6d7ff" data-path="200,48 262,48" data-anim=".9s linear 2.2s infinite"/>
+          <circle class="dot" r="5" style="fill:#e6d7ff" data-path="200,64 262,64" data-anim=".9s linear 2.6s infinite"/>
+        </svg>
+        <p>接続を作り直す負担がなくなり、急な接続の殺到でもDBが落ちにくい</p>
+      </div>
+      <div class="cd r" style="--d:4s;--c:#3ecf8e">
+        <h2>フェイルオーバーが速くなる</h2>
+        <svg class="fsv" viewBox="0 0 330 110" xmlns="http://www.w3.org/2000/svg" aria-label="アプリとProxyの間の接続は保ったまま、Proxyが新しいプライマリへつなぎ直す">
+          <rect x="0" y="38" width="72" height="36" rx="8" fill="#223047" stroke="#8fa6c4" stroke-width="2"/>
+          <text x="36" y="62" font-size="18" font-weight="700" text-anchor="middle">アプリ</text>
+          <line x1="72" y1="56" x2="118" y2="56" stroke="#3ecf8e" stroke-width="3.5"/>
+          <text x="95" y="28" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">保つ</text>
+          <rect x="118" y="34" width="80" height="44" rx="8" fill="#241c38" stroke="#b78cff" stroke-width="2"/>
+          <text x="158" y="62" font-size="18" font-weight="700" text-anchor="middle" style="fill:#b78cff">Proxy</text>
+          <g class="dimv" style="--a:6.6s"><line x1="198" y1="48" x2="246" y2="26" stroke="#b78cff" stroke-width="3"/>
+            <path d="M246,12 v26 a25,7 0 0 0 50,0 v-26 z" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/><ellipse cx="271" cy="12" rx="25" ry="7" fill="#1f4a42" stroke="#3ecf8e" stroke-width="2"/></g>
+          <text class="ap" style="--a:6.4s;fill:#ff5d5d" x="271" y="40" font-size="26" font-weight="700" text-anchor="middle">✕</text>
+          <path d="M246,72 v26 a25,7 0 0 0 50,0 v-26 z" fill="#2b3647" stroke="#6b7a90" stroke-width="2"/><ellipse cx="271" cy="72" rx="25" ry="7" fill="#3a4658" stroke="#6b7a90" stroke-width="2"/>
+          <g class="ap" style="--a:7.4s"><path d="M246,72 v26 a25,7 0 0 0 50,0 v-26 z" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><ellipse cx="271" cy="72" rx="25" ry="7" fill="#1f4a42" stroke="#3ecf8e" stroke-width="2.5"/></g>
+          <polyline class="draw" style="--a:7s" pathLength="1" points="198,64 246,86" fill="none" stroke="#b78cff" stroke-width="3"/>
+          <text x="314" y="32" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">旧</text>
+          <text x="314" y="92" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">新</text>
+        </svg>
+        <p>アプリとProxyの間の接続は保ったまま、Proxyが新しいプライマリへつなぎ直す</p>
+        <span class="tg3 hx" style="--a:9s">最大66%短縮（AWSの説明）</span>
+      </div>
+      <div class="cd r" style="--d:10.4s;--c:#4da3ff">
+        <h2>認証情報をコードに書かない</h2>
+        <svg class="fsv" viewBox="0 0 330 110" xmlns="http://www.w3.org/2000/svg" aria-label="コードにパスワードを書かず、Secrets ManagerやIAM認証で接続する">
+          <rect x="0" y="4" width="330" height="46" rx="8" fill="#131d2b" stroke="#3a4e6b" stroke-width="1.5"/>
+          <text x="14" y="34" font-size="18" style="fill:#9fb0c6">コード</text>
+          <text class="mono" x="78" y="34" font-size="18">password="****"</text>
+          <line class="ap" style="--a:12s" x1="74" y1="28" x2="250" y2="28" stroke="#ff5d5d" stroke-width="3"/>
+          <text class="ap" style="--a:12s;fill:#ff5d5d" x="292" y="37" font-size="24" font-weight="700" text-anchor="middle">✕</text>
+          <g class="ap" style="--a:12.8s"><rect x="0" y="64" width="190" height="40" rx="20" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+            <text x="95" y="90" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Secrets Manager</text></g>
+          <g class="ap" style="--a:13.3s"><rect x="202" y="64" width="128" height="40" rx="20" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+            <text x="266" y="90" font-size="18" font-weight="700" text-anchor="middle" style="fill:#4da3ff">IAM 認証</text></g>
+        </svg>
+        <p>Secrets Manager の認証情報や IAM 認証でDBに接続できる</p>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:15.4s"><span>ここがポイント</span>RDS Proxy は接続の数の問題だけでなく、フェイルオーバー時の接続断も減らす（回復性）。</div>
+  </section>
+
+  <!-- 11 何を解決するかで見分ける -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">似たものとの違い</div>
+    <h1 class="r h1s" style="--d:.3s">何を解決するかで見分ける</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 302" height="302" xmlns="http://www.w3.org/2000/svg" aria-label="4つの困りごとを、RDS Proxy・リードレプリカ・Multi-AZ・ElastiCacheに振り分ける">
+    <polyline class="draw" style="--a:3s" pathLength="1" points="600,42 650,42 760,190 800,190" fill="none" stroke="#b78cff" stroke-width="3.5"/>
+    <polyline class="draw" style="--a:7s" pathLength="1" points="600,127 650,127 760,268 800,268" fill="none" stroke="#4da3ff" stroke-width="3.5"/>
+    <polyline class="draw" style="--a:11s" pathLength="1" points="600,199 650,199 760,34 800,34" fill="none" stroke="#3ecf8e" stroke-width="3.5"/>
+    <polyline class="draw" style="--a:15s" pathLength="1" points="600,271 650,271 760,112 800,112" fill="none" stroke="#ff9900" stroke-width="3.5"/>
+    <g class="ap" style="--a:1.0s"><rect x="0" y="0" width="600" height="84" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+    <rect class="ap" style="--a:5s" x="0" y="0" width="600" height="84" rx="10" fill="rgba(183,140,255,.1)" stroke="#b78cff" stroke-width="2.5"/>
+    <text x="22" y="34" font-size="22" font-weight="700">接続の数が多すぎる・</text><text x="22" y="66" font-size="22" font-weight="700">フェイルオーバー時に接続が切れる</text></g>
+    <g class="ap" style="--a:1.3s"><rect x="0" y="98" width="600" height="58" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+    <rect class="ap" style="--a:9s" x="0" y="98" width="600" height="58" rx="10" fill="rgba(77,163,255,.1)" stroke="#4da3ff" stroke-width="2.5"/>
+    <text x="22" y="135" font-size="22" font-weight="700">読み取りクエリの量が多すぎる</text></g>
+    <g class="ap" style="--a:1.6s"><rect x="0" y="170" width="600" height="58" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+    <rect class="ap" style="--a:13s" x="0" y="170" width="600" height="58" rx="10" fill="rgba(62,207,142,.1)" stroke="#3ecf8e" stroke-width="2.5"/>
+    <text x="22" y="207" font-size="22" font-weight="700">DB自体が落ちることへの備え</text></g>
+    <g class="ap" style="--a:1.9s"><rect x="0" y="242" width="600" height="58" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+    <rect class="ap" style="--a:17s" x="0" y="242" width="600" height="58" rx="10" fill="rgba(255,153,0,.1)" stroke="#ff9900" stroke-width="2.5"/>
+    <text x="22" y="279" font-size="22" font-weight="700">同じデータを何度も読む負荷</text></g>
+    <g class="ap" style="--a:2.2s"><rect class="glw" style="--a:13s" x="806" y="2" width="344" height="64" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+    <text x="978" y="30" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Multi-AZ</text>
+    <text x="978" y="56" font-size="18" text-anchor="middle" style="fill:#9fb0c6">待機系を持つ</text></g>
+    <g class="ap" style="--a:2.4s"><rect class="glw" style="--a:17s" x="806" y="80" width="344" height="64" rx="12" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+    <text x="978" y="108" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">ElastiCache</text>
+    <text x="978" y="134" font-size="18" text-anchor="middle" style="fill:#9fb0c6">結果をメモリに置く</text></g>
+    <g class="ap" style="--a:2.6s"><rect class="glw" style="--a:5s" x="806" y="158" width="344" height="64" rx="12" fill="#241c38" stroke="#b78cff" stroke-width="2.5"/>
+    <text x="978" y="186" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">RDS Proxy</text>
+    <text x="978" y="212" font-size="18" text-anchor="middle" style="fill:#9fb0c6">接続をまとめて使い回す</text></g>
+    <g class="ap" style="--a:2.8s"><rect class="glw" style="--a:9s" x="806" y="236" width="344" height="64" rx="12" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+    <text x="978" y="264" font-size="24" font-weight="700" text-anchor="middle" style="fill:#4da3ff">リードレプリカ</text>
+    <text x="978" y="290" font-size="18" text-anchor="middle" style="fill:#9fb0c6">読み取り先を増やす</text></g>
+    <circle class="dot" r="9" style="fill:#b78cff" data-path="600,42 650,42 760,190 800,190" data-anim="1.4s ease-in-out 3.6s 1"/>
+    <circle class="dot" r="9" style="fill:#4da3ff" data-path="600,127 650,127 760,268 800,268" data-anim="1.4s ease-in-out 7.6s 1"/>
+    <circle class="dot" r="9" style="fill:#3ecf8e" data-path="600,199 650,199 760,34 800,34" data-anim="1.4s ease-in-out 11.6s 1"/>
+    <circle class="dot" r="9" style="fill:#ff9900" data-path="600,271 650,271 760,112 800,112" data-anim="1.4s ease-in-out 15.6s 1"/>
+    </svg>
+    <div class="why w14 r" style="--d:18.4s"><span>試験の鉄則</span>「Lambda から RDS／Aurora に接続」「接続数が多すぎる（too many connections）」→ <b class="p">RDS Proxy</b>。「読み取りが重い」ならリードレプリカで、接続の数の問題とは別物。</div>
+  </section>
+
+  <!-- 12 よく出る引っかけ -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">試験対策 ｜ 問題文の言い回し → 正解</div>
+    <h1 class="r h1s" style="--d:.3s">よく出る引っかけ</h1>
+    <table class="trap">
+      <tr class="r" style="--d:1s"><th>問題文の特徴</th><th>正解の方向</th></tr>
+      <tr class="r" style="--d:2.0s"><td>DBの高可用性・自動フェイルオーバー</td><td class="ans"><span class="hx" style="--a:3.2s">→ RDS Multi-AZ</span></td></tr>
+      <tr class="r" style="--d:4.4s"><td>読み取りクエリが多くて重い</td><td class="ans"><span class="hx" style="--a:5.6s">→ リードレプリカ</span></td></tr>
+      <tr class="r" style="--d:6.8s"><td>高性能かつ高可用なマネージドDB</td><td class="ans"><span class="hx" style="--a:8.0s">→ Aurora</span></td></tr>
+      <tr class="r" style="--d:9.2s"><td>DBの使用量が予測できない・断続的</td><td class="ans"><span class="hx" style="--a:10.4s">→ Aurora Serverless</span></td></tr>
+      <tr class="r" style="--d:11.6s"><td>複数リージョンでの災害対策DB</td><td class="ans"><span class="hx" style="--a:12.8s">→ Aurora グローバルデータベース</span></td></tr>
+      <tr class="r" style="--d:14.0s"><td>Lambda から大量に接続してDBの接続数が上限に達する</td><td class="ans"><span class="hx" style="--a:15.2s">→ RDS Proxy</span></td></tr>
+    </table>
+  </section>
+
+  <!-- 13 汎用ルールと次 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">まとめ ｜ 汎用ルール</div>
+    <h1 class="r h1s" style="--d:.3s">汎用ルールと次</h1>
+    <div class="sum">
+      <div class="sm r" style="--d:1s;--c:#3ecf8e"><b>可用性と性能</b><span>Multi-AZは「可用性」、リードレプリカは「性能」。取り違えた選択肢がDomain 2で最も多い引っかけ</span></div>
+      <div class="sm r" style="--d:3.4s;--c:#ff9900"><b>マネージド</b><span>「マネージドサービスを自前構築に戻す」選択肢は、SAAではほぼ常に不正解</span></div>
+      <div class="sm r" style="--d:5.8s;--c:#4da3ff"><b>DRの階層</b><span>同一AZ内・同一リージョン内・リージョンをまたぐ、のどれを守るかで分ける。「リージョン全体の障害」なら、リージョン内で完結する選択肢は脱落</span></div>
+    </div>
+    <div class="nexts">
+      <div class="nx"><div class="base r" style="--d:9s"><small>いま：T3</small>RDBの高可用性</div><div class="arr" style="--d:9.5s"></div><div class="topic r" style="--d:9.9s"><b>次</b>T4 疎結合・非同期処理<small>SQS・SNS・EventBridge・Kinesis</small></div></div>
+    </div>
+    <p class="srcline r" style="--d:10.8s">対応：SAA_Domain2_Resilience.md T3</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <span id="hint">スペース：一時停止　← →：前後</span>
+    <span id="count"></span>
+  </div>
+</div>
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx],path,ellipse'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+  var RC={top:'#2c3d55',left:'#223047',right:'#172233'};   /* 地面の板（無彩色） */
+  /* 円柱（DB）。c={x,y,z,r,h,hue,edge,hl,cls}。側面は左が明るく右が暗いグラデーション、上面は楕円。
+     等角投影では水平な円は横長の楕円（横 r√2·cos30、縦 r√2·sin30）になる */
+  var cylN=0;
+  function cyl(o,par,c){
+    var root=par.ownerSVGElement||par, defs=root.querySelector('defs')||mk('defs',{},root);
+    var g=mk('g',{'class':c.cls||''},par), s=o.s, rx=c.r*Math.SQRT2*C30*s, ry=c.r*Math.SQRT2*S30*s,
+        b=o.p(c.x,c.y,c.z), t=o.p(c.x,c.y,c.z+c.h), sh=shades(c.hue), id='cyg'+(++cylN);
+    var lg=mk('linearGradient',{id:id,x1:0,y1:0,x2:1,y2:0},defs);
+    mk('stop',{offset:'0','stop-color':mix(c.hue,'#000000',.1)},lg);
+    mk('stop',{offset:'.55','stop-color':sh.left},lg);
+    mk('stop',{offset:'1','stop-color':sh.right},lg);
+    var L=f1(b[0]-rx), Rr=f1(b[0]+rx), A=f1(rx)+','+f1(ry)+' 0 0 0 ';
+    mk('path',{'class':'fl',d:'M'+L+','+f1(t[1])+'L'+L+','+f1(b[1])+'A'+A+Rr+','+f1(b[1])+'L'+Rr+','+f1(t[1])+'Z',
+      fill:'url(#'+id+')',stroke:'rgba(0,0,0,.35)','stroke-width':1},g);
+    [.36,.68].forEach(function(f){ var y=f1(b[1]+(t[1]-b[1])*f);
+      mk('path',{d:'M'+L+','+y+'A'+A+Rr+','+y,fill:'none',stroke:'rgba(255,255,255,.22)','stroke-width':1.5},g); });
+    mk('ellipse',{'class':'ft',cx:f1(t[0]),cy:f1(t[1]),rx:f1(rx),ry:f1(ry),fill:sh.top},g);
+    if(c.edge) mk('ellipse',{'class':'ol'+(c.hl?' hl':''),cx:f1(t[0]),cy:f1(t[1]),rx:f1(rx),ry:f1(ry),fill:'none',stroke:c.edge,'stroke-width':2},g);
+    return g;
+  }
+  function ext(a,b){ var r={}, k; for(k in a) r[k]=a[k]; for(k in b) r[k]=b[k]; return r; }
+  /* 透明度だけの窓：a%〜b% の間だけ見える（動く点を区間だけ出す） */
+  function win2(name,a,b){ dyn.push('@keyframes '+name+'{0%,'+a+'%{opacity:0}'+(a+3)+'%,'+(b-3)+'%{opacity:1}'+b+'%,100%{opacity:0}}'); }
+  /* 04 と同じ「障害」の見た目：板の各面が赤く沈む */
+  function failCss(id,sel,s){
+    return '.slide.active #'+id+' '+sel+' .ft{animation:dT .8s '+s+'s forwards}'+
+           '.slide.active #'+id+' '+sel+' .fl{animation:dL .8s '+s+'s forwards}'+
+           '.slide.active #'+id+' '+sel+' .fr{animation:dR .8s '+s+'s forwards}'+
+           '.slide.active #'+id+' '+sel+' .ol{animation:dO .8s '+s+'s forwards}';
+  }
+  function dotC(par,cls,fill){ return mk('circle',{r:7,fill:fill,stroke:'#fff','stroke-width':2,'class':cls},par); }
+  var PCAZ=plateCol(GR,.25), DBG='#3d9b74', DBE='#bff0d8', LN='#c3cfdd';
+  var late=[];
+
+  /* ---------- スライド2：Multi-AZ（同期レプリケーション → プライマリ障害 → スタンバイへ自動切替） ---------- */
+  var T2={base:.6,lab:1,app:2,w1:2.6,sync:4.4,pair:5.2,fail:13,up:15,sw:15.8,nd:16.9,cap:17.6};
+  function buildMaz(svg){
+    var o=new Iso(0,0,1,1.6), T=T2, g, a;
+    var AZA={x:0,y:0,z:0,w:200,d:200,h:8}, AZC={x:260,y:0,z:0,w:200,d:200,h:8},
+        P={x:100,y:90,z:8,r:40,h:62}, S={x:360,y:90,z:8,r:40,h:62},
+        AP={x:200,y:300,z:0,w:60,d:44,h:40};
+    var A=o.p(230,322,40), BP=o.p(P.x,P.y,P.z+31), BS=o.p(S.x,S.y,S.z+31);
+    /* 1) AZ の板 */
+    g=lv(svg,1,T.base); o.box(mk('g',{'class':'aza'},g),ext(AZA,{col:PCAZ,edge:GR})); o.box(g,ext(AZC,{col:PCAZ,edge:GR}));
+    /* 2) 同期レプリケーションの線と点（円柱より先に描くので、端は円柱の中に入って見える） */
+    var sP=[[P.x,P.y,P.z+31],[S.x,S.y,S.z+31]];
+    var gs=lv(svg,3,T.sync,GR), sl=mk('g',{'class':'syn'},gs);
+    mk('polyline',{'class':'flow',points:o.pts(sP),fill:'none',stroke:GR,'stroke-width':3.5,'stroke-linejoin':'round'},sl);
+    travel('mv2s',sp(o,sP),50,90); win2('o2s',50,90);
+    dotC(sl,'d2s',GR);
+    /* 3) アプリからの線（あとで向きが振れる。中身は viewBox を決めた後に入れる）と書き込みの点 */
+    var gw=lv(svg,2,T.app,OR), holder=mk('g',{},gw);
+    travel('mv2w',[A,BP],0,44); win2('o2w',0,44); travel('mv2n',[A,BS],0,100);
+    var wd=mk('g',{'class':'wdots'},gw); dotC(wd,'d2w',OR); dotC(wd,'d2p',OR);
+    var gn=lv(svg,6,T.sw+.6,OR); dotC(gn,'d2n',OR); dotC(gn,'d2n2',OR);
+    late.push(function(){
+      var v1=[BP[0]-A[0],BP[1]-A[1]], v2=[BS[0]-A[0],BS[1]-A[1]], L1=Math.hypot(v1[0],v1[1]), L2=Math.hypot(v2[0],v2[1]),
+          a1=Math.atan2(v1[1],v1[0])*180/Math.PI, a2=Math.atan2(v2[1],v2[0])*180/Math.PI;
+      var out=mk('g',{transform:'translate('+f1(A[0])+','+f1(A[1])+')'},holder), inn=mk('g',{'class':'swg'},out);
+      inn.style.transform='rotate('+a1.toFixed(2)+'deg)';
+      mk('line',{'class':'flow',x1:0,y1:0,x2:f1(L1),y2:0,stroke:LN,'stroke-width':3,'vector-effect':'non-scaling-stroke'},inn);
+      dyn.push('@keyframes sw2{from{transform:rotate('+a1.toFixed(2)+'deg) scaleX(1)}to{transform:rotate('+a2.toFixed(2)+'deg) scaleX('+(L2/L1).toFixed(3)+')}}');
+      dyn.push('.slide.active #g2 .swg{animation:sw2 .9s ease-in-out '+T.sw+'s both}');
+    });
+    /* 4) 円柱：プライマリ（緑）、スタンバイ（灰色＝通常は読み書き不可）。切替後はスタンバイが緑に光る */
+    g=lv(svg,1,T.base);
+    cyl(o,mk('g',{'class':'pri'},g),ext(P,{hue:DBG,edge:DBE}));
+    cyl(o,g,ext(S,{hue:'#6b7a90',edge:'#c3cfdd'}));
+    g=lv(svg,5,T.up,GR); cyl(o,g,ext(S,{hue:DBG,edge:DBE,hl:true}));
+    /* 5) アプリ */
+    g=lv(svg,2,T.app); o.box(g,ext(AP,{col:solidCol('#8fa6c4'),edge:'#dbe6f3'}));
+
+    /* 6) ラベル */
+    g=lv(svg,1,T.lab);
+    a=o.p(60,170,8); text(g,add(a,0,8),'AZ-a',{fs:22,bold:true,anchor:'middle'});
+    a=o.p(300,170,8); text(g,add(a,4,8),'AZ-c',{fs:22,bold:true,anchor:'middle'});
+    a=o.p(P.x,P.y,P.z+P.h); pill(g,add(a,0,-56),'プライマリDB',{fs:20,stroke:GR,fill:GR});
+    var gsb=mk('g',{'class':'sbl'},g);
+    a=o.p(S.x,S.y,S.z+S.h); pill(gsb,add(a,142,-16),'スタンバイDB',{fs:20,stroke:'#9fb0c6',fill:'#c3cfdd'});
+    text(gsb,add(a,142,26),'通常は読み書き不可',{fs:20,anchor:'middle',fill:SUB});
+    a=o.p(AP.x,AP.y+AP.d,AP.z+AP.h/2); text(g,add(a,-12,4),'アプリ',{fs:20,bold:true,anchor:'end'});
+    g=lv(svg,3,T.sync+.3,GR); pill(g,[190,40],'同期レプリケーション',{fs:20,stroke:GR,fill:GR});
+    /* 凡例 */
+    g=lv(svg,2,T.app+.4);
+    text(g,[-200,346],'●',{fs:18,fill:OR}); text(g,[-178,346],'書き込み',{fs:18,fill:SUB});
+    text(g,[-90,346],'●',{fs:18,fill:GR}); text(g,[-68,346],'コピー',{fs:18,fill:SUB});
+    /* 障害 */
+    g=lv(svg,7,T.fail,RD); a=o.p(P.x,P.y,P.z+31);
+    text(g,add(a,0,22),'✕',{fs:64,bold:true,anchor:'middle',fill:RD});
+    pill(g,add(o.p(P.x,P.y,P.z),34,52),'障害',{fs:20,stroke:RD,fill:RD,bg:'#3a1f27',hl:true});
+    /* 切替後 */
+    g=lv(svg,8,T.up+.3,GR); a=o.p(S.x,S.y,S.z+S.h); pill(g,add(a,142,-16),'新しいプライマリ',{fs:20,stroke:GR,fill:GR,bg:'#173a35',hl:true});
+    g=lv(svg,8,T.cap,GR); text(g,[110,398],'✓ 自動でスタンバイに切替（フェイルオーバー）',{fs:22,bold:true,anchor:'middle',fill:GR});
+
+    dyn.push('#g2 .d2w,#g2 .d2p,#g2 .d2s,#g2 .d2n,#g2 .d2n2{opacity:0}');
+    dyn.push('.slide.active #g2 .d2w{animation:mv2w 2.6s linear '+T.w1+'s 1 both,o2w 2.6s linear '+T.w1+'s 1 both}');
+    dyn.push('.slide.active #g2 .d2p{animation:mv2w 2.6s linear '+T.pair+'s 3 both,o2w 2.6s linear '+T.pair+'s 3 both}');
+    dyn.push('.slide.active #g2 .d2s{animation:mv2s 2.6s linear '+T.pair+'s 3 both,o2s 2.6s linear '+T.pair+'s 3 both}');
+    dyn.push('.slide.active #g2 .d2n{animation:mv2n 2s linear '+T.nd+'s infinite both,ends 2s linear '+T.nd+'s infinite both}');
+    dyn.push('.slide.active #g2 .d2n2{animation:mv2n 2s linear '+(T.nd+1)+'s infinite both,ends 2s linear '+(T.nd+1)+'s infinite both}');
+    dyn.push(failCss('g2','.aza',T.fail));
+    dyn.push('.slide.active #g2 .pri{animation:dim .8s '+T.fail+'s forwards}');
+    dyn.push('.slide.active #g2 .syn{animation:pdim .6s '+T.fail+'s forwards}');
+    dyn.push('.slide.active #g2 .sbl{animation:hide .4s '+T.up+'s forwards}');
+  }
+
+  /* ---------- スライド3：リードレプリカ（1台ずつ増え、読み取りが分散してプライマリの負荷が下がる） ---------- */
+  var T3={base:.6,lab:1,w:1.2,r0:1.6,rep:[6,9,12],cap:15.4};
+  function buildRr(svg){
+    var o=new Iso(0,0,1,1.6), T=T3, g, a, k;
+    var GP={x:-10,y:-30,z:0,w:530,d:200,h:8}, P={x:60,y:60,z:8,r:36,h:60},
+        RX=[220,340,460], AP={x:180,y:250,z:0,w:56,d:44,h:40};
+    function route(X){ return [[208,250,30],[208,205,30],[X,205,30],[X,96,30]]; }
+    function back(X){ return [[60,20,52],[X,20,52]]; }
+    /* 1) 床 */
+    g=lv(svg,1,T.base); o.box(g,ext(GP,{col:shades('#1b2738'),edge:'#4a5d78',ew:1.5}));
+    /* 2) 線（円柱より先）：アプリ → プライマリ、アプリ → 各レプリカ、プライマリ → 各レプリカ（非同期） */
+    g=lv(svg,2,T.w); mk('polyline',{'class':'flow',points:o.pts(route(P.x)),fill:'none',stroke:LN,'stroke-width':2.5,'stroke-linejoin':'round'},g);
+    travel('mv3p',sp(o,route(P.x)),0,40); win2('o3w',0,40); travel('mv3q',sp(o,route(P.x)),0,100);
+    dotC(g,'d3w',OR); dotC(g,'d3q',BL); dotC(g,'d3q2',BL);
+    RX.forEach(function(X,i){
+      var gl=lv(svg,3,T.rep[i]);
+      mk('polyline',{'class':'flow',points:o.pts(route(X)),fill:'none',stroke:LN,'stroke-width':2.5,'stroke-linejoin':'round'},gl);
+      mk('polyline',{'class':'flow',points:o.pts(back(X)),fill:'none',stroke:GR,'stroke-width':3,'stroke-linejoin':'round'},gl);
+      travel('mv3r'+i,sp(o,route(X)),0,100); travel('mv3a'+i,sp(o,back(X)),58,95);
+      dotC(gl,'d3r'+i,BL); dotC(gl,'d3a'+i,GR);
+    });
+    win2('o3a',58,95);
+    /* 3) 円柱（奥から） */
+    g=lv(svg,1,T.base); cyl(o,g,ext(P,{hue:DBG,edge:DBE}));
+    RX.forEach(function(X,i){ var gr=lv(svg,4,T.rep[i],BL); cyl(o,gr,{x:X,y:60,z:8,r:36,h:60,hue:'#3f7fcf',edge:'#cfe6ff',hl:true}); });
+    /* 4) アプリ */
+    g=lv(svg,1,T.base); o.box(g,ext(AP,{col:solidCol('#8fa6c4'),edge:'#dbe6f3'}));
+    /* 5) プライマリの負荷メーター（画面座標で置く） */
+    var gm=lv(svg,2,T.w), M=[-170,-40,30,140];
+    mk('rect',{x:M[0],y:M[1],width:M[2],height:M[3],rx:6,fill:'#1d2a3d',stroke:'#3a4e6b','stroke-width':1.5},gm);
+    mk('rect',{'class':'gfill',x:M[0]+4,y:M[1]+4,width:M[2]-8,height:M[3]-8,rx:4,fill:GR},gm);
+    text(gm,[M[0]+M[2]/2,M[1]-16],'プライマリの負荷',{fs:20,bold:true,anchor:'middle',fill:SUB});
+
+    /* 6) ラベル */
+    g=lv(svg,1,T.lab);
+    a=o.p(P.x,P.y,P.z+P.h); pill(g,add(a,0,-48),'プライマリDB',{fs:20,stroke:GR,fill:GR});
+    a=o.p(AP.x,AP.y+AP.d,AP.z+AP.h/2); text(g,add(a,-12,4),'アプリ',{fs:20,bold:true,anchor:'end'});
+    g=lv(svg,5,T.rep[0]+.3,BL); a=o.p(RX[0],60,68); leader(g,add(a,30,-18),[300,-4],BL);
+    pill(g,[345,-20],'リードレプリカ（読み取り専用）',{fs:20,stroke:BL,fill:BL});
+    g=lv(svg,5,T.rep[0]+.6,GR); pill(g,[200,-70],'非同期レプリケーション',{fs:20,stroke:GR,fill:GR});
+    g=lv(svg,2,T.w+.4);
+    text(g,[-232,322],'●',{fs:19,fill:OR}); text(g,[-210,322],'書き込み',{fs:19,fill:SUB});
+    text(g,[-122,322],'●',{fs:19,fill:BL}); text(g,[-100,322],'読み取り',{fs:19,fill:SUB});
+    text(g,[-12,322],'●',{fs:19,fill:GR}); text(g,[10,322],'コピー',{fs:19,fill:SUB});
+    g=lv(svg,6,T.cap,GR); text(g,[80,372],'✓ 読み取りクエリを分散させて負荷を下げる',{fs:22,bold:true,anchor:'middle',fill:GR});
+
+    /* 動き：書き込み（橙）は常にプライマリへ。読み取り（青）は最初プライマリへ、レプリカが増えるとそちらへ */
+    dyn.push('#g3 circle{opacity:0}');
+    dyn.push('.slide.active #g3 .d3w{animation:mv3p 2.4s linear '+T.w+'s infinite both,o3w 2.4s linear '+T.w+'s infinite both}');
+    dyn.push('.slide.active #g3 .d3q{animation:mv3q 1.6s linear '+T.r0+'s 3 both,ends 1.6s linear '+T.r0+'s 3 both}');
+    dyn.push('.slide.active #g3 .d3q2{animation:mv3q 1.6s linear '+(T.r0+.8)+'s 3 both,ends 1.6s linear '+(T.r0+.8)+'s 3 both}');
+    RX.forEach(function(X,i){
+      var r=T.rep[i]+.6, n=Math.ceil((T.rep[i]+.8-T.w)/2.4), aD=(T.w+2.4*n).toFixed(2);
+      dyn.push('.slide.active #g3 .d3r'+i+'{animation:mv3r'+i+' 1.8s linear '+r+'s infinite both,ends 1.8s linear '+r+'s infinite both}');
+      dyn.push('.slide.active #g3 .d3a'+i+'{animation:mv3a'+i+' 2.4s linear '+aD+'s infinite both,o3a 2.4s linear '+aD+'s infinite both}');
+    });
+    /* 負荷メーター：1s〜15s の 14 秒で段階的に。p(t)=(t-1)/14 */
+    dyn.push('@keyframes g3h{0%{transform:scaleY(.12)}11.4%,40%{transform:scaleY(.9)}42.9%,61.4%{transform:scaleY(.65)}64.3%,82.9%{transform:scaleY(.42)}85.7%,100%{transform:scaleY(.25)}}');
+    dyn.push('@keyframes g3c{0%{fill:#3ecf8e}11.4%,40%{fill:#ff5d5d}64.3%{fill:#ffb347}85.7%,100%{fill:#3ecf8e}}');
+    dyn.push('#g3 .gfill{transform:scaleY(.12)}');
+    dyn.push('.slide.active #g3 .gfill{animation:g3h 14s linear 1s both,g3c 14s linear 1s both}');
+  }
+
+  /* ---------- スライド5：Aurora（3つのAZに6つのコピー → リードレプリカが増える → プライマリ障害 → 数十秒以内に切替） ---------- */
+  var T5={base:.6,lab:1,wr:1.8,blk:3.4,sd:4.6,cap6:6.4,rd:[8.4,9,9.6,10.2],max:12.3,fail:15,pro:16.4,tag:17,cap:17.8};
+  function buildAur(svg){
+    var o=new Iso(0,0,1,1.6), T=T5, g, a, k;
+    var X0=[0,180,360], W=150, D=210, NAMES=['AZ-a','AZ-c','AZ-d'];
+    var WR={x:40,y:60,z:8,r:24,h:50};
+    var RS=[[220,60],[400,60],[290,60],[470,60]];   /* AZ-c 奥1, AZ-d 奥1, AZ-c 奥2, AZ-d 奥2 */
+    /* 0) Aurora の囲み（地面の高さ。板より先に描く） */
+    g=lv(svg,1,T.base,PU);
+    mk('polygon',{points:o.pts([[-18,-18,0],[528,-18,0],[528,228,0],[-18,228,0]]),fill:PU,'fill-opacity':.08,stroke:PU,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},g);
+    /* 1) AZ の板 */
+    for(k=0;k<3;k++) o.box(k?g:mk('g',{'class':'aza'},g),{x:X0[k],y:0,z:0,w:W,d:D,h:8,col:PCAZ,edge:GR});
+    /* 2) ストレージへの線と点（円柱・ブロックより先） */
+    var sP1=[[40,84,12],[40,118,12],[500,118,12]], sP2=[[220,84,12],[220,118,12],[500,118,12]], sP3=[[220,118,12],[10,118,12]];
+    g=lv(svg,3,T.blk,BL); mk('polyline',{'class':'flow',points:o.pts([[10,118,12],[500,118,12]]),fill:'none',stroke:BL,'stroke-width':3,'stroke-linejoin':'round'},g);
+    var gd=mk('g',{'class':'wdrop'},lv(svg,2,T.wr,BL));
+    mk('polyline',{points:o.pts([[40,84,12],[40,118,12]]),fill:'none',stroke:BL,'stroke-width':3},gd);
+    travel('mv5a',sp(o,sP1),0,100); travel('mv5b',sp(o,sP2),0,100); travel('mv5c',sp(o,sP3),0,100);
+    dotC(gd,'d5a',BL); dotC(gd,'d5a2',BL);
+    g=lv(svg,9,T.pro,BL); mk('polyline',{points:o.pts([[220,84,12],[220,118,12]]),fill:'none',stroke:BL,'stroke-width':3},g);
+    dotC(g,'d5b',BL); dotC(g,'d5c',BL);
+    /* 3) 円柱とブロック（AZ ごとに、奥の円柱 → 手前のブロック） */
+    for(k=0;k<3;k++){
+      if(k===0){ g=lv(svg,2,T.wr,GR); cyl(o,mk('g',{'class':'wri'},g),ext(WR,{hue:DBG,edge:DBE,hl:true})); }
+      RS.forEach(function(r,i){ if(r[0]>=X0[k]&&r[0]<X0[k]+W){
+        var gr=lv(svg,5,T.rd[i],BL); cyl(o,gr,{x:r[0],y:r[1],z:8,r:24,h:50,hue:'#3f7fcf',edge:'#cfe6ff',hl:true});
+        if(i===0){ gr=lv(svg,7,T.pro,GR); cyl(o,gr,{x:r[0],y:r[1],z:8,r:24,h:50,hue:DBG,edge:DBE,hl:true}); }
+      }});
+      [16,88].forEach(function(dx,j){
+        var gb=lv(svg,4,T.blk+(k*2+j)*.4,BL);
+        o.box(gb,{x:X0[k]+dx,y:136,z:8,w:46,d:34,h:14,col:solidCol('#4f6fa8'),edge:'#cfe6ff',hl:true});
+      });
+    }
+
+    /* 4) ラベル */
+    g=lv(svg,1,T.lab);
+    for(k=0;k<3;k++){ a=o.p(X0[k]+75,238,0); text(g,add(a,0,14),NAMES[k],{fs:20,bold:true,anchor:'middle'}); }
+    a=o.p(-18,228,0); text(g,add(a,-10,8),'Aurora',{fs:22,bold:true,anchor:'end',fill:PU});
+    g=lv(svg,2,T.wr+.3,GR); a=o.p(WR.x,WR.y,WR.z+WR.h); pill(g,add(a,0,-40),'プライマリ',{fs:20,stroke:GR,fill:GR});
+    g=lv(svg,4,T.cap6,BL); a=o.p(X0[0]+62,170,22); leader(g,add(a,-6,6),[-90,288],BL);
+    pill(g,[-70,304],'3つのAZに6つのコピーを自動保持',{fs:20,stroke:BL,fill:BL,hl:true});
+    /* リードレプリカの台数（数えていく） */
+    var CN=[360,0], cs=[['×1',T.rd[0]],['×2',T.rd[1]],['×3',T.rd[2]],['×4',T.rd[3]],['×8',10.9],['×12',11.5],['×15',12.1]];
+    g=lv(svg,5,T.rd[1],BL); a=o.p(RS[1][0],RS[1][1],58); leader(g,add(a,0,-18),add(CN,-30,17),BL);
+    g=lv(svg,5,T.rd[0],BL);
+    cs.forEach(function(c,i){ var gc=mk('g',{'class':'cn cn'+i},g); pill(gc,CN,'リードレプリカ '+c[0],{fs:22,stroke:BL,fill:BL});
+      dyn.push('.slide.active #g5 .cn'+i+'{animation:show .25s '+c[1]+'s forwards'+(i<cs.length-1?',hide .2s '+cs[i+1][1]+'s forwards':'')+'}'); });
+    g=lv(svg,6,T.max,BL); pill(g,add(CN,0,40),'最大15台',{fs:20,stroke:BL,fill:'#eef3f9',hl:true});
+    /* 障害と切替 */
+    g=lv(svg,8,T.fail,RD); a=o.p(WR.x,WR.y,WR.z+25); text(g,add(a,0,20),'✕',{fs:56,bold:true,anchor:'middle',fill:RD});
+    pill(g,[-96,-8],'障害',{fs:20,stroke:RD,fill:RD,bg:'#3a1f27',hl:true});
+    g=lv(svg,8,T.pro+.3,GR); a=o.p(RS[0][0],RS[0][1],58); pill(g,add(a,-14,-38),'新しいプライマリ',{fs:20,stroke:GR,fill:GR,bg:'#173a35',hl:true});
+    g=lv(svg,8,T.tag,OR); pill(g,[96,-46],'数十秒以内',{fs:20,stroke:OR,fill:OR,hl:true});
+    g=lv(svg,8,T.cap,GR); text(g,[100,398],'✓ 数十秒以内で自動切替',{fs:22,bold:true,anchor:'middle',fill:GR});
+
+    dyn.push('#g5 circle,#g5 .cn{opacity:0}');
+    dyn.push('.slide.active #g5 .d5a{animation:mv5a 2.4s linear '+T.sd+'s 4 both,ends 2.4s linear '+T.sd+'s 4 both}');
+    dyn.push('.slide.active #g5 .d5a2{animation:mv5a 2.4s linear '+(T.sd+1.2)+'s 4 both,ends 2.4s linear '+(T.sd+1.2)+'s 4 both}');
+    dyn.push('.slide.active #g5 .d5b{animation:mv5b 2.4s linear '+(T.pro+.6)+'s infinite both,ends 2.4s linear '+(T.pro+.6)+'s infinite both}');
+    dyn.push('.slide.active #g5 .d5c{animation:mv5c 1.4s linear '+(T.pro+.8)+'s infinite both,ends 1.4s linear '+(T.pro+.8)+'s infinite both}');
+    dyn.push(failCss('g5','.aza',T.fail));
+    dyn.push('.slide.active #g5 .wri{animation:dim .8s '+T.fail+'s forwards}');
+    dyn.push('.slide.active #g5 .wdrop{animation:pdim .6s '+T.fail+'s forwards}');
+  }
+
+  var g2=document.getElementById('g2'), g3=document.getElementById('g3'), g5=document.getElementById('g5');
+  buildMaz(g2); fitView([g2],8);
+  buildRr(g3); fitView([g3],8);
+  buildAur(g5); fitView([g5],8);
+  late.forEach(function(f){ f(); });
+
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0;
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1) show(i+1);
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
