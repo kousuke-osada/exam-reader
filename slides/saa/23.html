@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<title>疎結合① 4つのサービスの見分け（SAA Domain 2 T4）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+    --pink:#ff73b3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)} b.k{color:var(--pink)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:17px;margin-top:34px}
+  .chips div.c{border:2px solid var(--c);color:var(--c)}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+
+  /* このデッキで足した動き */
+  /* 3. 郵便受けの中で、残った手紙が右（取り出し口）へ詰める */
+  .slide.active .fsv .sh{animation:shr .5s ease-in-out var(--a) both}
+  @keyframes shr{to{transform:translateX(65px)}}
+  /* 5. 時計の針が回る */
+  .slide.active .fsv .spin{animation:spin 6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  /* 6. 川の水面の流れ・読み手が汲む線・流れていくレコード・読み手Cの移動 */
+  .fsv .wv{stroke-dasharray:18 26}
+  .slide.active .fsv .wv{animation:wv 1.1s linear infinite}
+  @keyframes wv{to{stroke-dashoffset:-44}}
+  .fsv .dip{stroke-dasharray:8 8}
+  .slide.active .fsv .dip{animation:march .8s linear infinite}
+  .fsv .rec{opacity:0}
+  .slide.active .fsv .rec{animation:rec6 22s linear both}
+  @keyframes rec6{0%{transform:translateX(0);opacity:0}3%{opacity:1}95%{opacity:1}100%{transform:translateX(900px);opacity:0}}
+  .slide.active .fsv .mvc{animation:mvc 1.6s ease-in-out var(--a) both}
+  @keyframes mvc{to{transform:translateX(230px)}}
+
+  /* 見出しの横に付けるモデル名の札 */
+  .mt{display:inline-block;vertical-align:middle;margin-left:16px;border:2px solid var(--c);color:var(--c);border-radius:999px;
+    padding:2px 16px;font-size:22px;font-weight:700;position:relative;top:-4px}
+  /* 使いどころの1行 */
+  .use{margin-top:14px;display:flex;align-items:baseline;gap:14px;background:#131d2b;border:1px solid var(--line);
+    border-left:5px solid var(--c);border-radius:10px;padding:10px 18px;font-size:22px;font-weight:700;line-height:1.45}
+  .use span{flex:none;color:var(--c);font-size:18px}
+
+  /* 8. 4色の語の列 */
+  .kw4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .kw4 .col{background:#131d2b;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:12px 12px 14px}
+  .kw4 h3{font-size:22px;color:var(--c);margin-bottom:2px;white-space:nowrap}
+  .kw4 .kc{font-size:20px;line-height:1.35;font-weight:700;background:var(--panel);border:1px solid var(--line);
+    border-left:4px solid var(--c);border-radius:8px;padding:6px 10px;margin-top:8px}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  table.cmp{font-size:20px;table-layout:fixed}
+  table.cmp td,table.cmp th{padding:8px 12px}
+  table.cmp td:first-child{width:150px;color:var(--sub)}
+  table.cmp th{white-space:nowrap}
+  th.sq{color:var(--accent)} th.sn{color:var(--pink)} th.eb{color:var(--purple)} th.ki{color:var(--blue)}
+  .slide.active td.hc{animation:hotb .6s forwards;animation-delay:var(--h,0s)}
+  @keyframes hotb{to{background:rgba(77,163,255,.16)}}
+
+  /* 問題文 → 正解 */
+  .laws{display:flex;flex-direction:column;gap:10px}
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  .laws .q{font-size:22px;padding:9px 18px;line-height:1.4}
+  .laws .an{font-size:22px;padding:7px 14px;width:var(--aw,380px)}
+  .laws .an.tg{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+  .laws .an.sn{border-color:var(--pink);background:rgba(255,115,179,.12);color:var(--pink)}
+
+  /* まとめ */
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+  .sum4{display:flex;flex-direction:column;gap:12px}
+  .sm{display:grid;grid-template-columns:310px 230px 1fr;align-items:center;background:var(--panel);border:1px solid var(--line);
+    border-left:6px solid var(--c);border-radius:12px;padding:10px 20px;font-size:22px;line-height:1.4;font-weight:700}
+  .sm b{color:var(--c);font-size:24px}
+  .sm i{font-style:normal;color:var(--sub)}
+  .sm.hdr{background:none;border:none;padding:0 26px;font-size:18px;color:var(--sub);font-weight:400}
+
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 2 ｜ T4（前半）</div>
+    <h1 class="r" style="--d:.3s;font-size:68px">疎結合① 4つのサービスの見分け</h1>
+    <p class="r" style="--d:.9s">決め手は「読んだ後に消えていいか」と「受け手は1つか複数か」</p>
+    <div class="chips">
+      <div class="r c" style="--d:1.8s;--c:#ff9900">SQS</div><div class="r c" style="--d:2.1s;--c:#ff73b3">SNS</div>
+      <div class="r c" style="--d:2.4s;--c:#b78cff">EventBridge</div><div class="r c" style="--d:2.7s;--c:#4da3ff">Kinesis Data Streams</div>
+    </div>
+    <p class="src r" style="--d:3.4s">対応：SAA_Domain2_Resilience.md T4 Step 1〜4</p>
+  </section>
+
+  <!-- 2 なぜ疎結合が回復性を高めるのか（等角図） -->
+  <section class="slide" data-dur="30">
+    <div class="split">
+      <div class="txt" style="width:400px">
+        <div class="kicker r">Step 1 ｜ 疎結合の意味</div>
+        <h1 class="r" style="--d:.3s">なぜ疎結合が回復性を高めるのか</h1>
+        <ul class="terms">
+          <li class="ng r" style="--d:1.2s"><b class="r">密結合：直接呼び出す</b>Bが落ちるとAも連鎖的に停止</li>
+          <li class="ok r" style="--d:11.6s"><b class="g">疎結合：間にキュー（SQS）</b>Bが落ちてもメッセージはキューに溜まり、復旧後に処理される</li>
+        </ul>
+        <div class="why r" style="--d:23.2s"><span>ここがポイント</span>間にキューを挟むと、片方が落ちても連鎖しない。溜まった分は後で処理できるので、データを失わずに障害を吸収できる。</div>
+      </div>
+      <div class="slot"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="上の列は密結合：アプリAがアプリBを直接呼び出し、Bが落ちるとAにリクエストが詰まってAも止まる。下の列は疎結合：AとBの間にキュー（SQS）があり、Bが落ちてもメッセージはキューに溜まり、Bが復旧すると溜まった分を処理する"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 SQS＝郵便受け -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">Step 2 ｜ 4サービスの役割分担</div>
+    <h1 class="r h1s" style="--d:.3s">SQS＝郵便受け<span class="mt" style="--c:#ff9900">キュー（1対1）</span></h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 260" height="260" xmlns="http://www.w3.org/2000/svg" aria-label="送信側から届いたメッセージが郵便受け（SQSのキュー）に溜まる。受信側が取りに来て1通取り出すと、そのメッセージは消える">
+      <defs>
+        <g id="env3"><rect x="-25" y="-17" width="50" height="34" rx="4" fill="#ff9900" stroke="#fff" stroke-width="1.5"/><polyline points="-25,-17 0,3 25,-17" fill="none" stroke="#5a3a00" stroke-width="2"/></g>
+      </defs>
+      <!-- 送信側 -->
+      <rect class="usr" x="0" y="100" width="190" height="96" rx="12"/>
+      <text x="95" y="142" font-size="24" font-weight="700" text-anchor="middle">送信側</text>
+      <text x="95" y="174" font-size="20" text-anchor="middle" style="fill:#9fb0c6">アプリ</text>
+      <line class="ln" x1="190" y1="150" x2="430" y2="150"/>
+      <line class="ln" x1="720" y1="150" x2="962" y2="150"/>
+      <!-- 郵便受け（キュー） -->
+      <text x="575" y="40" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">SQS（キュー）</text>
+      <rect x="430" y="58" width="290" height="164" rx="18" fill="#2a2213" stroke="#ff9900" stroke-width="3"/>
+      <rect x="470" y="72" width="210" height="10" rx="5" fill="#0f1722" stroke="#ff9900" stroke-width="1.5"/>
+      <g fill="none" stroke="#5a4a2a" stroke-width="2" stroke-dasharray="4 3">
+        <rect x="443" y="131" width="54" height="38" rx="5"/><rect x="508" y="131" width="54" height="38" rx="5"/>
+        <rect x="573" y="131" width="54" height="38" rx="5"/><rect x="638" y="131" width="54" height="38" rx="5"/></g>
+      <!-- 受信側 -->
+      <rect class="usr" x="962" y="100" width="190" height="96" rx="12"/>
+      <text x="1057" y="142" font-size="24" font-weight="700" text-anchor="middle">受信側</text>
+      <text x="1057" y="174" font-size="20" text-anchor="middle" style="fill:#9fb0c6">アプリ</text>
+      <!-- 届いて溜まる -->
+      <use href="#env3" class="fly" data-path="200,150 665,150" data-anim="1s ease-in-out 1.6s 1"/>
+      <use href="#env3" class="fly" data-path="200,150 600,150" data-anim="1s ease-in-out 2.6s 1"/>
+      <use href="#env3" class="fly" data-path="200,150 535,150" data-anim="1s ease-in-out 3.6s 1"/>
+      <use href="#env3" class="aph" style="--a:2.5s;--z:7.6s" x="665" y="150"/>
+      <g class="sh" style="--a:8.2s"><use href="#env3" class="aph" style="--a:3.5s;--z:10.8s" x="600" y="150"/></g>
+      <g class="sh" style="--a:8.2s"><g class="sh" style="--a:11.4s"><use href="#env3" class="ap" style="--a:4.5s" x="535" y="150"/></g></g>
+      <use href="#env3" class="fly" data-path="200,150 600,150" data-anim="1s ease-in-out 12.6s 1"/>
+      <use href="#env3" class="ap" style="--a:13.5s" x="600" y="150"/>
+      <g class="ap" style="--a:4.8s"><rect x="440" y="228" width="270" height="32" rx="16" fill="rgba(255,153,0,.12)" stroke="#ff9900" stroke-width="2"/>
+        <text x="575" y="251" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">溜めておける（一時保管）</text></g>
+      <!-- 受信側が取りに来る -->
+      <g class="ap" style="--a:6.2s">
+        <text x="841" y="72" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">受信側が取りに来る</text>
+        <text x="841" y="98" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">（Pull）</text>
+        <polyline class="draw" style="--a:6.2s" pathLength="1" points="956,116 738,116" fill="none" stroke="#ff9900" stroke-width="4"/></g>
+      <polygon class="ap" style="--a:7.2s" points="726,116 744,106 744,126" fill="#ff9900"/>
+      <!-- 取り出すと消える -->
+      <use href="#env3" class="fly" data-path="665,150 992,150" data-b="45" data-anim="2.6s ease-in-out 7.6s 1"/>
+      <use href="#env3" class="fly" data-path="665,150 992,150" data-b="45" data-anim="2.6s ease-in-out 10.8s 1"/>
+      <g class="ap" style="--a:9.4s"><rect x="967" y="210" width="180" height="36" rx="18" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2"/>
+        <text x="1057" y="235" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">読んだら消える</text></g>
+    </svg>
+    <div class="use r" style="--d:14.8s;--c:#ff9900"><span>使いどころ</span>注文処理を順番に捌く（バッファリング・非同期処理）</div>
+    <div class="why w14 r" style="--d:16.4s"><span>例えると</span>郵便受けと同じ。溜めておけて、取ったら無くなる。受け手は1つ（1対1）。</div>
+  </section>
+
+  <!-- 4 SNS＝一斉メール配信 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">Step 2 ｜ 4サービスの役割分担</div>
+    <h1 class="r h1s" style="--d:.3s">SNS＝一斉メール配信<span class="mt" style="--c:#ff73b3">Pub/Sub（1対多）</span></h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 280" height="280" xmlns="http://www.w3.org/2000/svg" aria-label="発信側が1回送ったメッセージを、SNSトピックが購読者全員（在庫・メール・分析）に同時に押し出す。宛先を1つ追加しても発信側は変えない">
+      <!-- 発信側 -->
+      <rect class="usr" x="0" y="98" width="200" height="84" rx="12"/>
+      <text x="100" y="134" font-size="24" font-weight="700" text-anchor="middle">発信側</text>
+      <text x="100" y="164" font-size="20" text-anchor="middle" style="fill:#9fb0c6">アプリ</text>
+      <line class="ln" x1="200" y1="140" x2="430" y2="140"/>
+      <!-- トピック -->
+      <rect x="430" y="84" width="220" height="112" rx="16" fill="rgba(255,115,179,.1)" stroke="#ff73b3" stroke-width="3"/>
+      <text x="540" y="132" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff73b3">SNS</text>
+      <text x="540" y="166" font-size="22" font-weight="700" text-anchor="middle">トピック</text>
+      <!-- 購読者 -->
+      <line class="ln" x1="650" y1="140" x2="900" y2="32"/>
+      <line class="ln" x1="650" y1="140" x2="900" y2="104"/>
+      <line class="ln" x1="650" y1="140" x2="900" y2="176"/>
+      <polyline class="draw" style="--a:11.2s" pathLength="1" points="650,140 900,248" fill="none" stroke="#ff73b3" stroke-width="3"/>
+      <g fill="#2a1a26" stroke="#ff73b3" stroke-width="2">
+        <rect x="900" y="4" width="232" height="56" rx="10"/><rect x="900" y="76" width="232" height="56" rx="10"/><rect x="900" y="148" width="232" height="56" rx="10"/></g>
+      <text x="1016" y="40" font-size="22" font-weight="700" text-anchor="middle">在庫</text>
+      <text x="1016" y="112" font-size="22" font-weight="700" text-anchor="middle">メール</text>
+      <text x="1016" y="184" font-size="22" font-weight="700" text-anchor="middle">分析</text>
+      <g class="drop" style="--a:10.4s"><rect x="900" y="220" width="232" height="56" rx="10" fill="#3a1f30" stroke="#ff73b3" stroke-width="3"/>
+        <text x="1016" y="256" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9ccb">＋ 新しい宛先</text></g>
+      <!-- 1回目・2回目：3か所へ -->
+      <circle class="dot tk" r="9" data-path="205,140 428,140" data-anim=".8s linear 1.8s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,32" data-anim=".9s linear 2.7s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,104" data-anim=".9s linear 2.7s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,176" data-anim=".9s linear 2.7s 1"/>
+      <circle class="dot tk" r="9" data-path="205,140 428,140" data-anim=".8s linear 5s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,32" data-anim=".9s linear 5.9s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,104" data-anim=".9s linear 5.9s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,176" data-anim=".9s linear 5.9s 1"/>
+      <!-- 宛先を足したあと：4か所へ（発信側は同じ1回） -->
+      <circle class="dot tk" r="9" data-path="205,140 428,140" data-anim=".8s linear 13.4s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,32" data-anim=".9s linear 14.3s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,104" data-anim=".9s linear 14.3s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,176" data-anim=".9s linear 14.3s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,248" data-anim=".9s linear 14.3s 1"/>
+      <circle class="dot tk" r="9" data-path="205,140 428,140" data-anim=".8s linear 16.6s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,32" data-anim=".9s linear 17.5s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,104" data-anim=".9s linear 17.5s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,176" data-anim=".9s linear 17.5s 1"/>
+      <circle class="dot" r="8" style="fill:#ff9ccb" data-path="652,140 898,248" data-anim=".9s linear 17.5s 1"/>
+      <!-- 札 -->
+      <g class="ap" style="--a:2s"><rect x="10" y="194" width="180" height="32" rx="16" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/>
+        <text x="100" y="217" font-size="20" font-weight="700" text-anchor="middle">1回送るだけ</text></g>
+      <text class="ap" style="--a:3s;fill:#ff73b3" x="540" y="66" font-size="20" font-weight="700" text-anchor="middle">全員に即座に押し出す（Push）</text>
+      <text class="ap" style="--a:8s;fill:#9fb0c6" x="0" y="78" font-size="20" font-weight="700">誰が受け取るかは知らない</text>
+      <g class="drop" style="--a:11.8s"><rect x="0" y="238" width="246" height="34" rx="17" fill="rgba(62,207,142,.12)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="123" y="262" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓ 発信側のコードは同じ</text></g>
+    </svg>
+    <div class="use r" style="--d:15.6s;--c:#ff73b3"><span>使いどころ</span>「注文完了」を在庫・メール・分析に同時通知（ファンアウト）</div>
+    <div class="why w14 r" style="--d:18.6s;border-left-color:#ff73b3"><span style="color:#ff73b3">Point</span>発信側は「誰が受け取るか」を知らない。送り先を増やしても発信側のコードを変えなくていい。</div>
+  </section>
+
+  <!-- 5 EventBridge＝高機能な仕分け係 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 2 ｜ 4サービスの役割分担</div>
+    <h1 class="r h1s" style="--d:.3s">EventBridge＝高機能な仕分け係<span class="mt" style="--c:#b78cff">イベントバス（1対多＋ルール）</span></h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 290" height="290" xmlns="http://www.w3.org/2000/svg" aria-label="AWSサービス発・SaaS連携・定期実行の3つから届いたイベントを、EventBridgeが中身を読んでルールで振り分け、別々の宛先へ送る">
+      <defs>
+        <g id="ev5"><rect x="-24" y="-15" width="48" height="30" rx="6" fill="#241c38" stroke="#d9c4ff" stroke-width="2"/>
+          <text x="0" y="6" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">{ }</text></g>
+      </defs>
+      <!-- 入ってくる線・出ていく線 -->
+      <line class="ln" x1="270" y1="38" x2="440" y2="95"/>
+      <line class="ln" x1="270" y1="145" x2="440" y2="145"/>
+      <line class="ln" x1="270" y1="252" x2="440" y2="195"/>
+      <line class="ln" x1="700" y1="95" x2="912" y2="38"/>
+      <line class="ln" x1="700" y1="145" x2="912" y2="145"/>
+      <line class="ln" x1="700" y1="195" x2="912" y2="252"/>
+      <!-- 発生元 -->
+      <g fill="#172233" stroke="#2c3d55" stroke-width="2">
+        <rect x="0" y="0" width="270" height="76" rx="10"/><rect x="0" y="107" width="270" height="76" rx="10"/><rect x="0" y="214" width="270" height="76" rx="10"/></g>
+      <text x="18" y="32" font-size="22" font-weight="700">AWSサービス発</text>
+      <text x="18" y="60" font-size="18" style="fill:#9fb0c6">例：S3にファイル</text>
+      <text x="18" y="139" font-size="22" font-weight="700">SaaS連携</text>
+      <text x="18" y="167" font-size="18" style="fill:#9fb0c6">例：Zendesk</text>
+      <text x="18" y="246" font-size="22" font-weight="700">定期実行</text>
+      <text x="18" y="274" font-size="18" style="fill:#9fb0c6">例：毎朝9時</text>
+      <circle cx="228" cy="252" r="20" fill="#0f1722" stroke="#b78cff" stroke-width="2.5"/>
+      <line x1="228" y1="252" x2="228" y2="240" stroke="#eef3f9" stroke-width="3" stroke-linecap="round"/>
+      <line class="spin" style="transform-origin:228px 252px" x1="228" y1="252" x2="240" y2="252" stroke="#b78cff" stroke-width="3" stroke-linecap="round"/>
+      <!-- イベントバス -->
+      <rect x="440" y="30" width="260" height="230" rx="16" fill="rgba(183,140,255,.1)" stroke="#b78cff" stroke-width="3"/>
+      <rect class="aph" style="--a:2.8s;--z:3.4s" x="440" y="30" width="260" height="230" rx="16" fill="rgba(183,140,255,.22)"/>
+      <rect class="aph" style="--a:7s;--z:7.6s" x="440" y="30" width="260" height="230" rx="16" fill="rgba(183,140,255,.22)"/>
+      <rect class="aph" style="--a:11.2s;--z:11.8s" x="440" y="30" width="260" height="230" rx="16" fill="rgba(183,140,255,.22)"/>
+      <rect class="aph" style="--a:15.4s;--z:16s" x="440" y="30" width="260" height="230" rx="16" fill="rgba(183,140,255,.22)"/>
+      <text x="570" y="70" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">EventBridge</text>
+      <text x="570" y="96" font-size="18" text-anchor="middle" style="fill:#9fb0c6">イベントバス</text>
+      <circle cx="562" cy="142" r="20" fill="none" stroke="#eef3f9" stroke-width="4"/>
+      <line x1="577" y1="157" x2="594" y2="174" stroke="#eef3f9" stroke-width="6" stroke-linecap="round"/>
+      <text x="570" y="214" font-size="20" font-weight="700" text-anchor="middle">中身を読んで</text>
+      <text x="570" y="240" font-size="20" font-weight="700" text-anchor="middle">ルールで振り分け</text>
+      <!-- 宛先 -->
+      <g fill="#241c38" stroke="#b78cff" stroke-width="2">
+        <rect x="912" y="6" width="240" height="64" rx="10"/><rect x="912" y="113" width="240" height="64" rx="10"/><rect x="912" y="220" width="240" height="64" rx="10"/></g>
+      <rect class="aph" style="--a:4.3s;--z:5.6s" x="912" y="6" width="240" height="64" rx="10" fill="rgba(183,140,255,.3)" stroke="#e6d7ff" stroke-width="3"/>
+      <rect class="aph" style="--a:8.5s;--z:9.8s" x="912" y="113" width="240" height="64" rx="10" fill="rgba(183,140,255,.3)" stroke="#e6d7ff" stroke-width="3"/>
+      <rect class="aph" style="--a:12.7s;--z:14s" x="912" y="220" width="240" height="64" rx="10" fill="rgba(183,140,255,.3)" stroke="#e6d7ff" stroke-width="3"/>
+      <text x="1032" y="46" font-size="22" font-weight="700" text-anchor="middle">Lambda</text>
+      <text x="1032" y="153" font-size="22" font-weight="700" text-anchor="middle">Step Functions</text>
+      <text x="1032" y="260" font-size="22" font-weight="700" text-anchor="middle">SQS</text>
+      <!-- イベント：1つずつ -->
+      <use href="#ev5" class="fly" data-path="272,38 438,95" data-anim="1s ease-in-out 1.8s 1"/>
+      <use href="#ev5" class="fly" data-path="702,95 910,38" data-anim="1s ease-in-out 3.4s 1"/>
+      <use href="#ev5" class="fly" data-path="272,252 438,195" data-anim="1s ease-in-out 6s 1"/>
+      <use href="#ev5" class="fly" data-path="702,145 910,145" data-anim="1s ease-in-out 7.6s 1"/>
+      <use href="#ev5" class="fly" data-path="272,145 438,145" data-anim="1s ease-in-out 10.2s 1"/>
+      <use href="#ev5" class="fly" data-path="702,195 910,252" data-anim="1s ease-in-out 11.8s 1"/>
+      <!-- 2回目：3つ同時に -->
+      <use href="#ev5" class="fly" data-path="272,38 438,95" data-anim="1s ease-in-out 14.4s 1"/>
+      <use href="#ev5" class="fly" data-path="272,145 438,145" data-anim="1s ease-in-out 14.4s 1"/>
+      <use href="#ev5" class="fly" data-path="272,252 438,195" data-anim="1s ease-in-out 14.4s 1"/>
+      <use href="#ev5" class="fly" data-path="702,95 910,38" data-anim="1s ease-in-out 16s 1"/>
+      <use href="#ev5" class="fly" data-path="702,145 910,145" data-anim="1s ease-in-out 16s 1"/>
+      <use href="#ev5" class="fly" data-path="702,195 910,252" data-anim="1s ease-in-out 16s 1"/>
+      <!-- ルールの札（線の上） -->
+      <g class="ap" style="--a:3.4s"><rect x="736" y="51" width="140" height="31" rx="15.5" fill="#0f1722" stroke="#b78cff" stroke-width="2"/>
+        <text x="806" y="73" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">S3にファイル</text></g>
+      <g class="ap" style="--a:7.6s"><rect x="746" y="130" width="120" height="31" rx="15.5" fill="#0f1722" stroke="#b78cff" stroke-width="2"/>
+        <text x="806" y="152" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">毎朝9時</text></g>
+      <g class="ap" style="--a:11.8s"><rect x="726" y="208" width="160" height="31" rx="15.5" fill="#0f1722" stroke="#b78cff" stroke-width="2"/>
+        <text x="806" y="230" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">SaaSのイベント</text></g>
+    </svg>
+    <div class="use r" style="--d:13s;--c:#b78cff"><span>使いどころ</span>「S3にファイルが置かれたらLambda起動」「毎朝9時に起動」などのイベント駆動（図の宛先は例）</div>
+    <div class="why w14 r" style="--d:17.6s;border-left-color:#b78cff"><span style="color:#b78cff">ここがポイント</span>SNSは来たものを全員に配る。EventBridgeは中身を読み、ルールに合う宛先へ送る。</div>
+  </section>
+
+  <!-- 6 Kinesis Data Streams＝川の流れ -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 2 ｜ 4サービスの役割分担</div>
+    <h1 class="r h1s" style="--d:.3s">Kinesis Data Streams＝川の流れ<span class="mt" style="--c:#4da3ff">ストリーム</span></h1>
+    <svg id="g6" class="fsv r" style="--d:.8s" viewBox="0 0 1152 290" height="290" xmlns="http://www.w3.org/2000/svg" aria-label="クリックログやIoTデータが川のように流れ続け、一定期間保持される。3つの読み手が別々の地点で同じデータを読み、読み手Cは古いデータの地点へ移って読み直す">
+      <!-- 発生源 -->
+      <rect class="usr" x="0" y="50" width="160" height="80" rx="12"/>
+      <text x="80" y="84" font-size="20" font-weight="700" text-anchor="middle">クリックログ</text>
+      <text x="80" y="112" font-size="20" font-weight="700" text-anchor="middle">IoTデータ</text>
+      <!-- 川（ストリーム） -->
+      <rect x="180" y="56" width="972" height="68" rx="34" fill="#102a47" stroke="#4da3ff" stroke-width="2.5"/>
+      <line class="wv" x1="200" y1="66" x2="1130" y2="66" stroke="rgba(77,163,255,.35)" stroke-width="3"/>
+      <line class="wv" x1="200" y1="114" x2="1130" y2="114" stroke="rgba(77,163,255,.35)" stroke-width="3"/>
+      <g id="recs"></g>
+      <!-- 保持期間 -->
+      <g class="ap" style="--a:2s">
+        <path d="M192,46 V32 H1140 V46" fill="none" stroke="#4da3ff" stroke-width="2.5"/>
+        <rect x="406" y="8" width="520" height="30" fill="#0f1722"/>
+        <text x="666" y="30" font-size="20" font-weight="700" text-anchor="middle" style="fill:#4da3ff">一定期間保持：保持期間内は残る（読んでも消えない）</text></g>
+      <text class="ap" style="--a:2.6s;fill:#9fb0c6" x="190" y="150" font-size="18">← 新しい</text>
+      <text class="ap" style="--a:2.6s;fill:#9fb0c6" x="1144" y="150" font-size="18" text-anchor="end">古い →</text>
+      <!-- 読み手 -->
+      <g class="ap" style="--a:3.4s">
+        <rect x="303" y="62" width="54" height="56" rx="10" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>
+        <line class="dip" x1="330" y1="124" x2="330" y2="184" stroke="#9cccff" stroke-width="3"/>
+        <rect x="245" y="186" width="170" height="56" rx="10" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="330" y="222" font-size="22" font-weight="700" text-anchor="middle">読み手A</text></g>
+      <g class="ap" style="--a:4.4s">
+        <rect x="548" y="62" width="54" height="56" rx="10" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>
+        <line class="dip" x1="575" y1="124" x2="575" y2="184" stroke="#9cccff" stroke-width="3"/>
+        <rect x="490" y="186" width="170" height="56" rx="10" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="575" y="222" font-size="22" font-weight="700" text-anchor="middle">読み手B</text></g>
+      <g class="ap" style="--a:5.4s"><g class="mvc" style="--a:12.6s">
+        <rect x="793" y="62" width="54" height="56" rx="10" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>
+        <line class="dip" x1="820" y1="124" x2="820" y2="184" stroke="#9cccff" stroke-width="3"/>
+        <rect x="735" y="186" width="170" height="56" rx="10" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="820" y="222" font-size="22" font-weight="700" text-anchor="middle">読み手C</text></g></g>
+      <text class="ap" style="--a:7s" x="452" y="280" font-size="20" font-weight="700" text-anchor="middle">同じデータを、複数の読み手が並行して読む</text>
+      <g class="ap" style="--a:14.2s">
+        <text x="815" y="208" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9cccff">古いデータを読み直す</text>
+        <text x="815" y="236" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9cccff">（後から再処理）</text></g>
+    </svg>
+    <div class="use r" style="--d:16s;--c:#4da3ff"><span>使いどころ</span>秒間数万件のクリックログ・IoTデータを取り込み、複数の分析系が並行して読む</div>
+    <div class="why w14 r" style="--d:18s;border-left-color:#4da3ff"><span style="color:#4da3ff">ここがポイント</span>SQSは読んだら消える。Kinesisは保持期間内なら残り、複数の読み手が何度でも読める。</div>
+  </section>
+
+  <!-- 7 2つの軸で分ける -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">Step 3 ｜ 4つの統合比較</div>
+    <h1 class="r h1s" style="--d:.3s">2つの軸で分ける</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="横の軸は受け手が1つか複数か、縦の軸は読んだら消えてよいか後からも読みたいか。SQSは1つ・消えてよい、SNSとEventBridgeは複数・消えてよい、Kinesis Data Streamsは複数・後からも読みたい。1つ・後からも読みたいは該当なし">
+      <!-- 見出し -->
+      <g class="ap" style="--a:1.2s"><rect x="316" y="0" width="410" height="60" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="2"/>
+        <text x="521" y="39" font-size="24" font-weight="700" text-anchor="middle">受け手は1つ</text></g>
+      <g class="ap" style="--a:1.8s"><rect x="742" y="0" width="410" height="60" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="2"/>
+        <text x="947" y="39" font-size="24" font-weight="700" text-anchor="middle">受け手は複数</text></g>
+      <g class="ap" style="--a:2.6s"><rect x="0" y="74" width="300" height="120" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="2"/>
+        <text x="150" y="142" font-size="24" font-weight="700" text-anchor="middle">読んだら消えてよい</text></g>
+      <g class="ap" style="--a:3.2s"><rect x="0" y="208" width="300" height="120" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="2"/>
+        <text x="150" y="276" font-size="24" font-weight="700" text-anchor="middle">後からも読みたい</text></g>
+      <!-- マス -->
+      <g class="ap" style="--a:3.8s" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5">
+        <rect x="316" y="74" width="410" height="120" rx="10"/><rect x="742" y="74" width="410" height="120" rx="10"/>
+        <rect x="316" y="208" width="410" height="120" rx="10"/><rect x="742" y="208" width="410" height="120" rx="10"/></g>
+      <!-- 4サービスが入る -->
+      <g class="drop" style="--a:5s"><rect x="421" y="106" width="200" height="56" rx="28" fill="rgba(255,153,0,.15)" stroke="#ff9900" stroke-width="3"/>
+        <text x="521" y="144" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff9900">SQS</text></g>
+      <g class="drop" style="--a:8s"><rect x="762" y="106" width="140" height="56" rx="28" fill="rgba(255,115,179,.15)" stroke="#ff73b3" stroke-width="3"/>
+        <text x="832" y="144" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff73b3">SNS</text></g>
+      <text class="ap" style="--a:8.8s;fill:#9fb0c6" x="910" y="144" font-size="26" font-weight="700" text-anchor="middle">/</text>
+      <g class="drop" style="--a:9s"><rect x="918" y="106" width="220" height="56" rx="28" fill="rgba(183,140,255,.15)" stroke="#b78cff" stroke-width="3"/>
+        <text x="1028" y="143" font-size="26" font-weight="700" text-anchor="middle" style="fill:#b78cff">EventBridge</text></g>
+      <text class="drop" style="--a:11.5s;fill:#9fb0c6" x="521" y="280" font-size="32" font-weight="700" text-anchor="middle">―</text>
+      <g class="drop" style="--a:13s"><rect class="glw" style="--a:14s" x="777" y="240" width="340" height="56" rx="28" fill="rgba(77,163,255,.15)" stroke="#4da3ff" stroke-width="3"/>
+        <text x="947" y="277" font-size="26" font-weight="700" text-anchor="middle" style="fill:#4da3ff">Kinesis Data Streams</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:16s"><span>試験の鉄則</span>決め手は「読んだ後に消えていいか」と「受け手は1つか複数か」の2軸。</div>
+  </section>
+
+  <!-- 8 問題文のこの語があればこれ -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">Step 3 ｜ 4つの統合比較</div>
+    <h1 class="r h1s" style="--d:.3s">問題文のこの語があればこれ</h1>
+    <div class="kw4">
+      <div class="col r" style="--d:1s;--c:#ff9900"><h3>SQS</h3>
+        <div class="kc r" style="--d:1.6s">キューに溜める</div><div class="kc r" style="--d:2.2s">急なスパイクを吸収</div>
+        <div class="kc r" style="--d:2.8s">1件ずつ確実に処理</div><div class="kc r" style="--d:3.4s">処理に失敗したメッセージ</div></div>
+      <div class="col r" style="--d:6s;--c:#ff73b3"><h3>SNS</h3>
+        <div class="kc r" style="--d:6.6s">1対多の通知</div><div class="kc r" style="--d:7.2s">複数の宛先に同時配信</div>
+        <div class="kc r" style="--d:7.8s">メール・SMS通知</div><div class="kc r" style="--d:8.4s">SQSへのファンアウト</div></div>
+      <div class="col r" style="--d:11s;--c:#b78cff"><h3>EventBridge</h3>
+        <div class="kc r" style="--d:11.6s">AWSサービス発のイベント</div><div class="kc r" style="--d:12.2s">SaaSとの連携</div>
+        <div class="kc r" style="--d:12.8s">スケジュール実行</div><div class="kc r" style="--d:13.4s">内容によってルールで振り分け</div></div>
+      <div class="col r" style="--d:16s;--c:#4da3ff"><h3>Kinesis Data Streams</h3>
+        <div class="kc r" style="--d:16.6s">リアルタイム</div><div class="kc r" style="--d:17.2s">ストリーミング</div>
+        <div class="kc r" style="--d:17.8s">複数のコンシューマが同じデータを読む</div><div class="kc r" style="--d:18.4s">順序を保ったまま大量に</div>
+        <div class="kc r" style="--d:19s">後から再処理したい</div></div>
+    </div>
+    <div class="why w14 r" style="--d:21.6s"><span>見分け方</span>語が浮かばないときは2軸に戻る：読んだ後に消えていいか／受け手は1つか複数か。</div>
+  </section>
+
+  <!-- 9 性質を比べる -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">Step 3 ｜ 4つの統合比較</div>
+    <h1 class="r h1s" style="--d:.3s">性質を比べる</h1>
+    <table class="cmp">
+      <colgroup><col style="width:150px"><col style="width:230px"><col style="width:230px"><col style="width:230px"><col></colgroup>
+      <tr class="r" style="--d:1s"><th>判断基準</th><th class="sq">SQS</th><th class="sn">SNS</th><th class="eb">EventBridge</th><th class="ki">Kinesis Data Streams</th></tr>
+      <tr class="r" style="--d:2.4s"><td>配信の向き</td><td>引き取り型（Pull）</td><td>押し出し型（Push）</td><td>押し出し型（Push）</td><td>引き取り型（Pull）</td></tr>
+      <tr class="r" style="--d:6s"><td>読んだ後</td><td>消える</td><td>消える</td><td>消える</td><td class="hc" style="--h:19.6s"><b class="b">保持期間内は残る</b></td></tr>
+      <tr class="r" style="--d:9.6s"><td>受け手の数</td><td>原則1つ</td><td>多数</td><td>多数（ルールごと）</td><td>多数（同じデータを並行して）</td></tr>
+      <tr class="r" style="--d:13.2s"><td>順序保証</td><td>FIFOキューなら可</td><td>FIFOトピックなら可</td><td>なし</td><td>シャード内で保証</td></tr>
+      <tr class="r" style="--d:16.4s"><td>課金の考え方</td><td>リクエスト数</td><td>配信数</td><td>イベント数</td><td class="hc" style="--h:20.2s">シャード数×時間（<b class="b">流量がなくても課金</b>）</td></tr>
+    </table>
+    <div class="why w14 r" style="--d:21s"><span>ここがポイント</span>Kinesisだけが「読んでも残る」。その代わり、流量がなくてもシャード数×時間で課金される。</div>
+  </section>
+
+  <!-- 10 SNS と EventBridge：出どころが違う -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">Step 4 ｜ 迷いやすい2択</div>
+    <h1 class="r h1s" style="--d:.3s">SNS と EventBridge：出どころが違う</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 316" height="316" xmlns="http://www.w3.org/2000/svg" aria-label="左のSNSは、自分のアプリが送るただの文字列を宛先全員に配る。右のEventBridgeは、EC2の状態変化などAWSやSaaSで起きたイベント（JSON）をルールで判定し、合う宛先だけに送る。cron式のスケジュール実行もできる">
+      <defs>
+        <g id="msg10"><rect x="-62" y="-15" width="124" height="30" rx="15" fill="#3a1f30" stroke="#ff73b3" stroke-width="2"/>
+          <text x="0" y="6" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffc2de">例：注文完了</text></g>
+        <g id="ev10"><rect x="-24" y="-15" width="48" height="30" rx="6" fill="#241c38" stroke="#d9c4ff" stroke-width="2"/>
+          <text x="0" y="6" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">{ }</text></g>
+      </defs>
+      <!-- 左：SNS -->
+      <g class="ap" style="--a:1s">
+        <rect x="1" y="1" width="558" height="314" rx="12" fill="#131d2b" stroke="#ff73b3" stroke-width="2"/>
+        <text x="20" y="38" font-size="26" font-weight="700" style="fill:#ff73b3">SNS</text>
+        <text x="20" y="70" font-size="20" font-weight="700">「自分のアプリが、自分の意思で送る」</text>
+        <line class="ln" x1="180" y1="127" x2="330" y2="127"/>
+        <g stroke="#3a4e6b" stroke-width="2.5" stroke-dasharray="6 6">
+          <line x1="395" y1="162" x2="100" y2="206"/><line x1="395" y1="162" x2="187" y2="206"/><line x1="395" y1="162" x2="280" y2="206"/>
+          <line x1="395" y1="162" x2="373" y2="206"/><line x1="395" y1="162" x2="461" y2="206"/></g>
+        <rect class="usr" x="20" y="96" width="160" height="62" rx="10"/>
+        <text x="100" y="134" font-size="20" font-weight="700" text-anchor="middle">自分のアプリ</text>
+        <rect x="330" y="90" width="130" height="72" rx="12" fill="#2a1a26" stroke="#ff73b3" stroke-width="2.5"/>
+        <text x="395" y="122" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff73b3">SNS</text>
+        <text x="395" y="148" font-size="18" text-anchor="middle">トピック</text>
+        <text x="20" y="229" font-size="18" style="fill:#9fb0c6">宛先</text>
+        <g fill="#2a1a26" stroke="#ff73b3" stroke-width="2">
+          <rect x="70" y="206" width="60" height="34" rx="8"/><rect x="142" y="206" width="91" height="34" rx="8"/><rect x="245" y="206" width="70" height="34" rx="8"/>
+          <rect x="327" y="206" width="92" height="34" rx="8"/><rect x="431" y="206" width="60" height="34" rx="8"/></g>
+        <g font-size="18" font-weight="700" text-anchor="middle">
+          <text x="100" y="229">SQS</text><text x="187.5" y="229">Lambda</text><text x="280" y="229">HTTP</text><text x="373" y="229">Eメール</text><text x="461" y="229">SMS</text></g>
+      </g>
+      <use href="#msg10" class="fly" data-path="100,127 395,127" data-anim="1.2s ease-in-out 2s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 100,204" data-anim=".8s linear 3.2s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 187,204" data-anim=".8s linear 3.2s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 280,204" data-anim=".8s linear 3.2s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 373,204" data-anim=".8s linear 3.2s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 461,204" data-anim=".8s linear 3.2s 1"/>
+      <use href="#msg10" class="fly" data-path="100,127 395,127" data-anim="1.2s ease-in-out 5.4s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 100,204" data-anim=".8s linear 6.6s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 187,204" data-anim=".8s linear 6.6s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 280,204" data-anim=".8s linear 6.6s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 373,204" data-anim=".8s linear 6.6s 1"/>
+      <circle class="dot" r="7" style="fill:#ff9ccb" data-path="395,164 461,204" data-anim=".8s linear 6.6s 1"/>
+      <g class="ap" style="--a:4.4s"><rect x="20" y="262" width="504" height="36" rx="18" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/>
+        <text x="272" y="287" font-size="20" font-weight="700" text-anchor="middle">送るのはただの文字列。中身での振り分けは基本しない</text></g>
+      <!-- 右：EventBridge -->
+      <g transform="translate(594,0)">
+        <g class="ap" style="--a:8s">
+          <rect x="1" y="1" width="556" height="314" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2"/>
+          <text x="20" y="38" font-size="26" font-weight="700" style="fill:#b78cff">EventBridge</text>
+          <text x="20" y="70" font-size="20" font-weight="700">「AWSやSaaSで“何かが起きた”ことを受け取る」</text>
+          <text x="20" y="229" font-size="18" style="fill:#9fb0c6">宛先</text>
+          <g fill="#241c38" stroke="#b78cff" stroke-width="2">
+            <rect x="70" y="206" width="91" height="34" rx="8"/><rect x="173" y="206" width="174" height="34" rx="8"/>
+            <rect x="359" y="206" width="60" height="34" rx="8"/><rect x="431" y="206" width="95" height="34" rx="8"/></g>
+          <g font-size="18" font-weight="700" text-anchor="middle">
+            <text x="115.5" y="229">Lambda</text><text x="260" y="229">Step Functions</text><text x="389" y="229">SQS</text><text x="478.5" y="229">SNSなど</text></g>
+        </g>
+        <g class="drop" style="--a:9s">
+          <rect class="usr" x="20" y="100" width="82" height="66" rx="10"/>
+          <text x="61" y="130" font-size="22" font-weight="700" text-anchor="middle">EC2</text>
+          <text x="61" y="154" font-size="18" text-anchor="middle" style="fill:#9fb0c6">AWS</text>
+          <line x1="102" y1="133" x2="116" y2="133" stroke="#9fb0c6" stroke-width="3"/>
+          <rect x="116" y="88" width="206" height="86" rx="8" fill="#1a1430" stroke="#b78cff" stroke-width="1.5"/>
+          <text x="128" y="110" font-size="18" style="fill:#9fb0c6">例：EC2の状態変化</text>
+          <text class="mono" x="128" y="139" font-size="18" style="fill:#d9c4ff">{"サービス":"EC2",</text>
+          <text class="mono" x="138" y="166" font-size="18" style="fill:#d9c4ff">"状態":"stopped"}</text>
+        </g>
+        <g class="ap" style="--a:10s">
+          <polygon points="338,100 392,100 372,132 372,166 358,166 358,132" fill="rgba(183,140,255,.18)" stroke="#b78cff" stroke-width="2"/>
+          <text x="365" y="92" font-size="18" font-weight="700" text-anchor="middle" style="fill:#b78cff">ルール</text></g>
+        <g class="ap" style="--a:11.4s"><rect x="402" y="118" width="140" height="32" rx="16" fill="#0f1722" stroke="#b78cff" stroke-width="2"/>
+          <text x="472" y="140" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">stoppedなら</text></g>
+        <use href="#ev10" class="fly" data-path="300,134 365,134 365,191 115,191 115,204" data-anim="2.6s ease-in-out 10.6s 1"/>
+        <rect class="ap glw" style="--a:13.1s" x="70" y="206" width="91" height="34" rx="8" fill="rgba(183,140,255,.3)" stroke="#e6d7ff" stroke-width="3"/>
+        <text class="ap" style="--a:13.1s" x="115.5" y="229" font-size="18" font-weight="700" text-anchor="middle">Lambda</text>
+        <g class="ap" style="--a:14.4s">
+          <circle cx="40" cy="281" r="17" fill="#0f1722" stroke="#b78cff" stroke-width="2.5"/>
+          <line x1="40" y1="281" x2="40" y2="270" stroke="#eef3f9" stroke-width="3" stroke-linecap="round"/>
+          <line class="spin" style="transform-origin:40px 281px" x1="40" y1="281" x2="50" y2="281" stroke="#b78cff" stroke-width="3" stroke-linecap="round"/>
+          <text x="70" y="288" font-size="20" font-weight="700">cron式でスケジュール実行もできる</text></g>
+      </g>
+    </svg>
+    <div class="why w14 r" style="--d:16.6s"><span>汎用ルール</span>「AWSで何かが起きたら」「SaaS連携」「毎日◯時に」「内容で振り分け」→ EventBridge。SNS/SQSは「自分のアプリが自分で送る」もの。出どころで区別する。</div>
+  </section>
+
+  <!-- 11 SNS か EventBridge か -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">Step 4 ｜ 問題文にこう書いてあれば</div>
+    <h1 class="r h1s" style="--d:.3s">SNS か EventBridge か</h1>
+    <div class="laws" style="--aw:330px">
+      <div class="law"><div class="q r" style="--d:1s">AWSサービス側で起きたこと（EC2の状態変化など）を起点に</div><div class="ka" style="--d:1.7s"></div><div class="an tg" style="--d:2.1s">EventBridge</div></div>
+      <div class="law"><div class="q r" style="--d:4s">SaaSアプリ（外部サービス）とのイベント連携</div><div class="ka" style="--d:4.7s"></div><div class="an tg" style="--d:5.1s">EventBridge</div></div>
+      <div class="law"><div class="q r" style="--d:7s">毎日決まった時刻に処理を起動（スケジュール実行）</div><div class="ka" style="--d:7.7s"></div><div class="an tg" style="--d:8.1s">EventBridge<small>旧CloudWatch Events</small></div></div>
+      <div class="law"><div class="q r" style="--d:10s">イベントの内容（属性値）ごとに異なる宛先へルールで振り分け</div><div class="ka" style="--d:10.7s"></div><div class="an tg" style="--d:11.1s">EventBridge</div></div>
+      <div class="law"><div class="q r" style="--d:13s">単純な1対多の通知／複数のSQSへファンアウト／メール・SMS</div><div class="ka" style="--d:13.7s"></div><div class="an sn" style="--d:14.1s">SNS</div></div>
+    </div>
+    <div class="why w14 r" style="--d:16.4s"><span>試験の鉄則</span>迷ったら「そのイベントは誰が発生させたか」を見る。自分のアプリ → SNS／AWS・SaaS → EventBridge。</div>
+  </section>
+
+  <!-- 12 回復性と性能は同じ打ち手の別の側面 -->
+  <section class="slide" data-dur="16">
+    <div class="kicker r">Point ｜ Domain 3 T7 とのつながり</div>
+    <h1 class="r h1s" style="--d:.3s">回復性と性能は同じ打ち手の別の側面</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 280" height="280" xmlns="http://www.w3.org/2000/svg" aria-label="アプリAとアプリBの間にクッション（キュー）を挟む。Bが止まっても連鎖しない（回復性）、急に大量に来ても吸収する（性能）、どちらも同じクッション">
+      <line class="ln" x1="170" y1="150" x2="436" y2="150"/>
+      <line class="ln" x1="716" y1="150" x2="982" y2="150"/>
+      <!-- クッション -->
+      <rect x="436" y="100" width="280" height="100" rx="50" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3"/>
+      <text x="576" y="236" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">間にクッションを挟む（SQSなど）</text>
+      <g fill="none" stroke="#5a4a2a" stroke-width="2" stroke-dasharray="4 3">
+        <rect x="466" y="130" width="40" height="40" rx="6"/><rect x="526" y="130" width="40" height="40" rx="6"/>
+        <rect x="586" y="130" width="40" height="40" rx="6"/><rect x="646" y="130" width="40" height="40" rx="6"/></g>
+      <!-- 拍1：Bが止まっても溜まる -->
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".9s linear 2.2s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".9s linear 3s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".9s linear 3.8s 1"/>
+      <rect class="aph" style="--a:3.1s;--z:6.6s" x="650" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <rect class="aph" style="--a:3.9s;--z:7.1s" x="590" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <rect class="aph" style="--a:4.7s;--z:7.6s" x="530" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 6.6s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 7.1s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 7.6s 1"/>
+      <!-- 拍2：急に大量に来ても、一定の速さで流す -->
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".5s linear 8.4s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".5s linear 8.55s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".5s linear 8.7s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="176,150 434,150" data-anim=".5s linear 8.85s 1"/>
+      <rect class="aph" style="--a:8.9s;--z:9.6s" x="650" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <rect class="aph" style="--a:9.05s;--z:10.4s" x="590" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <rect class="aph" style="--a:9.2s;--z:11.2s" x="530" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <rect class="aph" style="--a:9.35s;--z:12s" x="470" y="134" width="32" height="32" rx="5" fill="#ff9900"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 9.6s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 10.4s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 11.2s 1"/>
+      <circle class="dot" r="9" style="fill:#ffd27a" data-path="718,150 980,150" data-anim=".8s linear 12s 1"/>
+      <!-- A と B -->
+      <rect class="usr" x="0" y="110" width="170" height="80" rx="12"/>
+      <text x="85" y="158" font-size="24" font-weight="700" text-anchor="middle">アプリA</text>
+      <rect class="usr" x="982" y="110" width="170" height="80" rx="12"/>
+      <rect class="aph" style="--a:2.4s;--z:6.2s" x="982" y="110" width="170" height="80" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/>
+      <text x="1067" y="158" font-size="24" font-weight="700" text-anchor="middle">アプリB</text>
+      <text class="aph" style="--a:2.4s;--z:6.2s;fill:#ff5d5d" x="1067" y="96" font-size="36" font-weight="700" text-anchor="middle">✕</text>
+      <!-- 2つの観点 -->
+      <g class="ap" style="--a:3.2s">
+        <rect x="60" y="14" width="370" height="38" rx="19" fill="rgba(62,207,142,.12)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="245" y="41" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">回復性の観点：障害の連鎖を止める</text>
+        <line x1="400" y1="52" x2="478" y2="104" stroke="#3ecf8e" stroke-width="2.5"/></g>
+      <g class="ap" style="--a:8.6s">
+        <rect x="726" y="14" width="356" height="38" rx="19" fill="rgba(77,163,255,.12)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="904" y="41" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">性能の観点：スパイクを吸収する</text>
+        <line x1="756" y1="52" x2="674" y2="104" stroke="#4da3ff" stroke-width="2.5"/></g>
+    </svg>
+    <div class="why w14 r" style="--d:12.4s"><span>Point</span>回復性（障害の連鎖を止める）と性能（スパイクを吸収する）は、同じ「間にクッションを挟む」の別の側面。だから両ドメインで同じ構成が正解になる。</div>
+  </section>
+
+  <!-- 13 まとめと次 -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">4つのサービスを1行で</h1>
+    <div class="sum4">
+      <div class="sm hdr r" style="--d:.8s"><span>サービス</span><span>例え</span><span>決め手の語</span></div>
+      <div class="sm r" style="--d:1.4s;--c:#ff9900"><b>SQS</b><i>郵便受け</i><span>読んだら消える・1対1・スパイクを吸収</span></div>
+      <div class="sm r" style="--d:3.4s;--c:#ff73b3"><b>SNS</b><i>一斉メール配信</i><span>1対多に即座に押し出す・ファンアウト</span></div>
+      <div class="sm r" style="--d:5.4s;--c:#b78cff"><b>EventBridge</b><i>高機能な仕分け係</i><span>AWS発・SaaS・スケジュール・ルールで振り分け</span></div>
+      <div class="sm r" style="--d:7.4s;--c:#4da3ff"><b>Kinesis Data Streams</b><i>川の流れ</i><span>保持期間内は残る・複数の読み手が何度でも</span></div>
+    </div>
+    <div class="nexts" style="margin-top:20px">
+      <div class="nx"><div class="base r" style="--d:10s"><small>いま：T4（前半）</small>4つのサービスの見分け</div><div class="arr" style="--d:10.5s"></div><div class="topic r" style="--d:10.9s"><b>次</b>T4（後半）SQSの運用とファンアウト</div></div>
+    </div>
+    <p class="srcline r" style="--d:12s">対応：SAA_Domain2_Resilience.md T4 Step 1〜4</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <span id="hint">スペース：一時停止　← →：前後</span>
+    <span id="count"></span>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- スライド2：上の列＝密結合（直接呼び出し）、下の列＝疎結合（間にキュー） ----------
+     拍1：上の列で B が落ち、A にリクエストが詰まって A も止まる
+     拍2：下の列で B が落ちても、メッセージはキュー（樋）に溜まり、A は動き続ける。B が戻ると溜まった分を処理する */
+  var T2={base:.6,lab:1,f1:6,pile:[6.6,7.2,7.8],a1:9,f2:12.6,acc:[13.3,14.1,14.9,15.7,16.5],keep:13.8,rec:18.6,drain:[19.2,19.8,20.4,21,21.6],res:22.4};
+  function buildCouple(svg){
+    var o=new Iso(0,0,1,1.4), T=T2, g, a, h;
+    var L=620, D=130, Y1=0, Y2=240, ZD=36;
+    var APP=solidCol('#4d6382'), RDC=solidCol('#b8404a'), MSG=solidCol('#f0a63a'), PIL=solidCol('#d9b25c');
+    var yc1=Y1+D/2, yc2=Y2+D/2;
+    function app(x,yc){ return {x:x,y:yc-38,z:8,w:88,d:76,h:56}; }
+    var A1=app(40,yc1), B1=app(492,yc1), A2=app(40,yc2), B2=app(492,yc2);
+    var n=0;
+    function dot(par,p,dur,dl,cnt){
+      var nm='mv2_'+(n++); travel(nm,sp(o,p),0,100);
+      mk('circle',{r:7,fill:'#ffd27a',stroke:'#fff','stroke-width':2,'class':'d2 '+nm},par);
+      dyn.push('.slide.active #g2 .'+nm+'{animation:'+nm+' '+dur+'s linear '+dl+'s '+cnt+' both,ends '+dur+'s linear '+dl+'s '+cnt+' both}');
+    }
+    function track(par,x0,x1,yc){ mk('polyline',{points:o.pts([[x0,yc,8],[x1,yc,8]]),fill:'none',stroke:'#6b80a0','stroke-width':3,'stroke-dasharray':'7 7'},par); }
+    function topText(par,B,str){ var c=o.p(B.x+B.w/2,B.y+B.d/2,B.z+B.h); text(par,add(c,0,8),str,{fs:22,bold:true,anchor:'middle'}); }
+
+    /* --- 上の列：密結合 --- */
+    g=lv(svg,1,T.base);
+    bx(o,g,{x:0,y:Y1,z:0,w:L,d:D,h:8},{col:plateCol(RD,.12),edge:'#c9636b',ew:2.5});
+    track(g,128,492,yc1);
+    var p1=[[128,yc1,ZD],[492,yc1,ZD]];
+    dot(g,p1,1.8,1.5,2); dot(g,p1,1.8,2.1,2); dot(g,p1,1.8,2.7,1);
+    bx(o,g,A1,{col:APP,edge:'#dbe6f3'});
+    g=lv(svg,'a1r',T.a1,RD); bx(o,g,A1,{col:RDC,edge:'#ffb3b3',hl:true});
+    T.pile.forEach(function(t,i){ g=lv(svg,'pl'+i,t); bx(o,g,{x:134+i*34,y:yc1-18,z:8,w:28,d:36,h:24},{col:PIL,edge:'#ffe2a0'}); });
+    g=lv(svg,'1b',T.base); bx(o,g,B1,{col:APP,edge:'#dbe6f3'});
+    g=lv(svg,'b1r',T.f1,RD); bx(o,g,B1,{col:RDC,edge:'#ffb3b3',hl:true});
+
+    /* --- 下の列：疎結合（間にキュー） --- */
+    var TX=220, TW=200, TY=yc2-30, TD=60;
+    g=lv(svg,2,T.base);
+    bx(o,g,{x:0,y:Y2,z:0,w:L,d:D,h:8},{col:plateCol(GR,.12),edge:GR,ew:2.5});
+    track(g,128,TX,yc2); track(g,TX+TW,492,yc2);
+    var q1=[[128,yc2,ZD],[TX+2,yc2,ZD]], q2=[[TX+TW-2,yc2,ZD],[492,yc2,ZD]];
+    dot(g,q1,1.2,1.5,'infinite'); dot(g,q1,1.2,1.9,'infinite'); dot(g,q1,1.2,2.3,'infinite');
+    dot(g,q2,1.2,2.7,8); dot(g,q2,1.2,3.1,7); dot(g,q2,1.2,3.5,7);
+    dot(g,q2,1.2,T.drain[0],'infinite'); dot(g,q2,1.2,T.drain[0]+.4,'infinite'); dot(g,q2,1.2,T.drain[0]+.8,'infinite');
+    bx(o,g,A2,{col:APP,edge:'#dbe6f3'});
+    /* キューの樋：底と奥の2枚の壁（内側が見える） */
+    var WC=plateCol(OR,.5);
+    bx(o,g,{x:TX,y:TY,z:8,w:TW,d:TD,h:3},{col:plateCol(OR,.28),edge:OR,ew:1.5});
+    bx(o,g,{x:TX,y:TY,z:8,w:TW,d:4,h:36},{col:WC,edge:OR,ew:1.5});
+    bx(o,g,{x:TX,y:TY,z:8,w:4,d:TD,h:36},{col:WC,edge:OR,ew:1.5});
+    /* 溜まるメッセージ（奥＝左から順に描く。出る順は右＝取り出し口から） */
+    for(var i=T.acc.length-1;i>=0;i--){
+      g=lv(svg,'q'+i,T.acc[i]); h=mk('g',{'class':'gone'},g); h.style.setProperty('--z',T.drain[i]+'s');
+      bx(o,h,{x:TX+TW-38-i*36,y:TY+10,z:11,w:30,d:40,h:24},{col:MSG,edge:'#ffe0a8'});
+    }
+    /* 手前の2枚の壁（低くして中が見えるように）と B */
+    g=lv(svg,'2b',T.base);
+    bx(o,g,{x:TX,y:TY+TD-4,z:8,w:TW,d:4,h:14},{col:WC,edge:OR,ew:1.5});
+    bx(o,g,{x:TX+TW-4,y:TY,z:8,w:4,d:TD,h:14},{col:WC,edge:OR,ew:1.5});
+    bx(o,g,B2,{col:APP,edge:'#dbe6f3'});
+    g=lv(svg,'b2r',T.f2,RD); h=mk('g',{'class':'gone'},g); h.style.setProperty('--z',T.rec+'s');
+    bx(o,h,B2,{col:RDC,edge:'#ffb3b3',hl:true});
+
+    /* --- ラベル（最後に描くので何にも隠れない） --- */
+    g=lv(svg,'lab',T.lab);
+    topText(g,A1,'アプリA'); topText(g,B1,'アプリB'); topText(g,A2,'アプリA'); topText(g,B2,'アプリB');
+    a=o.p(0,0,8);   pill(g,add(a,-150,-50),'密結合',{fs:24,stroke:RD,fill:'#ff8a8a'});
+    a=o.p(0,Y2+D,0);  pill(g,add(a,10,75),'疎結合',{fs:24,stroke:GR,fill:GR});
+    a=o.p(310,yc1,8); pill(g,add(a,92,-62),'直接呼び出し',{fs:22,stroke:SUB,fill:'#eef3f9'});
+    a=o.p(TX+40,TY+TD,8); mk('line',{x1:f1(a[0]-46),y1:f1(a[1]+72),x2:f1(a[0]-4),y2:f1(a[1]+6),stroke:OR,'stroke-width':2},g);
+    pill(g,add(a,-60,92),'SQS（キュー）',{fs:22,stroke:OR,fill:OR,hl:true});
+    /* 拍1 */
+    a=o.p(B1.x+B1.w/2,B1.y+B1.d/2,B1.z+B1.h);
+    g=lv(svg,'x1',T.f1,RD); text(g,add(a,-6,-56),'✕',{fs:44,bold:true,anchor:'middle',fill:RD}); pill(g,add(a,62,-70),'停止',{fs:22,stroke:RD,fill:'#ff8a8a'});
+    a=o.p(170,yc1-18,34); g=lv(svg,'plt',T.pile[0]); pill(g,add(a,110,-50),'リクエストが詰まる',{fs:22,stroke:'#d9b25c',fill:'#ffe2a0'});
+    a=o.p(A1.x+A1.w/2,A1.y+A1.d/2,A1.z+A1.h); g=lv(svg,'a1t',T.a1,RD); pill(g,add(a,14,-80),'Aも連鎖的に停止',{fs:22,stroke:RD,fill:'#ff8a8a',hl:true});
+    /* 拍2 */
+    a=o.p(B2.x+B2.w/2,B2.y+B2.d/2,B2.z+B2.h);
+    g=lv(svg,'x2',T.f2,RD); h=mk('g',{'class':'gone'},g); h.style.setProperty('--z',T.rec+'s');
+    text(h,add(a,-6,-50),'✕',{fs:44,bold:true,anchor:'middle',fill:RD}); pill(h,add(a,62,-64),'停止',{fs:22,stroke:RD,fill:'#ff8a8a'});
+    g=lv(svg,'rc',T.rec,GR); pill(g,add(a,62,-64),'復旧',{fs:22,stroke:GR,fill:GR,hl:true});
+    a=o.p(A2.x+A2.w/2,A2.y+A2.d/2,A2.z+A2.h); g=lv(svg,'kp',T.keep,GR); pill(g,add(a,-20,-74),'Aは受付を続ける',{fs:22,stroke:GR,fill:GR});
+    a=o.p(L,Y2+D,0); g=lv(svg,'rs',T.res,GR); pill(g,add(a,150,17),'データを失わず障害を吸収',{fs:24,stroke:GR,fill:GR,hl:true});
+
+    dyn.push('#g2 .d2{opacity:0}');
+  }
+
+  /* ---------- スライド6：川を流れていくレコード（新しいほど番号が大きい。左から入り、右へ流れる） ---------- */
+  function buildStream(par){
+    var N=34, T=22, SP=1.4;
+    for(var k=0;k<N;k++){
+      var g=mk('g',{'class':'rec'},par);
+      mk('rect',{x:190,y:71,width:38,height:38,rx:6,fill:'#1f4f80',stroke:'#9cccff','stroke-width':1.5},g);
+      var t=mk('text',{x:209,y:96,'font-size':18,'font-weight':700,'text-anchor':'middle'},g); t.textContent=k+1;
+      g.style.animationDelay=(-T+SP*k).toFixed(2)+'s';
+    }
+  }
+
+  var g2=document.getElementById('g2');
+  buildCouple(g2); fitView([g2],8);
+  buildStream(document.getElementById('recs'));
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0;
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1) show(i+1);
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
