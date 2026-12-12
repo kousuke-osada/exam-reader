@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<title>ACM と RAM（SAA Domain 1 T13・T14）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:17px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+
+  /* 8. ENI */
+  .quote{margin-top:14px;border:2px solid var(--blue);background:rgba(77,163,255,.08);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700;line-height:1.5}
+
+  /* 10. 鉄則と2択 */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .law .an small s{color:var(--red)}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+
+  /* 11. まとめ */
+  .sum{display:flex;flex-direction:column;gap:10px}
+  .sm{display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:10px 18px}
+  .sm b{flex:none;width:230px;font-size:24px;color:var(--c)}
+  .sm span{font-size:22px;line-height:1.4}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+
+  /* ===== この回（ACM と RAM）で足した部品 ===== */
+  /* 通り道に沿って飛んでいき、着いたらそのまま残る札（data-path ＋ data-fade="stay"） */
+  .fsv .tok{opacity:0}
+  @keyframes stay{0%{opacity:0}8%,100%{opacity:1}}
+  /* ゆっくり伸びる棒（有効期限の経過） */
+  .fsv .grs{transform:scaleX(0)}
+  .slide.active .fsv .grs{animation:grw 4s linear var(--a) both}
+
+  /* 3. 等角図の左の一覧（4項目なので詰める） */
+  ul.terms.tight li{margin-bottom:10px}
+
+  /* 4・8. 鉄則の行（答えの枠を広げる） */
+  .laws{display:flex;flex-direction:column;gap:18px}
+  .law .an.w{width:450px}
+  .law .q small{display:block;font-size:20px;color:var(--sub);font-weight:700;margin-top:4px}
+  .law .q .tg{display:inline-block;font-size:20px;color:var(--accent);border:2px solid var(--accent);border-radius:999px;padding:0 12px;margin-right:10px;vertical-align:2px}
+
+  /* 5. 3本のレーンを走る「いま」の線 */
+  .fsv .cur5{opacity:0}
+  .slide.active .fsv .cur5{animation:cur5 17s linear 2.5s both}
+  @keyframes cur5{0%{opacity:0;transform:translateX(0)}3%{opacity:1}20%,79%{transform:translateX(320px)}97%,100%{opacity:1;transform:translateX(640px)}}
+
+  /* 7. 試験での扱い（左：本文、右：参考の付箋） */
+  .s7{display:flex;gap:24px;align-items:flex-start}
+  .s7 .main{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 24px 20px}
+  .s7 .lb{font-size:24px;font-weight:700;color:var(--accent);margin-bottom:8px}
+  .s7 .st{font-size:28px;font-weight:700;line-height:1.4;margin:10px 0;padding-left:14px;border-left:5px solid var(--c)}
+  .s7 .cond{margin-top:16px;border:2px solid var(--accent);background:rgba(255,153,0,.1);border-radius:10px;padding:10px 16px;font-size:24px;font-weight:700;line-height:1.45}
+  .s7 .note{width:400px;flex:none;border:2px dashed #5a6f8f;border-radius:14px;padding:14px 20px 16px;background:#131d2b}
+  .s7 .note .nh{font-size:20px;color:var(--sub);font-weight:700;margin-bottom:6px}
+  .s7 .note p{font-size:22px;line-height:1.5}
+  .s7 .note p.cv{color:#ffb4b4;margin-top:10px}
+
+  /* 9. 共有できる例 */
+  .chips.c9{margin-top:14px;align-items:center}
+  .chips.c9 span{font-size:22px;color:var(--sub);font-weight:700;margin-right:2px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 1 ｜ T13・T14</div>
+    <h1 class="r" style="--d:.3s">ACM と RAM</h1>
+    <p class="r" style="--d:.9s">証明書を自動で更新する／リソースを別アカウントと共有する</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">証明書の発行と自動更新</div><div class="r" style="--d:2.1s">使える場所</div>
+      <div class="r" style="--d:2.4s">DNS検証</div><div class="r" style="--d:2.7s">RAM（VPC共有）</div>
+    </div>
+    <p class="src r" style="--d:3.4s">対応：SAA_Domain1_Security.md T13・T14</p>
+  </section>
+
+  <!-- 2 ACMの役割 -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">T13 Step 1 ｜ ACM（AWS Certificate Manager）の役割</div>
+    <h1 class="r h1s" style="--d:.3s">ACM＝SSL/TLS証明書の発行・管理を自動化</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="ACMが証明書を無料で発行し、Webサイトに取り付けるとHTTPSになる。有効期限が来る前に証明書が自動で更新される図">
+      <!-- ACM -->
+      <g class="ap" style="--a:1s">
+        <rect x="0" y="14" width="240" height="132" rx="14" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="120" y="70" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ff9900">ACM</text>
+        <text x="120" y="110" font-size="20" text-anchor="middle">発行・更新を自動化</text></g>
+      <!-- Webサイト（ブラウザ） -->
+      <g class="ap" style="--a:1.4s">
+        <rect x="470" y="0" width="682" height="160" rx="12" fill="#131d2b" stroke="#2c3d55" stroke-width="2"/>
+        <circle cx="494" cy="27" r="6" fill="#ff5d5d"/><circle cx="514" cy="27" r="6" fill="#ffc36b"/><circle cx="534" cy="27" r="6" fill="#3ecf8e"/>
+        <rect x="556" y="8" width="578" height="38" rx="19" fill="#0f1722" stroke="#3a4e6b" stroke-width="2"/></g>
+      <text class="aph" style="--a:1.4s;--z:4.4s;fill:#9fb0c6" x="580" y="34" font-size="20">http://www.example.com（例）</text>
+      <g class="ap" style="--a:4.6s">
+        <rect x="556" y="8" width="578" height="38" rx="19" fill="none" stroke="#3ecf8e" stroke-width="2.5"/>
+        <g transform="translate(584,28) scale(.72)"><path d="M-8,-10 v-7 a8,8 0 0 1 16,0 v7" fill="none" stroke="#3ecf8e" stroke-width="4"/><rect x="-14" y="-11" width="28" height="22" rx="4" fill="#3ecf8e" stroke="#0f1722" stroke-width="2"/><circle cx="0" cy="0" r="3" fill="#0f1722"/></g>
+        <text x="604" y="34" font-size="20"><tspan font-weight="700" style="fill:#3ecf8e">https://</tspan>www.example.com（例）</text></g>
+      <!-- 発行の通り道 -->
+      <g class="ap" style="--a:2.2s"><line class="ln" x1="246" y1="80" x2="462" y2="80"/>
+        <text x="354" y="62" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">無料で発行</text></g>
+      <text class="ap" style="--a:4.2s" x="584" y="102" font-size="20" font-weight="700">← 証明書を取り付け</text>
+      <text class="ap" style="--a:5s;fill:#3ecf8e" x="584" y="138" font-size="22" font-weight="700">HTTPSで通信できる ✓</text>
+      <!-- 証明書の札（ACM から Webサイトへ飛んで、そのまま付く） -->
+      <g class="tok" data-path="200,80 530,108" data-anim="1.6s ease-in-out 2.6s 1" data-fade="stay">
+        <rect x="-34" y="-24" width="68" height="48" rx="5" fill="#fff8e6" stroke="#ff9900" stroke-width="2.5"/>
+        <path d="M-24,-12h30M-24,-2h24M-24,8h16" stroke="#b9a27a" stroke-width="3"/>
+        <circle cx="18" cy="6" r="9" fill="#ff9900"/><path d="M12,12l-3,12 9,-4 9,4 -3,-12z" fill="#ff9900"/></g>
+
+      <!-- 有効期限の時間軸 -->
+      <g class="ap" style="--a:6.4s">
+        <text x="0" y="196" font-size="20" font-weight="700" style="fill:#9fb0c6">証明書の有効期限</text>
+        <rect x="40" y="214" width="860" height="14" rx="7" fill="#24344d"/>
+        <circle cx="40" cy="221" r="7" fill="#9fb0c6"/>
+        <text x="40" y="258" font-size="20" text-anchor="middle" style="fill:#9fb0c6">発行</text></g>
+      <g class="ap" style="--a:6.4s"><g class="hd" style="--a:12.4s">
+        <line x1="900" y1="202" x2="900" y2="240" stroke="#ff5d5d" stroke-width="4"/>
+        <text x="900" y="258" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">有効期限</text></g></g>
+      <rect class="grs" style="--a:7.2s;transform-origin:40px 221px" x="40" y="214" width="720" height="14" rx="7" fill="#ff9900" opacity=".75"/>
+      <circle class="dot" r="11" style="fill:#fff" data-path="40,221 760,221" data-anim="4s linear 7.2s 1" data-fade="stay"/>
+      <!-- 期限の前に自動更新 → 期限が先へ延びる -->
+      <rect class="gr" style="--a:12.2s;transform-origin:40px 221px" x="40" y="214" width="1090" height="14" rx="7" fill="#3ecf8e"/>
+      <g class="ap" style="--a:12.6s">
+        <line x1="1130" y1="202" x2="1130" y2="240" stroke="#3ecf8e" stroke-width="4"/>
+        <text x="1150" y="258" font-size="20" font-weight="700" text-anchor="end" style="fill:#3ecf8e">新しい有効期限</text></g>
+      <g class="drop" style="--a:11.4s"><rect x="632" y="166" width="256" height="34" rx="17" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="760" y="190" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">期限の前に自動更新 ✓</text></g>
+      <text class="ap" style="--a:13.6s;fill:#ff9900" x="576" y="294" font-size="22" font-weight="700" text-anchor="middle">有効期限が切れる前に自動更新 → 更新忘れによる事故を防止</text>
+    </svg>
+    <div class="why w14 r" style="--d:15s"><span>ここがポイント</span>証明書は期限が切れるとブラウザに警告が出て、サイトが使えなくなる。ACMなら発行も更新も自動なので、更新忘れが起きない。</div>
+  </section>
+
+  <!-- 3 どこで使うか（等角図） -->
+  <section class="slide" data-dur="26">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T13 Step 2 ｜ 使える場所（重要）</div>
+        <h1 class="r" style="--d:.3s">どこで使うか</h1>
+        <ul class="terms tight">
+          <li class="ok r" style="--d:5.2s"><b class="g">ALB</b>Webアプリの前段でHTTPS終端</li>
+          <li class="ok r" style="--d:9s"><b class="g">CloudFront</b>CDN経由の配信をHTTPS化</li>
+          <li class="ok r" style="--d:12.8s"><b class="g">API Gateway</b>APIのHTTPS化</li>
+          <li class="ng r" style="--d:17.2s"><b class="r">EC2</b>直接インストールできない</li>
+        </ul>
+        <div class="why r" style="--d:20s"><span>ここがポイント</span>ACMの証明書は前段のサービスに関連付けて使う。EC2本体には直接入れられない。</div>
+      </div>
+      <div class="slot"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="ユーザーからCloudFront・API Gateway・ALBを通ってVPCの中のEC2へ。ACMの証明書がALB・CloudFront・API Gatewayに順に付き、EC2にはね返される図"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 2つの鉄則 -->
+  <section class="slide" data-dur="18">
+    <div class="kicker r">試験の鉄則</div>
+    <h1 class="r h1s" style="--d:.3s">2つの鉄則</h1>
+    <div class="laws">
+      <div class="law">
+        <div class="q r" style="--d:1s"><span class="tg">鉄則①</span>ACMの証明書は<br>EC2に直接インストールできない</div>
+        <div class="ka" style="--d:2.4s"></div>
+        <div class="an w" style="--d:2.9s">ALB・CloudFront・<br>API Gatewayと組み合わせて使う<small>（<s>EC2に直接</s>ではない）</small></div>
+      </div>
+      <div class="law">
+        <div class="q r" style="--d:6s"><span class="tg">鉄則②</span>ACM発行の公的証明書は<br><b class="g">無料</b></div>
+        <div class="ka" style="--d:7.4s"></div>
+        <div class="an w" style="--d:7.9s">自動更新されるので<br>運用負荷ゼロ</div>
+      </div>
+    </div>
+    <div class="why r" style="--d:11s"><span>汎用ルール</span>この2つを覚えておくと、「EC2にACM証明書を入れる」という誤答を即座に切れる。</div>
+  </section>
+
+  <!-- 5 自動更新される証明書、されない証明書 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">T13 Step 3 ｜ どの証明書が自動で、どれが手作業か</div>
+    <h1 class="r h1s" style="--d:.3s">自動更新される証明書、されない証明書</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="3種類の証明書の時間軸。DNS検証は45日前に自動更新、メール検証は45日前にメールが届き手作業で承認、インポートした証明書は何も起きずに期限切れになる">
+      <!-- 見出しと目盛り -->
+      <text x="0" y="24" font-size="18" style="fill:#9fb0c6">証明書の種類</text>
+      <text x="320" y="24" font-size="18" style="fill:#9fb0c6">時間の流れ →</text>
+      <text x="640" y="24" font-size="20" font-weight="700" text-anchor="middle">45日前</text>
+      <text x="960" y="24" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">期限</text>
+      <!-- レーンの下地 -->
+      <rect x="0" y="40" width="1152" height="80" rx="10" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><rect x="0" y="40" width="6" height="80" fill="#3ecf8e"/>
+      <rect x="0" y="128" width="1152" height="80" rx="10" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><rect x="0" y="128" width="6" height="80" fill="#ff9900"/>
+      <rect x="0" y="216" width="1152" height="100" rx="10" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><rect x="0" y="216" width="6" height="100" fill="#ff5d5d"/>
+      <line x1="640" y1="34" x2="640" y2="316" stroke="#4a5d78" stroke-width="2" stroke-dasharray="6 6"/>
+      <line x1="960" y1="34" x2="960" y2="316" stroke="#ff9900" stroke-width="2"/>
+      <!-- レーンの名前 -->
+      <text x="20" y="74" font-size="22" font-weight="700">ACMが発行</text>
+      <text x="20" y="104" font-size="22" font-weight="700" style="fill:#3ecf8e">DNS検証</text>
+      <text x="20" y="162" font-size="22" font-weight="700">ACMが発行</text>
+      <text x="20" y="192" font-size="22" font-weight="700" style="fill:#ff9900">メール検証</text>
+      <text x="20" y="250" font-size="22" font-weight="700">インポートした証明書</text>
+      <text x="20" y="278" font-size="18" style="fill:#9fb0c6">（他の認証局から買ったもの）</text>
+      <!-- 時間軸 -->
+      <line class="ln" x1="320" y1="66" x2="960" y2="66"/>
+      <line class="ln" x1="320" y1="154" x2="960" y2="154"/>
+      <line class="ln" x1="320" y1="242" x2="960" y2="242"/>
+      <!-- いま（3本のレーンを同時に進む） -->
+      <g class="cur5"><line x1="320" y1="36" x2="320" y2="316" stroke="#eef3f9" stroke-width="2.5"/><path d="M311,32h18l-9,10z" fill="#eef3f9"/></g>
+
+      <!-- (a) DNS検証：45日前にひとりでに更新 -->
+      <rect class="gr" style="--a:6.4s;transform-origin:640px 66px" x="640" y="63" width="500" height="6" rx="3" fill="#3ecf8e"/>
+      <g class="ap" style="--a:6s"><circle cx="640" cy="66" r="18" fill="#3ecf8e" stroke="#fff" stroke-width="2"/>
+        <text x="640" y="75" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">↻</text></g>
+      <g class="ap" style="--a:6.8s"><rect x="998" y="50" width="124" height="32" rx="16" fill="#0f1722" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="1060" y="73" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">自動で更新</text></g>
+      <text class="ap" style="--a:7.4s;fill:#3ecf8e" x="320" y="106" font-size="20" font-weight="700">完全に自動（AWSのサービスで使われていて、CNAMEレコードが残っていれば）</text>
+
+      <!-- (b) メール検証：45日前にメール → リンクを押して承認 -->
+      <rect class="gr" style="--a:10.6s;transform-origin:706px 154px" x="706" y="151" width="434" height="6" rx="3" fill="#ff9900"/>
+      <g class="drop" style="--a:8.6s"><rect x="620" y="140" width="40" height="28" rx="3" fill="#fff8e6" stroke="#ff9900" stroke-width="2"/>
+        <path d="M620,141l20,15 20,-15" fill="none" stroke="#ff9900" stroke-width="2"/></g>
+      <text class="drop" style="--a:9.6s" x="684" y="172" font-size="26" text-anchor="middle">👆</text>
+      <g class="ap" style="--a:11s"><rect x="998" y="138" width="124" height="32" rx="16" fill="#0f1722" stroke="#ff9900" stroke-width="2"/>
+        <text x="1060" y="161" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">承認して更新</text></g>
+      <text class="ap" style="--a:11.6s;fill:#ff9900" x="320" y="194" font-size="20" font-weight="700">リンクを押して承認する手作業が必要</text>
+
+      <!-- (c) インポート：何も起きないまま期限切れ -->
+      <text class="ap" style="--a:12.6s;fill:#9fb0c6" x="656" y="233" font-size="18">（何も起きない）</text>
+      <g class="ap" style="--a:19s"><line x1="320" y1="242" x2="960" y2="242" stroke="#ff5d5d" stroke-width="4"/>
+        <circle cx="960" cy="242" r="18" fill="#ff5d5d" stroke="#fff" stroke-width="2"/>
+        <text x="960" y="250" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">✕</text>
+        <rect x="998" y="226" width="124" height="32" rx="16" fill="#2a1820" stroke="#ff5d5d" stroke-width="2"/>
+        <text x="1060" y="249" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">期限切れ</text></g>
+      <g class="ap" style="--a:19.6s">
+        <text x="320" y="282" font-size="20" font-weight="700" style="fill:#ff8a8a">自動更新されない。自分で入手して再インポート。</text>
+        <text x="320" y="306" font-size="20" font-weight="700" style="fill:#ff8a8a">期限の監視も自分の責任（EventBridgeで期限切れ前に通知）</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:22.4s"><span>ここがポイント</span>完全に自動なのは「ACMが発行＋DNS検証」だけ。インポートした証明書は、監視も更新も自分で行う。</div>
+  </section>
+
+  <!-- 6 DNS検証とは -->
+  <section class="slide" data-dur="18">
+    <div class="kicker r">T13 Step 3 ｜ DNS検証のしくみ</div>
+    <h1 class="r h1s" style="--d:.3s">DNS検証とは</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 230" height="230" xmlns="http://www.w3.org/2000/svg" aria-label="ドメインのDNSレコードにACM指定のCNAMEレコードを1行足すと、ACMがそれを確かめて持ち主だと証明する図">
+      <!-- DNSレコードの一覧 -->
+      <g class="ap" style="--a:1s">
+        <rect x="0" y="0" width="600" height="226" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="22" y="36" font-size="20" font-weight="700" style="fill:#4da3ff">ドメインのDNSレコード（例：example.com）</text>
+        <rect x="16" y="54" width="568" height="40" rx="6" fill="#172233"/>
+        <text x="32" y="81" font-size="20" style="fill:#9fb0c6">…（いまあるレコード）</text>
+        <rect x="16" y="102" width="568" height="40" rx="6" fill="#172233"/>
+        <text x="32" y="129" font-size="20" style="fill:#9fb0c6">…（いまあるレコード）</text></g>
+      <g class="drop" style="--a:3s">
+        <rect class="glw" style="--a:3.8s" x="16" y="156" width="568" height="52" rx="8" fill="rgba(62,207,142,.15)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="32" y="190" font-size="22" font-weight="700" style="fill:#3ecf8e">＋ ACM指定のCNAMEレコード</text></g>
+      <!-- ACM が確かめる -->
+      <g class="ap" style="--a:1.4s">
+        <rect x="780" y="6" width="220" height="96" rx="14" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="890" y="50" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ff9900">ACM</text>
+        <text x="890" y="84" font-size="20" text-anchor="middle">🔍 確かめる</text>
+        <rect x="1036" y="26" width="68" height="48" rx="5" fill="#fff8e6" stroke="#ff9900" stroke-width="2.5"/>
+        <path d="M1046,38h30M1046,48h24M1046,58h16" stroke="#b9a27a" stroke-width="3"/>
+        <circle cx="1088" cy="56" r="9" fill="#ff9900"/>
+        <text x="1070" y="100" font-size="18" text-anchor="middle" style="fill:#9fb0c6">証明書</text></g>
+      <polyline class="draw" style="--a:4.8s" pathLength="1" points="584,182 680,182 780,74" fill="none" stroke="#ff9900" stroke-width="3" stroke-dasharray="1"/>
+      <circle class="dot" r="8" style="fill:#ffc36b" data-path="584,182 680,182 780,74" data-anim="1.4s linear 5.8s 3"/>
+      <g class="drop" style="--a:8.4s">
+        <rect x="764" y="140" width="300" height="60" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+        <rect x="770" y="146" width="288" height="48" rx="8" fill="none" stroke="#3ecf8e" stroke-width="1.5"/>
+        <text x="914" y="179" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓ 持ち主だと証明</text></g>
+    </svg>
+    <div class="quote r" style="--d:10.4s">更新されても証明書のARN（AWS上の住所）は変わらない → ALBなどの設定変更は不要</div>
+    <div class="why w14 r" style="--d:12.6s"><span>ここがポイント</span>DNS検証＝ドメインのDNSにACM指定のCNAMEレコードを置いて、持ち主だと証明する方式。レコードを残しておけば自動更新が続く。</div>
+  </section>
+
+  <!-- 7 試験での考え方 -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">Point ｜ 現在の仕様と、試験での扱い</div>
+    <h1 class="r h1s" style="--d:.3s">試験での考え方</h1>
+    <div class="s7">
+      <div class="main r" style="--d:4.6s">
+        <div class="lb">試験では従来どおり</div>
+        <div class="st r" style="--d:5.6s;--c:#ff5d5d"><b class="r">✕</b> EC2に直接は入れられない</div>
+        <div class="st r" style="--d:7s;--c:#3ecf8e"><b class="g">✓</b> ALB・CloudFront・API Gatewayに関連付ける</div>
+        <div class="cond r" style="--d:9.2s">「無料・運用負荷ゼロ」が求められていれば → この構成</div>
+      </div>
+      <div class="note r" style="--d:1.2s">
+        <div class="nh">参考 ｜ 現在は</div>
+        <p>「エクスポート可能な公開証明書」（<b class="o">有料</b>）なら、EC2やオンプレのサーバーにも入れられる。</p>
+        <p class="cv">ただし、更新後の配り直しは自分の作業。</p>
+      </div>
+    </div>
+    <div class="why r" style="--d:12s"><span>ここがポイント</span>選択肢に「EC2にACM証明書を入れる」が出たら、誤答として即座に切る。</div>
+  </section>
+
+  <!-- 8 ACMの見分け -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">試験の鉄則 ｜ 汎用ルール</div>
+    <h1 class="r h1s" style="--d:.3s">ACMの見分け</h1>
+    <div class="laws">
+      <div class="law">
+        <div class="q r" style="--d:1s">「証明書の更新を自動化し、更新忘れを防ぎたい」</div>
+        <div class="ka" style="--d:2.2s"></div>
+        <div class="an w" style="--d:2.7s">ACMで発行し、<br>DNS検証にする</div>
+      </div>
+      <div class="law">
+        <div class="q r" style="--d:5s">「インポートした証明書の期限切れが心配」<small>ACMはインポートした証明書を自動更新しない</small></div>
+        <div class="ka" style="--d:6.2s"></div>
+        <div class="an w" style="--d:6.7s">ACM発行の証明書に切り替える<small>または EventBridgeで通知を受けて手動で再インポート</small></div>
+      </div>
+      <div class="law">
+        <div class="q r" style="--d:10s">「HTTPS化 × 運用負荷 × コスト」</div>
+        <div class="ka" style="--d:11.2s"></div>
+        <div class="an w" style="--d:11.7s">ACM一択</div>
+      </div>
+    </div>
+    <div class="why r" style="--d:14s"><span>ここがポイント</span>「ACMが発行＋DNS検証」なら完全に自動。「インポート」なら更新は自分の仕事、と分けて考える。</div>
+  </section>
+
+  <!-- 9 RAMの役割 -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">T14 Step 1 ｜ RAM（Resource Access Manager）の役割</div>
+    <h1 class="r h1s" style="--d:.3s">RAM＝AWSリソースを「別のアカウント」と安全に共有</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 260" height="260" xmlns="http://www.w3.org/2000/svg" aria-label="アカウントAにあるリソースを、RAMでアカウントBとアカウントCに共有する。コピーは作られず、同じ1つを使う図">
+      <!-- アカウントA（持ち主） -->
+      <g class="ap" style="--a:1s">
+        <rect x="0" y="10" width="380" height="240" rx="14" fill="rgba(77,163,255,.07)" stroke="#7d93b3" stroke-width="2"/>
+        <text x="24" y="46" font-size="22" font-weight="700">アカウントA（持ち主）</text>
+        <path d="M190,92 L246,120 L190,148 L134,120 Z" fill="#5fe0a8" stroke="#bff0d8" stroke-width="2"/>
+        <path d="M134,120 L190,148 L190,202 L134,174 Z" fill="#3d9b74"/>
+        <path d="M246,120 L190,148 L190,202 L246,174 Z" fill="#2b6b55"/>
+        <text x="190" y="236" font-size="20" font-weight="700" text-anchor="middle">リソース（実体は1つ）</text></g>
+      <!-- アカウントB・C -->
+      <g class="ap" style="--a:2s">
+        <rect x="772" y="10" width="380" height="110" rx="14" fill="rgba(77,163,255,.07)" stroke="#7d93b3" stroke-width="2"/>
+        <text x="796" y="46" font-size="22" font-weight="700">アカウントB</text></g>
+      <g class="ap" style="--a:2.3s">
+        <rect x="772" y="140" width="380" height="110" rx="14" fill="rgba(77,163,255,.07)" stroke="#7d93b3" stroke-width="2"/>
+        <text x="796" y="176" font-size="22" font-weight="700">アカウントC</text></g>
+      <!-- 共有の線 -->
+      <polyline class="draw" style="--a:3.4s" pathLength="1" points="250,130 520,80 772,80" fill="none" stroke="#3ecf8e" stroke-width="4" stroke-linejoin="round"/>
+      <polyline class="draw" style="--a:3.8s" pathLength="1" points="250,160 520,210 772,210" fill="none" stroke="#3ecf8e" stroke-width="4" stroke-linejoin="round"/>
+      <g class="drop" style="--a:5s"><rect x="452" y="126" width="136" height="38" rx="19" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="520" y="152" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">RAMで共有</text></g>
+      <circle class="dot" r="8" data-path="772,80 520,80 250,130" data-anim="1.8s linear 6.2s infinite"/>
+      <circle class="dot" r="8" data-path="772,210 520,210 250,160" data-anim="1.8s linear 7.1s infinite"/>
+      <text class="ap" style="--a:6.4s;fill:#3ecf8e" x="796" y="94" font-size="20">同じリソースを使う</text>
+      <text class="ap" style="--a:6.8s;fill:#3ecf8e" x="796" y="224" font-size="20">同じリソースを使う</text>
+      <!-- コピーではない -->
+      <g class="aph" style="--a:9.4s;--z:12.6s">
+        <path d="M1090,52 L1120,67 L1090,82 L1060,67 Z" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="5 4"/>
+        <path d="M1060,67 L1060,96 L1090,111 L1120,96 L1120,67 M1090,82 L1090,111" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="5 4"/>
+        <path d="M1066,54 L1114,106 M1114,54 L1066,106" stroke="#ff5d5d" stroke-width="5" stroke-linecap="round"/></g>
+      <g class="drop" style="--a:10.2s"><rect x="402" y="10" width="236" height="38" rx="19" fill="#2a2213" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="520" y="36" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">コピーは作られない</text></g>
+    </svg>
+    <div class="chips c9">
+      <span class="r" style="--d:12.6s">共有できる例：</span>
+      <div class="r" style="--d:13s">VPCのサブネット（VPC共有）</div><div class="r" style="--d:13.4s">Transit Gateway</div><div class="r" style="--d:13.8s">Route 53 ルール</div>
+    </div>
+    <div class="why w14 r" style="--d:15s"><span>ここがポイント</span>RAMはリソースを複製せず、1つの実体を別のアカウントからも使えるようにする。</div>
+  </section>
+
+  <!-- 10 VPC共有（等角図） -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T14 Step 2 ｜ いつ使うか</div>
+        <h1 class="r" style="--d:.3s">VPC共有</h1>
+        <ul class="terms">
+          <li class="ng r" style="--d:4.2s"><b class="r">各アカウントで重複してVPCを作る</b>非効率（不正解寄り）</li>
+          <li class="ok r" style="--d:18s"><b class="g">1つのVPCをRAMで共有</b>複数チーム・アカウントで同じネットワークを共有</li>
+        </ul>
+        <div class="why r" style="--d:21s"><span>試験の鉄則</span>「複数アカウントで同じVPC/サブネットを共有したい」→ RAM（VPC共有）</div>
+      </div>
+      <div class="slot"><svg id="g10" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="拍1：3つのアカウントがそれぞれ別のVPCを作っている。拍2：アカウントAのVPCのサブネットを、RAMでアカウントBとCに共有し、BとCのEC2が同じサブネットに入っている図"></svg></div>
+    </div>
+  </section>
+
+  <!-- 11 「権限」を渡すのか、「実体」を共有するのか -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">汎用ルール ｜ 混同注意</div>
+    <h1 class="r h1s" style="--d:.3s">「権限」を渡すのか、「実体」を共有するのか</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="左：アカウントAからアカウントBへ鍵（権限）を渡す＝IAMロール。右：アカウントAのリソース実体をアカウントBと共有する＝RAM">
+      <!-- 左：権限を渡す -->
+      <g class="ap" style="--a:1s">
+        <rect class="pbg" x="1" y="1" width="564" height="298" rx="12"/>
+        <text x="24" y="40" font-size="22" font-weight="700">アカウント間で<tspan style="fill:#4da3ff">「権限」</tspan>を渡す</text>
+        <rect x="30" y="74" width="190" height="130" rx="12" fill="#16263a" stroke="#7d93b3" stroke-width="2"/>
+        <text x="125" y="106" font-size="20" font-weight="700" text-anchor="middle">アカウントA</text>
+        <rect x="346" y="74" width="190" height="130" rx="12" fill="#16263a" stroke="#7d93b3" stroke-width="2"/>
+        <text x="441" y="106" font-size="20" font-weight="700" text-anchor="middle">アカウントB</text>
+        <line class="ln" x1="220" y1="150" x2="346" y2="150"/></g>
+      <text class="ap" style="--a:4.6s;fill:#4da3ff" x="283" y="134" font-size="20" font-weight="700" text-anchor="middle">権限を渡す</text>
+      <g class="tok" data-path="125,152 441,152" data-anim="1.8s ease-in-out 2.6s 1" data-fade="stay">
+        <circle cx="-18" cy="0" r="13" fill="none" stroke="#ffd27a" stroke-width="6"/>
+        <path d="M-5,0h40M25,0v12M34,0v9" fill="none" stroke="#ffd27a" stroke-width="6" stroke-linecap="round"/></g>
+      <g class="drop" style="--a:6s"><rect x="123" y="226" width="320" height="54" rx="27" fill="rgba(77,163,255,.12)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="283" y="262" font-size="26" font-weight="700" text-anchor="middle" style="fill:#4da3ff">＝ IAMロール</text></g>
+
+      <!-- 右：リソース実体を共有する -->
+      <g class="ap" style="--a:8s">
+        <rect class="pbg" x="587" y="1" width="564" height="298" rx="12"/>
+        <text x="610" y="40" font-size="22" font-weight="700">アカウント間で<tspan style="fill:#3ecf8e">「リソース実体」</tspan>を共有</text>
+        <rect x="616" y="74" width="190" height="130" rx="12" fill="#16263a" stroke="#7d93b3" stroke-width="2"/>
+        <text x="711" y="106" font-size="20" font-weight="700" text-anchor="middle">アカウントA</text>
+        <path d="M711,124 L743,140 L711,156 L679,140 Z" fill="#5fe0a8" stroke="#bff0d8" stroke-width="2"/>
+        <path d="M679,140 L711,156 L711,188 L679,172 Z" fill="#3d9b74"/>
+        <path d="M743,140 L711,156 L711,188 L743,172 Z" fill="#2b6b55"/>
+        <rect x="932" y="74" width="190" height="130" rx="12" fill="#16263a" stroke="#7d93b3" stroke-width="2"/>
+        <text x="1027" y="106" font-size="20" font-weight="700" text-anchor="middle">アカウントB</text></g>
+      <polyline class="draw" style="--a:9.4s" pathLength="1" points="750,156 932,156" fill="none" stroke="#3ecf8e" stroke-width="4"/>
+      <text class="ap" style="--a:10.4s;fill:#3ecf8e" x="869" y="138" font-size="20" font-weight="700" text-anchor="middle">実体を共有</text>
+      <text class="ap" style="--a:10.8s;fill:#3ecf8e" x="1027" y="164" font-size="20" font-weight="700" text-anchor="middle">同じ実体を使う</text>
+      <circle class="dot" r="8" data-path="932,156 750,156" data-anim="1.4s linear 11s infinite"/>
+      <g class="drop" style="--a:12s"><rect x="709" y="226" width="320" height="54" rx="27" fill="rgba(62,207,142,.12)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="869" y="262" font-size="26" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">＝ RAM</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:14s"><span>汎用ルール</span>権限を渡す＝IAMロール／リソース実体を共有する＝RAM。混同されやすいので必ず分けて覚える。</div>
+  </section>
+
+  <!-- 12 まとめと次 -->
+  <section class="slide" data-dur="18">
+    <div class="kicker r">まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">ひとことで</h1>
+    <div class="sum">
+      <div class="sm r" style="--d:1s;--c:#ff9900"><b>ACM</b><span>SSL/TLS証明書の発行・管理を自動化。公的証明書は無料</span></div>
+      <div class="sm r" style="--d:2s;--c:#3ecf8e"><b>使える場所</b><span>ALB・CloudFront・API Gateway（EC2に直接は不可）</span></div>
+      <div class="sm r" style="--d:3s;--c:#4da3ff"><b>自動更新の条件</b><span>ACMが発行＋DNS検証（CNAMEを残す）。インポートは自分で更新</span></div>
+      <div class="sm r" style="--d:4s;--c:#b78cff"><b>RAM</b><span>リソース実体を別アカウントと共有（VPC共有）。権限を渡すのはIAMロール</span></div>
+    </div>
+    <div class="nexts">
+      <div class="nx"><div class="base r" style="--d:6s"><small>いま：T13・T14</small>ACM と RAM</div><div class="arr" style="--d:6.5s"></div><div class="topic r" style="--d:6.9s"><b>次</b>T15 オンプレ・VPC間の接続</div></div>
+    </div>
+    <p class="srcline r" style="--d:7.8s">対応：SAA_Domain1_Security.md T13・T14</p>
+  </section>
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <span id="hint">スペース：一時停止　← →：前後</span>
+    <span id="count"></span>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+  var RC={top:'#2c3d55',left:'#223047',right:'#172233'};   /* 地面の板（無彩色） */
+
+  /* 人（ユーザー）：小さな直方体＋頭。u=[x,y] は足元の奥の角 */
+  function person(o,par,u,z){
+    bx(o,par,{x:u[0],y:u[1],z:z,w:22,d:22,h:26},{col:solidCol('#8fb8e8'),edge:'#dcebff'});
+    var a=o.p(u[0]+11,u[1]+11,z+26); mk('circle',{cx:f1(a[0]),cy:f1(a[1]-12),r:10,fill:'#a9cbf2',stroke:'#dcebff','stroke-width':2},par);
+  }
+  /* 証明書の札（平面）。中心を原点に描き、CSS の translate で目的地へ運ぶ */
+  function certIcon(par,cls){
+    var g=mk('g',{'class':cls},par);
+    mk('rect',{x:-24,y:-17,width:48,height:34,rx:4,fill:'#fff8e6',stroke:OR,'stroke-width':2.5},g);
+    mk('path',{d:'M-16,-8h22M-16,0h17M-16,8h11',stroke:'#b9a27a','stroke-width':2.5},g);
+    mk('circle',{cx:13,cy:5,r:7,fill:OR},g);
+    mk('path',{d:'M9,10l-2,9 6,-3 6,3 -2,-9z',fill:OR},g);
+    return g;
+  }
+  function mark(par,c,ok){
+    mk('circle',{'class':'hl',cx:f1(c[0]),cy:f1(c[1]),r:15,fill:ok?GR:RD,stroke:'#fff','stroke-width':2},par);
+    text(par,add(c,0,7),ok?'✓':'✕',{fs:20,bold:true,anchor:'middle',fill:'#0f1722'});
+  }
+
+  /* ---------- スライド3：どこで使うか（ALB → CloudFront → API Gateway に証明書が付き、EC2 でははね返される） ---------- */
+  var T3={base:.6,lab:1,dots:2,f1:4,f2:7.8,f3:11.6,f4:15.6,fly:1.2};
+  function buildWhere(svg){
+    var o=new Iso(0,0,1,1.5), T=T3, g, a, k, d;
+    var AW ={x:-30,y:-30,z:-8,w:530,d:370,h:8},
+        V  ={x:0,  y:0,  z:0, w:300,d:320,h:10},
+        PRI={x:16, y:16, z:10,w:268,d:144,h:7},
+        PUB={x:16, y:176,z:10,w:268,d:128,h:7},
+        E1 ={x:60, y:60, z:17,w:44, d:40, h:44},
+        E2 ={x:180,y:60, z:17,w:44, d:40, h:44},
+        AL ={x:100,y:222,z:17,w:100,d:40, h:24},
+        AG ={x:400,y:46, z:0, w:64, d:64, h:40},
+        CF ={x:400,y:236,z:0, w:64, d:64, h:40};
+    /* 1) 地面・VPC・サブネット */
+    g=lv(svg,1,T.base); bx(o,g,AW,{col:shades('#1b2738'),edge:'#4a5d78',ew:1.5});
+    bx(o,g,V,{col:plateCol(OR,.16),edge:OR,ew:2.5});
+    bx(o,g,PRI,{col:plateCol(BL,.22),edge:BL});
+    bx(o,g,PUB,{col:plateCol(GR,.22),edge:GR});
+    /* 2) 通信の流れ：ユーザー → CloudFront → ALB → EC2、ユーザー → API Gateway → EC2 */
+    var P1=[[640,250,20],[432,268,20],[300,256,20],[150,242,30],[150,150,34],[82,150,34],[82,100,36]],
+        P2=[[640,206,20],[432,78,20],[300,80,20],[224,80,40]];
+    g=lv(svg,1,T.dots);
+    [P1,P2].forEach(function(P,j){
+      mk('polyline',{'class':'flow',points:o.pts(P),fill:'none',stroke:'#8fc3ff','stroke-width':3,'stroke-linejoin':'round'},g);
+      travel('mv3'+j,sp(o,P),0,100);
+      for(k=0;k<2;k++){ d=mk('circle',{r:7,fill:'#8fc3ff',stroke:'#fff','stroke-width':2,'class':'d3'+j},g);
+        d.style.animationDelay=(T.dots+.4+j*.9+k*2)+'s,'+(T.dots+.4+j*.9+k*2)+'s'; }
+    });
+    /* 3) 機器（奥から順に） */
+    g=lv(svg,1,T.base);
+    bx(o,g,E1,{col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    bx(o,g,E2,{col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    bx(o,g,AL,{col:solidCol('#4f86c6'),edge:'#cfe3ff'});
+    bx(o,g,AG,{col:solidCol('#c0608a'),edge:'#ffd0e4'});
+    bx(o,g,CF,{col:solidCol('#8a6fd1'),edge:'#e6d7ff'});
+    person(o,g,[630,190],0); person(o,g,[660,240],0);
+
+    /* 4) ラベル */
+    g=lv(svg,1,T.lab);
+    a=o.p(0,300,10); leader(g,a,add(a,-22,-26)); text(g,add(a,-26,-32),'VPC',{fs:24,bold:true,anchor:'end',fill:OR});
+    a=o.p(E1.x,E1.y+E1.d,E1.z+E1.h/2); text(g,add(a,-20,10),'EC2',{fs:22,bold:true,anchor:'end'});
+    a=o.p(AL.x,AL.y+AL.d,AL.z+AL.h/2); pill(g,add(a,-48,10),'ALB',{fs:22,stroke:'#8fc3ff',fill:'#cfe3ff'});
+    a=o.p(CF.x+CF.w/2,CF.y+CF.d,0); text(g,add(a,-10,34),'CloudFront',{fs:22,bold:true,anchor:'middle',fill:'#e6d7ff'});
+    a=o.p(AG.x+AG.w,AG.y+AG.d/2,AG.z+AG.h/2); text(g,add(a,12,8),'API Gateway',{fs:22,bold:true,fill:'#ffd0e4'});
+    a=o.p(660,262,0); text(g,add(a,10,40),'ユーザー',{fs:22,bold:true,anchor:'middle',fill:'#bcdcff'});
+    /* ACM（証明書の出どころ） */
+    var A0=[310,-40];
+    mk('rect',{x:f1(A0[0]-86),y:f1(A0[1]-28),width:172,height:56,rx:12,fill:'#2a2213',stroke:OR,'stroke-width':2.5},g);
+    text(g,add(A0,0,9),'ACM',{fs:26,bold:true,anchor:'middle',fill:OR});
+
+    /* 5) 証明書の札：ACM から順に飛んでいって付く。最後の EC2 だけはね返される */
+    var tg=[
+      [o.p(150,242,41),T.f1],      /* ALB */
+      [o.p(432,268,40),T.f2],      /* CloudFront */
+      [o.p(432,78,40), T.f3]       /* API Gateway */
+    ];
+    var gb=mk('g',{},svg);
+    tg.forEach(function(q,j){ var to=add(q[0],0,-26);
+      travel('b3'+j,j===0?[A0,[to[0],-110],to]:[A0,to],0,100);   /* ALB へは EC2 の上を避けて、上から降ろす */ certIcon(gb,'bdg b3'+j);
+      dyn.push('.slide.active #g3 .b3'+j+'{animation:b3'+j+' '+T.fly+'s ease-in-out '+q[1]+'s both,stay '+T.fly+'s '+q[1]+'s both}');
+      var m=lv(svg,2,q[1]+T.fly,GR); mark(m,add(to,40,-6),true);
+    });
+    var hit=add(o.p(202,80,61),0,-24), back=add(hit,90,-60);
+    travel('b33',[A0,hit,back],0,100); certIcon(gb,'bdg b33');
+    dyn.push('.slide.active #g3 .b33{animation:b33 1.8s linear '+T.f4+'s both,win 1.8s linear '+T.f4+'s both}');
+    var th=T.f4+1.8*Math.hypot(hit[0]-A0[0],hit[1]-A0[1])/(Math.hypot(hit[0]-A0[0],hit[1]-A0[1])+Math.hypot(back[0]-hit[0],back[1]-hit[1]));
+    g=lv(svg,3,th,RD); mark(g,add(hit,0,10),false);
+    g=lv(svg,3,th+.4,RD); pill(g,add(hit,-120,-70),'✕ EC2に直接インストールできない',{fs:22,stroke:RD,fill:'#ff8a8a',hl:true});
+
+    dyn.push('#g3 .d30,#g3 .d31,#g3 .bdg{opacity:0}');
+    dyn.push('.slide.active #g3 .d30{animation:mv30 4.2s linear infinite both,ends 4.2s linear infinite both}');
+    dyn.push('.slide.active #g3 .d31{animation:mv31 3s linear infinite both,ends 3s linear infinite both}');
+  }
+
+  /* ---------- スライド10：VPC共有（拍1：各アカウントが別々にVPC → 拍2：1つのVPCのサブネットをRAMで共有） ---------- */
+  var T10={b1:.6,l1:1,cap1:4,out:10.4,b2:11.2,l2:11.8,acc:12.4,eB:14,eC:15.2,tag:16.6,cap2:18};
+  function buildShare(svg){
+    var o=new Iso(0,0,.9,1.5), T=T10, g, w, a, k;
+    var ACC=plateCol(BL,.14), EC=function(x,y){ return {x:x,y:y,z:24,w:40,d:36,h:34}; };
+    /* 拍1：3つのアカウントが、それぞれ自分のVPCを作る */
+    var X1=[0,190,380], NM=['アカウントA','アカウントB','アカウントC'];
+    g=lv(svg,1,T.b1); w=mk('g',{'class':'out10'},g);
+    X1.forEach(function(x){
+      bx(o,w,{x:x,y:0,z:0,w:150,d:250,h:10},{col:ACC,edge:'#7d93b3',ew:2});
+      bx(o,w,{x:x+16,y:16,z:10,w:118,d:218,h:8},{col:plateCol(OR,.16),edge:OR,ew:2});
+      bx(o,w,{x:x+54,y:110,z:18,w:44,d:40,h:44},{col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    });
+    g=lv(svg,1,T.l1); w=mk('g',{'class':'out10'},g);
+    X1.forEach(function(x,k){
+      a=o.p(x+75,250,0); text(w,add(a,-34,40),NM[k],{fs:22,bold:true,anchor:'middle',fill:'#c9d8ec'});
+      a=o.p(x+75,40,18); text(w,add(a,0,6),'VPC',{fs:22,bold:true,anchor:'middle',fill:OR});
+    });
+    var CAP=[60,400];
+    g=lv(svg,1,T.cap1,RD); w=mk('g',{'class':'out10'},g);
+    text(w,CAP,'✕ 各アカウントで重複してVPCを作るのは非効率（不正解寄り）',{fs:22,bold:true,anchor:'middle',fill:'#ff8a8a'});
+
+    /* 拍2：アカウントAのVPC（サブネット2つ）を、RAMでアカウントB・Cに共有 */
+    var A ={x:0,  y:0,  z:0, w:330,d:290,h:10},
+        VP={x:14, y:14, z:10,w:302,d:262,h:8},
+        S1={x:28, y:28, z:18,w:274,d:108,h:6},
+        S2={x:28, y:154,z:18,w:274,d:108,h:6},
+        PB={x:390,y:-40,z:0, w:120,d:100,h:10},
+        PC={x:390,y:160,z:0, w:120,d:100,h:10};
+    g=lv(svg,2,T.b2);
+    bx(o,g,A,{col:ACC,edge:'#7d93b3',ew:2});
+    bx(o,g,VP,{col:plateCol(OR,.16),edge:OR,ew:2.5});
+    bx(o,g,S1,{col:plateCol(BL,.24),edge:BL});
+    bx(o,g,S2,{col:plateCol(BL,.24),edge:BL});
+    /* B・C の EC2 が、同じサブネットに入ってくる */
+    g=lv(svg,4,T.eB,GR); [62,188].forEach(function(y){ bx(o,g,EC(110,y),{col:solidCol('#2fa874'),edge:'#bff0d8',hl:true}); });
+    g=lv(svg,5,T.eC,PU); [62,188].forEach(function(y){ bx(o,g,EC(220,y),{col:solidCol('#9070d8'),edge:'#e6d7ff',hl:true}); });
+    /* アカウントB・C */
+    g=lv(svg,3,T.acc);
+    bx(o,g,PB,{col:plateCol(GR,.2),edge:GR,ew:2}); person(o,g,[440,0],10);
+    bx(o,g,PC,{col:plateCol(PU,.2),edge:PU,ew:2}); person(o,g,[440,198],10);
+    /* RAMで共有（B・C から VPC へ） */
+    var gt=lv(svg,6,T.tag,OR);
+    [[[440,16,12],[316,80,18]],[[440,214,12],[316,200,18]]].forEach(function(P){
+      mk('polyline',{'class':'flow',points:o.pts(P),fill:'none',stroke:OR,'stroke-width':3},gt); });
+    a=o.p(360,140,20); pill(gt,add(a,0,6),'RAMで共有',{fs:23,stroke:OR,fill:OR,hl:true});
+
+    /* ラベル */
+    g=lv(svg,2,T.l2);
+    a=o.p(165,290,0); text(g,add(a,-30,42),'アカウントA（VPCの持ち主）',{fs:22,bold:true,anchor:'middle',fill:'#c9d8ec'});
+    a=o.p(14,60,18); leader(g,a,add(a,-24,-22)); text(g,add(a,-28,-28),'VPC',{fs:24,bold:true,anchor:'end',fill:OR});
+    a=o.p(28,110,24); leader(g,a,add(a,-30,6),BL); text(g,add(a,-36,12),'サブネット',{fs:22,bold:true,anchor:'end',fill:'#bcdcff'});
+    a=o.p(28,236,24); leader(g,a,add(a,-30,6),BL); text(g,add(a,-36,12),'サブネット',{fs:22,bold:true,anchor:'end',fill:'#bcdcff'});
+    g=lv(svg,3,T.acc+.3);
+    a=o.p(PB.x+PB.w/2,PB.y+PB.d,PB.z); text(g,add(a,-6,34),'アカウントB',{fs:22,bold:true,fill:GR});
+    a=o.p(PC.x+PC.w/2,PC.y+PC.d,PC.z); text(g,add(a,-6,34),'アカウントC',{fs:22,bold:true,fill:PU});
+    g=lv(svg,4,T.eB+.3,GR); a=o.p(130,62,58); text(g,add(a,0,-12),'BのEC2',{fs:21,bold:true,anchor:'middle',fill:GR});
+    g=lv(svg,5,T.eC+.3,PU); a=o.p(240,62,58); text(g,add(a,0,-12),'CのEC2',{fs:21,bold:true,anchor:'middle',fill:'#d9c6ff'});
+    g=lv(svg,7,T.cap2,GR); text(g,CAP,'✓ 複数チーム・アカウントで同じネットワークを共有',{fs:22,bold:true,anchor:'middle',fill:GR});
+
+    dyn.push('.slide.active #g10 .out10{animation:hide .8s '+T.out+'s forwards}');
+  }
+
+  var g3=document.getElementById('g3'), g10=document.getElementById('g10');
+  buildWhere(g3); fitView([g3],8);
+  buildShare(g10); fitView([g10],8);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0;
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1) show(i+1);
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
