@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>動くスライド</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0f1722; color: #eef3f9; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6; -webkit-text-size-adjust: 100%;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+main { max-width: 40rem; margin: 0 auto; }
+.back { display: inline-flex; align-items: center; min-height: 44px; color: #eef3f9; opacity: .8; text-decoration: none; font-size: 14px; }
+h1 { margin: 8px 0 4px; font-size: 26px; }
+.note { margin: 0 0 8px; font-size: 13px; color: #eef3f9; opacity: .7; }
+h2 { margin: 28px 0 10px; font-size: 13px; letter-spacing: .08em; color: #ff9900; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+a.deck { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); color: #eef3f9; text-decoration: none; }
+a.deck:hover, a.deck:focus-visible { border-color: #ff9900; }
+.num { flex: none; font-size: 20px; font-weight: 800; color: #ff9900; font-variant-numeric: tabular-nums; }
+.ttl { font-size: 16px; font-weight: 600; }
+.empty { margin-top: 28px; opacity: .8; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="../">← 参考書リーダーへ</a>
+<h1>動くスライド</h1>
+<p class="note">横向きで見ると大きく表示されます</p>
+<h2>AWS SAA</h2>
+<ul>
+  <li><a class="deck" href="saa/01.html"><span class="num">01</span><span class="ttl">AWS全体像</span></a></li>
+  <li><a class="deck" href="saa/02.html"><span class="num">02</span><span class="ttl">セキュリティの基礎（SAA Domain 1 ①）</span></a></li>
+  <li><a class="deck" href="saa/03.html"><span class="num">03</span><span class="ttl">VPC ネットワーク設計（SAA Domain 1 T2）</span></a></li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<title>AWS全体像 ― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  ul.pts{list-style:none;font-size:23px;line-height:1.55}
+  ul.pts li{padding-left:30px;position:relative;margin-bottom:14px}
+  ul.pts li::before{content:"";position:absolute;left:4px;top:.62em;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+
+  /* 2カラム比較 */
+  .cmp{display:flex;gap:32px;margin-top:6px}
+  .card{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px 30px}
+  .card h2{font-size:28px;margin-bottom:16px}
+  .card .row{display:flex;justify-content:space-between;font-size:23px;padding:12px 0;border-top:1px solid var(--line)}
+  .card .row span:first-child{color:var(--sub)}
+  .card.aws{border-color:var(--accent)}
+  .card.aws h2{color:var(--accent)}
+
+  /* AZ（等角図。中身は下のスクリプトが論理座標から組み立てる） */
+  .azslide{display:flex;flex-direction:column}
+  .azslide h1{margin-bottom:6px}
+  .azrow{flex:1;min-height:0;display:flex;gap:24px;align-items:center}
+  .azcol{width:430px;flex:none}
+  .azslide .note{margin-top:0}
+  .azslide .why{margin-top:18px}
+  .azscene{flex:1;min-width:0;align-self:stretch;margin-right:-40px;display:flex}  /* 右の余白にも少し広げて図を大きく */
+  #azs{display:block;width:100%;height:100%;overflow:visible}
+  #azs text{fill:var(--text);font-family:inherit}
+  #azs .rlabel{fill:var(--sub)}
+  #azs .ok{fill:var(--green)} #azs .ng{fill:var(--red);opacity:0}
+  #azs .glow{fill:none;stroke:var(--green);stroke-width:12;stroke-opacity:0;stroke-linejoin:round}
+  /* 7秒で AZ-a が障害に。.r（出現）とは別の要素に付けるので打ち消し合わない */
+  .slide.active #azs .azd .plate .ft{animation:dT .8s 7s forwards}
+  .slide.active #azs .azd .plate .fl{animation:dL .8s 7s forwards}
+  .slide.active #azs .azd .plate .fr{animation:dR .8s 7s forwards}
+  .slide.active #azs .azd .ol{animation:dO .8s 7s forwards}
+  .slide.active #azs .azd .bld{animation:dim .8s 7s forwards}
+  .slide.active #azs .azd .pb{animation:dP .8s 7s forwards}
+  .slide.active #azs .azd .ok{animation:hide .4s 7s forwards}
+  .slide.active #azs .azd .ng{animation:show .4s 7.3s forwards}
+  .slide.active #azs .azk .glow{animation:glow 1.6s 8.5s 3}
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dP{to{fill:#3a1f27;stroke:#ff5d5d}}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes glow{50%{stroke-opacity:.5}}
+  .note{font-size:22px;line-height:1.6;margin-top:18px}
+
+  /* 図つきスライド */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:460px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:20px}
+  .split .txt ul.pts{font-size:21px}
+  .split .txt ul.pts li{margin-bottom:10px}
+  .split .txt .why{font-size:19px;margin-top:14px;padding:13px 18px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  #dg{width:100%;height:100%;max-height:570px}
+  #dg text{fill:var(--text);font-family:inherit}
+  #dg [data-lv]{opacity:0}
+  #dg [data-lv].on{opacity:1}
+  /* 図は枠の移動で再挿入されるため transition は効かない。その回の新しい層だけ animation で出す（一時停止にも従う） */
+  #dg [data-lv].on.new{animation:fadein .9s .4s both}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  #dg .now .hl{animation:pulse 1.5s ease-in-out infinite}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  #dg .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  ol.steps{list-style:none;font-size:22px;line-height:1.5}
+  ol.steps li{display:flex;gap:14px;margin-bottom:13px;align-items:flex-start}
+  ol.steps li i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:#111;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:19px}
+
+  /* まとめ表 */
+  table{width:100%;border-collapse:collapse;font-size:21px}
+  td,th{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--sub);font-weight:400;font-size:17px}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap}
+  .exam{display:flex;gap:16px;margin-top:20px}
+  .exam div{flex:1;background:var(--panel);border-radius:10px;padding:14px 16px;font-size:18px;line-height:1.5}
+  .exam div b{display:block;color:var(--green);font-size:20px;margin-top:4px}
+  .exam-h{margin-top:20px;color:var(--sub);font-size:18px}
+
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">AWS 入門 ｜ 約2分半</div>
+    <h1 class="r" style="--d:.3s">AWSの全体像</h1>
+    <p class="r" style="--d:.9s">5つのサービスを順に置いていくと、<br>「Webサービスが動く仕組み」が1枚の図になります。</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">VPC</div><div class="r" style="--d:2.1s">EC2</div><div class="r" style="--d:2.4s">RDS</div>
+      <div class="r" style="--d:2.7s">S3</div><div class="r" style="--d:3s">IAM</div>
+    </div>
+  </section>
+
+  <!-- 2 クラウドとは -->
+  <section class="slide" data-dur="15">
+    <div class="kicker r">そもそもクラウドとは</div>
+    <h1 class="r" style="--d:.3s">サーバーを「買う」から「借りる」へ</h1>
+    <div class="cmp">
+      <div class="card r" style="--d:1.2s">
+        <h2>自前で用意する</h2>
+        <div class="row r" style="--d:2s"><span>用意するまで</span><span>数週間〜数か月</span></div>
+        <div class="row r" style="--d:2.8s"><span>お金</span><span>最初にまとめて買う</span></div>
+        <div class="row r" style="--d:3.6s"><span>足りなくなったら</span><span>また買い足す</span></div>
+        <div class="row r" style="--d:4.4s"><span>余ったら</span><span>余ったまま</span></div>
+      </div>
+      <div class="card aws r" style="--d:5.4s">
+        <h2>AWSで借りる</h2>
+        <div class="row r" style="--d:6.2s"><span>用意するまで</span><span>数分</span></div>
+        <div class="row r" style="--d:7s"><span>お金</span><span>使った分だけ払う</span></div>
+        <div class="row r" style="--d:7.8s"><span>足りなくなったら</span><span>その場で増やす</span></div>
+        <div class="row r" style="--d:8.6s"><span>余ったら</span><span>止めれば課金も止まる</span></div>
+      </div>
+    </div>
+    <p class="note r" style="--d:10s">AWSは、世界中のデータセンターにある機材を<b class="o">必要なときに必要な分だけ</b>貸してくれるサービスです。</p>
+  </section>
+
+  <!-- 3 リージョンとAZ -->
+  <section class="slide azslide" data-dur="17">
+    <div class="kicker r">土台：リージョンとAZ</div>
+    <h1 class="r" style="--d:.3s">データセンターは、わざと離して複数ある</h1>
+    <!-- 左：説明（定義と「なぜ」）、右：等角図（リージョンの板の上に離れた3つのAZ。中身はスクリプトで生成） -->
+    <div class="azrow">
+      <div class="azcol">
+        <p class="note r" style="--d:4.4s"><b class="o">AZ（アベイラビリティゾーン）</b>＝ リージョンの中にある、互いに離れたデータセンター群。</p>
+        <div class="why r" style="--d:9.5s"><span>なぜ分かれている？</span>停電や災害で1つのAZが止まっても、残りのAZでサービスを動かし続けられるから。サーバーを複数のAZに分けて置くのがAWS設計の基本です。</div>
+      </div>
+      <div class="azscene"><svg id="azs" xmlns="http://www.w3.org/2000/svg" aria-label="リージョンとAZの図"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 VPC -->
+  <section class="slide" data-dur="17" data-lv="1">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">サービス① VPC</div>
+        <h1 class="r" style="--d:.3s">まず、自分専用の「敷地」を作る</h1>
+        <ul class="pts">
+          <li class="r" style="--d:1.5s">AWSの中に区切った、<b class="o">自分だけのネットワーク</b></li>
+          <li class="r" style="--d:3.5s">中を「サブネット」という部屋に分ける</li>
+          <li class="r" style="--d:5.5s"><b class="g">パブリック</b>＝インターネットから入れる部屋</li>
+          <li class="r" style="--d:7.5s"><b class="b">プライベート</b>＝外からは入れない部屋</li>
+          <li class="r" style="--d:9.5s">外との出入口が <b class="o">IGW</b>（インターネットゲートウェイ）</li>
+        </ul>
+        <div class="why r" style="--d:11.5s"><span>なぜ部屋を分ける？</span>外に見せるものと隠すものを、置き場所の段階で分けておくためです。</div>
+      </div>
+      <div class="slot"></div>
+    </div>
+  </section>
+
+  <!-- 5 EC2 -->
+  <section class="slide" data-dur="15" data-lv="2">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">サービス② EC2</div>
+        <h1 class="r" style="--d:.3s">敷地にサーバーを置く</h1>
+        <ul class="pts">
+          <li class="r" style="--d:1.5s"><b class="o">仮想サーバー</b>。数分で起動できる</li>
+          <li class="r" style="--d:3.5s">CPUやメモリの大きさは選べて、後から変更もできる</li>
+          <li class="r" style="--d:5.5s">使わないときは止めれば、その分の課金も止まる</li>
+          <li class="r" style="--d:7.5s">Webサーバーは<b class="g">パブリックサブネット</b>に置く</li>
+        </ul>
+        <div class="why r" style="--d:9.5s"><span>なぜパブリック？</span>利用者がアクセスしてくる「窓口」なので、インターネットから届く場所に置く必要があります。</div>
+      </div>
+      <div class="slot"></div>
+    </div>
+  </section>
+
+  <!-- 6 RDS -->
+  <section class="slide" data-dur="15" data-lv="3">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">サービス③ RDS</div>
+        <h1 class="r" style="--d:.3s">データは奥の部屋にしまう</h1>
+        <ul class="pts">
+          <li class="r" style="--d:1.5s"><b class="o">データベース</b>のサービス（MySQL、PostgreSQL など）</li>
+          <li class="r" style="--d:3.5s">バックアップや更新作業はAWSが肩代わりしてくれる</li>
+          <li class="r" style="--d:5.5s"><b class="b">プライベートサブネット</b>に置く</li>
+        </ul>
+        <div class="why r" style="--d:7.5s"><span>なぜプライベート？</span>会員情報などの大事なデータは、インターネットから直接届かない場所に置きます。触れるのはEC2からだけ、という形にできます。</div>
+      </div>
+      <div class="slot"></div>
+    </div>
+  </section>
+
+  <!-- 7 S3 -->
+  <section class="slide" data-dur="15" data-lv="4">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">サービス④ S3</div>
+        <h1 class="r" style="--d:.3s">ファイルは「無限の倉庫」へ</h1>
+        <ul class="pts">
+          <li class="r" style="--d:1.5s">画像・動画・バックアップなどの<b class="o">ファイル置き場</b></li>
+          <li class="r" style="--d:3.5s">容量の上限がなく、置いた分だけ課金</li>
+          <li class="r" style="--d:5.5s">耐久性 99.999999999%（イレブンナイン）</li>
+          <li class="r" style="--d:7.5s">VPCの<b class="p">外</b>にあるサービス</li>
+        </ul>
+        <div class="why r" style="--d:9.5s"><span>なぜサーバーに置かない？</span>サーバーのディスクに置くと、サーバーが壊れたら一緒に消え、増えたら容量が足りなくなるからです。</div>
+      </div>
+      <div class="slot"></div>
+    </div>
+  </section>
+
+  <!-- 8 IAM -->
+  <section class="slide" data-dur="17" data-lv="5">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">サービス⑤ IAM</div>
+        <h1 class="r" style="--d:.3s">「誰が何をしていいか」を決める</h1>
+        <ul class="pts">
+          <li class="r" style="--d:1.5s"><b class="o">ユーザー</b>＝AWSを操作する人</li>
+          <li class="r" style="--d:3.5s"><b class="o">ポリシー</b>＝許可する内容を書いたルール</li>
+          <li class="r" style="--d:5.5s"><b class="o">ロール</b>＝EC2などのサービスに持たせる許可証</li>
+          <li class="r" style="--d:7.5s">例：EC2に「S3を読んでよい」ロールを付ける</li>
+        </ul>
+        <div class="why r" style="--d:10s"><span>なぜ必要？</span>AWSは最初、すべてが「禁止」です。許可したものだけが通ります。ロールを使えば、パスワードや鍵をサーバーに書き込まずに済みます。</div>
+      </div>
+      <div class="slot"></div>
+    </div>
+  </section>
+
+  <!-- 9 つなげる -->
+  <section class="slide" data-dur="18" data-lv="6">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">全部つなげる</div>
+        <h1 class="r" style="--d:.3s">5つがそろうと、Webサービスになる</h1>
+        <ol class="steps">
+          <li class="r" style="--d:1.5s"><i>1</i><span>利用者のアクセスが <b class="o">IGW</b> を通ってVPCに入る</span></li>
+          <li class="r" style="--d:4s"><i>2</i><span><b class="g">EC2</b> がリクエストを受け取って処理する</span></li>
+          <li class="r" style="--d:6.5s"><i>3</i><span>必要なデータを <b class="b">RDS</b> から取り出す</span></li>
+          <li class="r" style="--d:9s"><i>4</i><span>画像などを <b class="p">S3</b> から取り出す（<b class="o">IAMロール</b>で許可済み）</span></li>
+          <li class="r" style="--d:11.5s"><i>5</i><span>できあがったページを利用者に返す</span></li>
+        </ol>
+      </div>
+      <div class="slot"></div>
+    </div>
+  </section>
+
+  <!-- 10 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">まとめ</div>
+    <h1 class="r" style="--d:.3s" >ひとことで言うと</h1>
+    <table>
+      <tr class="r" style="--d:1s"><th>サービス</th><th>役割</th><th>置き場所</th></tr>
+      <tr class="r" style="--d:1.8s"><td>VPC</td><td>自分専用のネットワーク（敷地）</td><td>リージョンの中</td></tr>
+      <tr class="r" style="--d:2.8s"><td>EC2</td><td>仮想サーバー</td><td>サブネットの中（Webはパブリック）</td></tr>
+      <tr class="r" style="--d:3.8s"><td>RDS</td><td>データベース</td><td>プライベートサブネット</td></tr>
+      <tr class="r" style="--d:4.8s"><td>S3</td><td>ファイルの倉庫</td><td>VPCの外</td></tr>
+      <tr class="r" style="--d:5.8s"><td>IAM</td><td>誰が何をしていいかの管理</td><td>AWS全体で共通</td></tr>
+    </table>
+    <p class="exam-h r" style="--d:8s">試験では、こういう言い回しで問われます</p>
+    <div class="exam">
+      <div class="r" style="--d:9s">「1か所の障害でも止めたくない」<b>→ 複数のAZに分けて置く</b></div>
+      <div class="r" style="--d:11s">「DBをインターネットに公開したくない」<b>→ プライベートサブネット</b></div>
+      <div class="r" style="--d:13s">「アクセスキーをサーバーに置きたくない」<b>→ IAMロール</b></div>
+    </div>
+  </section>
+
+  <!-- 共有の構成図（図つきスライドの枠に移動して使い回す）。中身は下のスクリプトが等角図として組み立てる -->
+  <svg id="dg" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" style="display:none"></svg>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <span id="hint">スペース：一時停止　← →：前後</span>
+    <span id="count"></span>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+  var NEUTRAL={top:'#2c3d55', left:'#223047', right:'#172233'};       /* リージョンの地面 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲に viewBox を合わせ、余白を無駄にしない */
+  function fitView(svg,pad){
+    var hid=svg.style.display==='none'; if(hid) svg.style.display='';
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    svg.setAttribute('viewBox',[x0-pad,y0-pad,x1-x0+2*pad,y1-y0+2*pad].map(function(v){ return v.toFixed(1); }).join(' '));
+    if(hid) svg.style.display='none';
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  Iso.prototype.path=function(list){ return 'M'+this.pts(list).split(' ').join(' L'); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  function mid(a,b,t){ return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]; }
+
+  /* ---------- A. 共有の構成図（スライド4〜9） ---------- */
+  function buildDiagram(svg){
+    var o=new Iso(0,0,1,1.6);   /* 高さを1.6倍に強調。位置は最後に fitView で合わせる */
+    function G(lv,color){ var g=mk('g',{'data-lv':lv},svg); if(color) g.style.color=color; return g; }
+    /* 寸法（論理座標）。リージョン ⊃ VPC ⊃ サブネット を積み重ねた板で表す */
+    var R  ={x:0,  y:0,  z:0,  w:380,d:250,h:10},
+        V  ={x:16, y:16, z:10, w:214,d:218,h:8},
+        PRI={x:30, y:30, z:18, w:186,d:76, h:6},     /* 奥＝プライベート */
+        PUB={x:30, y:130,z:18, w:186,d:90, h:6},     /* 入口側（手前）＝パブリック */
+        EC2={x:95, y:140,z:24, w:50, d:38, h:60},
+        RDS={x:95, y:45, z:24, w:50, d:45},
+        S3 ={x:310,y:140,z:10, w:50, d:40, h:50},
+        GT ={x:90, y:222,z:18, w:36, d:12},           /* IGW の門（VPCの手前の縁に立つ） */
+        USER=[108,300,44];                            /* 利用者：リージョンの外、入口側に浮かぶ */
+    var ec2F=[EC2.x+EC2.w/2, EC2.y+EC2.d, 50],         /* EC2 手前の面の中央 */
+        ec2R=[EC2.x+EC2.w, EC2.y+EC2.d/2],             /* EC2 右の面（S3 側） */
+        gate=[GT.x+GT.w/2, GT.y+GT.d/2, 34],
+        rdsF=[RDS.x+RDS.w/2, RDS.y+RDS.d, 46],
+        s3L =[S3.x, S3.y+S3.d/2];
+
+    /* 1) 地面と板（奥から） */
+    var g=G(1); o.box(g,{x:R.x,y:R.y,z:R.z,w:R.w,d:R.d,h:R.h,col:NEUTRAL,edge:'#3a4e6b',ew:1.5});
+    g=G(1,OR);  o.box(g,{x:V.x,y:V.y,z:V.z,w:V.w,d:V.d,h:V.h,col:plateCol(OR,.16),edge:OR,ew:2.5,hl:true});
+    g=G(1);     o.box(g,{x:PRI.x,y:PRI.y,z:PRI.z,w:PRI.w,d:PRI.d,h:PRI.h,col:plateCol(BL,.22),edge:BL});
+                o.box(g,{x:PUB.x,y:PUB.y,z:PUB.z,w:PUB.w,d:PUB.d,h:PUB.h,col:plateCol(GR,.22),edge:GR});
+    /* 2) RDS（奥の部屋）：薄い板を3枚重ねたデータベースの形 */
+    g=G(3,BL);
+    for(var k=0;k<3;k++) o.box(g,{x:RDS.x,y:RDS.y,z:RDS.z+k*16,w:RDS.w,d:RDS.d,h:13,col:solidCol(BL),edge:k===2?'#bfe0ff':null,hl:k===2});
+    /* 3) EC2→RDS の流れ（EC2 の裏から出るので EC2 より先に描き、EC2 に隠れるようにする） */
+    var f=G(6), pRds=[[ec2F[0],EC2.y,46],rdsF];
+    mk('polyline',{'class':'flow',points:o.pts(pRds),fill:'none',stroke:'#fff','stroke-width':2.5},f);
+    var dot=mk('circle',{r:6,fill:BL,stroke:'#fff','stroke-width':1.5},f);
+    mk('animateMotion',{dur:'1.6s',repeatCount:'indefinite',path:o.path(pRds)},dot);
+    /* 4) EC2（パブリックサブネットの上に立つ） */
+    g=G(2,GR); o.box(g,{x:EC2.x,y:EC2.y,z:EC2.z,w:EC2.w,d:EC2.d,h:EC2.h,col:solidCol(GR),edge:'#c9f5df',hl:true});
+    /* 5) IAM：EC2→S3 の点線（S3 の裏側の面に届くので S3 より先に描く） */
+    var pIam=[[ec2R[0],ec2R[1],46],[s3L[0],s3L[1],36]];
+    g=G(5,OR); mk('polyline',{points:o.pts(pIam),fill:'none',stroke:OR,'stroke-width':2.5,'stroke-dasharray':'6 6'},g);
+    var pS3=[[ec2R[0],ec2R[1]+8,32],[s3L[0],s3L[1]+8,24]];
+    f=G(6); mk('polyline',{'class':'flow',points:o.pts(pS3),fill:'none',stroke:'#fff','stroke-width':2.5},f);
+    dot=mk('circle',{r:6,fill:PU,stroke:'#fff','stroke-width':1.5},f);
+    mk('animateMotion',{dur:'1.6s',repeatCount:'indefinite',path:o.path(pS3)},dot);
+    /* 6) IGW の門（VPC の手前の縁） */
+    g=G(1,OR); var gc=solidCol(OR);
+    o.box(g,{x:GT.x,y:GT.y,z:GT.z,w:8,d:GT.d,h:32,col:gc});
+    o.box(g,{x:GT.x+GT.w-8,y:GT.y,z:GT.z,w:8,d:GT.d,h:32,col:gc});
+    o.box(g,{x:GT.x,y:GT.y,z:GT.z+32,w:GT.w,d:GT.d,h:7,col:gc});
+    /* 7) S3（リージョンの地面の上、VPC の板の外） */
+    g=G(4,PU); o.box(g,{x:S3.x,y:S3.y,z:S3.z,w:S3.w,d:S3.d,h:S3.h,col:solidCol(PU),edge:'#e6d7ff',hl:true});
+    /* 8) 利用者 → IGW → EC2 の流れ */
+    var pIn=[USER,gate,ec2F];
+    f=G(6); mk('polyline',{'class':'flow',points:o.pts(pIn),fill:'none',stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round'},f);
+    dot=mk('circle',{r:6,fill:'#fff'},f);
+    mk('animateMotion',{dur:'1.6s',repeatCount:'indefinite',path:o.path(pIn)},dot);
+    /* 9) 利用者（リージョンの外に浮かぶ印） */
+    var u=o.p(USER[0],USER[1],USER[2]);
+    g=G(1); mk('circle',{cx:f1(u[0]),cy:f1(u[1]),r:19,fill:'#172233',stroke:SUB,'stroke-width':2},g);
+    text(g,add(u,0,6),'👤',{fs:18,anchor:'middle'});
+
+    /* 10) ラベル（最後に描くので何にも隠れない） */
+    g=G(1);
+    /* 名前ラベル(EC2/RDS/S3/VPC)=16、補助ラベル=13（表示倍率が約1.2倍になるので、画面上はおよそ19px／16px） */
+    text(g,add(u,0,35),'利用者',{fs:13,anchor:'middle',fill:SUB});
+    text(g,add(u,0,55),'（インターネット）',{fs:13,anchor:'middle',fill:SUB});
+    var a=o.p(V.x+4,V.y+104,V.z+V.h); leader(g,add(a,-36,-22),a); text(g,add(a,-40,-20),'VPC',{fs:16,bold:true,anchor:'end',fill:OR});
+    a=o.p(PRI.x+180,PRI.y+4,PRI.z+PRI.h); leader(g,add(a,22,-70),a); text(g,add(a,22,-74),'プライベートサブネット',{fs:13,fill:BL});
+    a=o.p(PUB.x+170,PUB.y+PUB.d,PUB.z+PUB.h); leader(g,a,add(a,4,44)); text(g,add(a,4,60),'パブリックサブネット',{fs:13,anchor:'middle',fill:GR});
+    a=o.p(R.x+R.w,R.y+70,R.z); text(g,add(a,40,30),'東京リージョン',{fs:13,anchor:'end',fill:SUB});
+    /* IGW は線が込み合う場所なので、下地付きの小さな札にして読みやすくする */
+    a=o.p(GT.x,GT.y+GT.d,GT.z+22); var ig=add(a,-30,0);
+    pillRect(g,ig,42,22,{stroke:OR}); text(g,add(ig,0,4.5),'IGW',{fs:13,bold:true,anchor:'middle',fill:OR});
+    g=G(2); a=o.p(EC2.x,EC2.y,EC2.z+EC2.h); text(g,add(a,0,-12),'🖥️ EC2',{fs:16,bold:true,anchor:'middle'});   /* EC2 の真上 */
+    g=G(3); a=o.p(RDS.x+RDS.w,RDS.y,RDS.z+24); text(g,add(a,10,6),'🗄️ RDS',{fs:16,bold:true});
+    g=G(4); a=o.p(S3.x+S3.w,S3.y,S3.z+S3.h/2); text(g,add(a,10,6),'🪣 S3',{fs:16,bold:true});
+    /* IAM ロールの札：点線の上に置く */
+    g=G(5,OR); var m=mid(pIam[0],pIam[1],.5), mp=o.p(m[0],m[1],m[2]), lbl='🔑 IAMロール', w=tw(lbl,13)+18;
+    pillRect(g,mp,w,25,{stroke:OR,hl:true}); text(g,add(mp,0,4.5),lbl,{fs:13,bold:true,anchor:'middle'});
+    fitView(svg,6);
+  }
+
+  /* ---------- B. スライド3：リージョンの上に離れて並ぶ3つのAZ ---------- */
+  function buildAZ(svg){
+    var o=new Iso(0,0,1,1.6), A=100, GAP=26, M=12, PH=8;   /* 高さを1.6倍に強調。位置は最後に fitView で合わせる */
+    var R={x:0,y:0,z:0,w:3*A+2*GAP+2*M,d:A+2*M,h:12};
+    var rg=mk('g',{'class':'r'},svg); rg.style.setProperty('--d','1.2s');
+    o.box(rg,{x:R.x,y:R.y,z:R.z,w:R.w,d:R.d,h:R.h,col:NEUTRAL,edge:'#3a4e6b',ew:1.5});
+    /* リージョンの名前：板の手前左の空き地に2行で置き、引き出し線で板の縁につなぐ */
+    var lc=o.p(90,R.d,0);
+    leader(rg,add(lc,-14,20),lc);
+    text(rg,add(lc,-16,36),'リージョン（例：東京）',{fs:16,anchor:'end',cls:'rlabel'});
+    text(rg,add(lc,-16,58),'＝ 地域のまとまり',{fs:16,anchor:'end',cls:'rlabel'});
+    /* 建物の配置（AZ の板の奥側。手前側は名前と状態の札に空けておく）：[dx,dy,w,d,h] */
+    var BLD=[[[10,10,26,26,44],[46,8,22,22,28],[74,12,18,24,18]],
+             [[10,10,26,26,34],[46,8,22,22,46],[74,12,18,24,22]],
+             [[10,10,26,26,28],[46,8,22,22,22],[74,12,18,24,40]]];
+    var NAMES=['AZ-a','AZ-c','AZ-d'], DEL=['2.2s','2.8s','3.4s'];
+    var bc=shades('#a9bad1'), pc=plateCol(GR,.25);
+    for(var i=0;i<3;i++){
+      var px=M+i*(A+GAP), py=M, z0=R.h, zt=z0+PH;
+      var g=mk('g',{'class':'r '+(i===0?'azd':'azk')},svg); g.style.setProperty('--d',DEL[i]);
+      var top=o.pts([[px,py,zt],[px+A,py,zt],[px+A,py+A,zt],[px,py+A,zt]]);
+      if(i>0) mk('polygon',{'class':'glow',points:top},g);
+      o.box(g,{x:px,y:py,z:z0,w:A,d:A,h:PH,col:pc,edge:GR,cls:'plate'});
+      var bg=mk('g',{'class':'bld'},g);
+      BLD[i].forEach(function(b){ o.box(bg,{x:px+b[0],y:py+b[1],z:zt,w:b[2],d:b[3],h:b[4],col:bc}); });
+      /* 名前と状態の札（板の手前側に水平に置く） */
+      var c=o.p(px+50,py+76,zt);
+      text(g,add(c,0,-5),NAMES[i],{fs:18,bold:true,anchor:'middle'});
+      var pw=tw('障害発生',15)+22, pg=mk('g',{'class':'pill'},g), pcn=add(c,0,18);
+      pillRect(pg,pcn,pw,26,{stroke:GR,bg:'#173a35'});
+      text(pg,add(pcn,0,5.5),'稼働中',{fs:15,bold:true,anchor:'middle',cls:'ok'});
+      if(i===0) text(pg,add(pcn,0,5.5),'障害発生',{fs:15,bold:true,anchor:'middle',cls:'ng'});
+    }
+    fitView(svg,8);
+  }
+
+  buildDiagram(document.getElementById('dg'));
+  buildAZ(document.getElementById('azs'));
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'), dg=document.getElementById('dg'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0;
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    var lv=+slides[i].dataset.lv||0;
+    if(lv){
+      slides[i].querySelector('.slot').appendChild(dg); dg.style.display='';
+      /* 一時停止中に入ったときも、動く点を経路の上に置く（SMIL は止まっていると一度も位置が計算されない） */
+      if(!playing) dg.setCurrentTime(dg.getCurrentTime());
+      [].forEach.call(dg.querySelectorAll('[data-lv]'),function(g){
+        var v=+g.dataset.lv;
+        g.classList.toggle('on', v<=lv);
+        g.classList.toggle('now', v===lv && lv<6);
+        g.classList.toggle('new', v===lv);
+      });
+    }
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+    if(p) dg.unpauseAnimations(); else dg.pauseAnimations();   /* 図の中の動く点（SMIL）も止める */
+  }
+  function toggle(){
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1) show(i+1);
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
