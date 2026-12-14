@@ -33,7 +33,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
   .h1s{margin-bottom:14px!important}
   .why.w14{margin-top:14px}
   .why.cpt{padding:10px 18px}
@@ -55,7 +55,7 @@
   .title p{font-size:28px;color:var(--sub);line-height:1.6}
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
 
   /* 2. サービスごとの境界（4列。上＝ユーザー、下＝AWS） */
   .svc{display:grid;grid-template-columns:repeat(4,1fr);gap:0 20px}
@@ -633,14 +633,16 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });

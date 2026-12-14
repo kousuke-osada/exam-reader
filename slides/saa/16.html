@@ -34,7 +34,7 @@
   b.y{color:#ffc36b}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
   .h1s{margin-bottom:14px!important}
   .why.w14{margin-top:14px}
   .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
@@ -61,7 +61,7 @@
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
   .title .chips{flex-wrap:wrap;max-width:900px}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
 
   /* 図つきスライド（左：説明、右：等角図） */
   .split{display:flex;gap:20px;height:100%}
@@ -354,8 +354,6 @@
     <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="SCPの枠の中に届いたリクエストが、IAMポリシーが無いため実行不可になる図">
       <g class="ap" style="--a:1s"><rect x="10" y="10" width="700" height="320" rx="22" fill="rgba(183,140,255,.07)" stroke="#b78cff" stroke-width="3"/>
         <text x="36" y="48" font-size="24" font-weight="700" style="fill:#b78cff">SCP<tspan font-size="21" font-weight="400" style="fill:#eef3f9">（「そこまでは許す」天井）</tspan></text></g>
-      <g class="ap" style="--a:1.6s"><rect x="58" y="68" width="604" height="248" rx="18" fill="rgba(255,153,0,.05)" stroke="#ff9900" stroke-width="2.5" stroke-opacity=".65"/>
-        <text x="82" y="102" font-size="21" font-weight="700" style="fill:#ff9900">Permission Boundary</text></g>
       <!-- IAMポリシーが入るはずの場所（空っぽ） -->
       <g class="ap" style="--a:3.4s"><rect x="112" y="124" width="496" height="176" rx="14" fill="none" stroke="#4da3ff" stroke-width="2.5" stroke-dasharray="9 7" stroke-opacity=".85"/>
         <text x="136" y="160" font-size="22" font-weight="700" style="fill:#4da3ff">IAMポリシー：付与なし</text></g>
@@ -773,14 +771,16 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });

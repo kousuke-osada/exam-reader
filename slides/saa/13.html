@@ -33,7 +33,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
   .h1s{margin-bottom:14px!important}
   .why.w14{margin-top:14px}
   .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
@@ -60,7 +60,7 @@
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
   .title .chips{flex-wrap:wrap;max-width:800px}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
 
   /* 図つきスライド（左：説明、右：等角図） */
   .split{display:flex;gap:20px;height:100%}
@@ -778,6 +778,7 @@
     a=o.p(V.x+V.w,V.y+40,V.z); leader(g,a,add(a,26,0)); text(g,add(a,32,8),'VPC',{fs:22,bold:true,fill:OR});
     a=o.p(ALB.x+ALB.w,ALB.y+ALB.d/2,ALB.z+ALB.h/2); leader(g,a,add(a,22,10)); text(g,add(a,26,17),'ALB',{fs:20,bold:true});
     a=o.p(EC2.x+EC2.w,EC2.y+EC2.d/2,EC2.z+EC2.h*.6); var le=[132,70]; leader(g,a,add(le,-6,-7)); text(g,le,'EC2',{fs:20,bold:true});
+    a=o.p(APP.x+APP.w,APP.y+214,APP.z+3); leader(g,a,add(a,58,42),GR); text(g,add(a,64,57),'アプリ用サブネット',{fs:20,bold:true,fill:GR});
     /* ① IGW：VPC の手前の外 */
     g=lv(svg,2,T.igw+.3,OR); a=o.p(GT.x+GT.w,GT.y+GT.d,GT.z+20); var c1=add(a,70,140);
     leader(g,a,add(c1,-40,-16),OR); tag(g,c1,'① IGW（玄関）',OR,'#2a2213','rk1');
@@ -786,7 +787,7 @@
     leader(g,a,add(c2,-120,-6),RD); tag(g,c2,'② Network Firewall',RD,'#3a1f27','rk2');
     text(g,add(c2,0,44),'（ファイアウォール専用サブネット）',{fs:20,anchor:'middle',fill:'#ffb3b3'});
     /* ③ NACL・④ WAF：左上（VPC の奥の外） */
-    g=lv(svg,4,T.nacl+.3,PU); a=o.p(X0+1,170,fz+FH); var c3=[-330,40];
+    g=lv(svg,4,T.nacl+.3,PU); a=o.p(X0+1,170,fz+FH); var c3=[-330,-5];
     leader(g,a,add(c3,52,0),PU); tag(g,c3,'③ NACL',PU,'#2a2140','rk3');
     g=lv(svg,5,T.waf+.3,OR); a=o.p(WAF.x,WAF.y+WAF.d,WAF.z+WAF.h*.5); var c4=[-340,130];
     leader(g,a,add(c4,46,0),OR); tag(g,c4,'④ WAF',OR,'#2a2213','rk4');
@@ -911,14 +912,16 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
