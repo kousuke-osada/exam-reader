@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>配信の高速化とバッファリング（SAA Domain 3 T6・T7）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（T6・T7）の部品 ===== */
+  /* 色：CloudFront＝紫、Global Accelerator＝ティール、SQS＝オレンジ、Kinesis＝青、SNS＝ピンク、EventBridge＝紫、バッファ＝黄、バックエンド＝青 */
+  :root{--cf:#b78cff; --ga:#2ec4b6; --sqs:#ff9900; --kin:#4da3ff; --sns:#ff73b3; --eb:#b78cff; --buf:#ffd27a}
+  b.cf{color:var(--cf)} b.ga{color:var(--ga)} b.sq{color:var(--sqs)} b.ki{color:var(--kin)} b.bf{color:var(--buf)}
+  ul.terms li.cf{border-left-color:var(--cf)} ul.terms li.ga{border-left-color:var(--ga)} ul.terms li.bf{border-left-color:var(--buf)}
+  ul.terms li.bk{border-left-color:var(--kin)}
+  /* 左端を起点に伸びる棒 */
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw .9s ease-out var(--a) both}
+  /* その場でぽんと出る（中心から） */
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  /* 動く点：周期の 0〜45% で進み、残りは消えている */
+  @keyframes oc45{0%{opacity:0}4%,42%{opacity:1}46%,100%{opacity:0}}
+  /* 平面図：飛んで置かれる札は不透明のまま（data-fade="stay"） */
+  @keyframes stay{0%,100%{opacity:1}}
+  /* 届いて処理されたら消える（data-fade="eat"） */
+  @keyframes eat{0%,72%{opacity:1}100%{opacity:0}}
+  @keyframes bob{50%{transform:translateY(-8px)}}
+  .slide.active .bob{animation:bob 2.4s ease-in-out infinite}
+  .slide.active .iso .glowln{animation:glowln 1.6s ease-in-out infinite}
+  @keyframes glowln{50%{stroke-opacity:.6}}
+
+  /* 4. CloudFront と Global Accelerator の表 */
+  table.t4{font-size:24px}
+  table.t4 td,table.t4 th{padding:9px 18px;vertical-align:middle}
+  table.t4 th{font-size:30px;text-align:center}
+  table.t4 th:first-child{width:170px}
+  table.t4 th:nth-child(2){color:var(--cf);box-shadow:inset 0 5px 0 var(--cf)}
+  table.t4 th:nth-child(3){color:var(--ga);box-shadow:inset 0 5px 0 var(--ga)}
+  table.t4 td:first-child{color:var(--sub);width:170px;font-weight:700;white-space:nowrap}
+  table.t4 td:nth-child(2),table.t4 th:nth-child(2){background:rgba(183,140,255,.07)}
+  table.t4 td:nth-child(3),table.t4 th:nth-child(3){background:rgba(46,196,182,.07)}
+  table.t4 td:nth-child(n+2){text-align:center;font-weight:700}
+  /* キャッシュの行だけ太く・明るく */
+  table.t4 tr.k4 td{font-size:32px;border-top:3px solid #ffd27a;border-bottom:3px solid #ffd27a}
+  table.t4 tr.k4 td:first-child{color:#ffd27a;font-size:26px}
+  .slide.active table.t4 tr.k4 td{animation:k4 .8s var(--h) both}
+  @keyframes k4{from{background-color:transparent}to{background-color:rgba(255,210,122,.16)}}
+  table.t4 .yes{color:#3ecf8e} table.t4 .no{color:#ff8a8a}
+
+  /* 7. 処理できる量のメーター：低いまま → スパイクで上限を超えて赤くあふれる */
+  .fsv .lv7{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(.22)}
+  .slide.active .fsv .lv7{animation:lv7 1.4s ease-in 11s both}
+  @keyframes lv7{from{transform:scaleY(.22);fill:#3ecf8e}55%{fill:#ffb35c}to{transform:scaleY(1);fill:#ff5d5d}}
+
+  /* 9. 鉄則を左右に並べる */
+  .laws9{display:flex;gap:32px;margin-top:12px}
+  .laws9 .law{flex:1;min-width:0}
+  .laws9 .law .q{font-size:22px;padding:10px 16px}
+  .laws9 .law .ka{width:40px;margin:0 12px 0 10px}
+  .laws9 .law .an{width:120px;font-size:24px;padding:8px 10px}
+  .laws9 .law .an.ki{border-color:var(--kin);background:rgba(77,163,255,.12);color:var(--kin);width:150px}
+  .laws9 .law .an.sq{border-color:var(--sqs);background:rgba(255,153,0,.12);color:var(--sqs)}
+
+  /* 10. 指名キーワード */
+  .law .an.bf{border-color:var(--buf);background:rgba(255,210,122,.12);color:var(--buf)}
+  .law .q .ck{display:inline-block;border:2px solid #ff8a8a;color:#ffb3a3;border-radius:999px;padding:0 14px;margin-right:8px}
+
+  /* 11. 統合比較表への案内 */
+  .ptr11{display:flex;align-items:center;gap:16px;margin-top:12px;border:2px solid var(--accent);border-radius:12px;padding:8px 20px;
+    font-size:24px;font-weight:700;background:rgba(255,153,0,.08)}
+  .ptr11 svg{flex:none}
+  .ptr11 b{color:var(--accent)}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 3 ｜ T6・T7</div>
+    <h1 class="r" style="--d:.3s">配信の高速化とバッファリング</h1>
+    <p class="r" style="--d:.9s">キャッシュできるか、受け止められるか</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">CloudFront</div><div class="r" style="--d:2.1s">Global Accelerator</div>
+      <div class="r" style="--d:2.4s">SQS</div><div class="r" style="--d:2.7s">Kinesis Data Streams</div>
+      <div class="r" style="--d:3s">スパイク</div>
+    </div>
+    <p class="src r" style="--d:3.6s">対応：SAA_Domain3_Performance.md T6・T7</p>
+  </section>
+
+  <!-- 2 CloudFront（等角図） -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T6 ｜ CloudFront</div>
+        <h1 class="r" style="--d:.3s">CloudFront：エッジにキャッシュして配信</h1>
+        <ul class="terms">
+          <li class="cf r" style="--d:2.4s"><b class="cf">対象</b><em>静的・動的コンテンツのキャッシュ配信</em></li>
+          <li class="cf r" style="--d:10.4s"><b class="cf">仕組み</b><em>エッジにキャッシュして配信</em></li>
+          <li class="cf r" style="--d:16.6s"><b class="cf">用途</b><em>Webサイト・動画・API配信</em></li>
+        </ul>
+        <div class="why r" style="--d:20.6s"><span>ここがポイント</span>遠いオリジンまで取りに行くのは最初だけ。2回目からは近くのエッジが返すので速い。</div>
+      </div>
+      <div class="slot"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="右奥の遠い場所にオリジン（元のサーバー）、手前にエッジロケーションの箱と2人の利用者。1回目のリクエストは利用者からエッジを通ってオリジンまで長い道のりを往復し、戻ってきた中身のコピーがエッジに「キャッシュ」として残る。2回目からは、2人の利用者のリクエストがエッジで折り返し、短い道のりで速く返ってくる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 Global Accelerator（等角図） -->
+  <section class="slide" data-dur="30">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T6 ｜ Global Accelerator</div>
+        <h1 class="r" style="--d:.3s;font-size:34px">Global Accelerator：AWSの高速バックボーンで最短ルート</h1>
+        <ul class="terms">
+          <li class="ga r" style="--d:2.6s"><b class="ga">対象</b><em>任意のアプリへの経路を最適化</em></li>
+          <li class="ga r" style="--d:6.4s"><b class="ga">仕組み</b><em>高速バックボーン経由で最短ルート</em></li>
+          <li class="ga r" style="--d:12.4s"><b class="ga">用途：低遅延化</b><em>ゲーム・IoT・TCP/UDPアプリ</em></li>
+        </ul>
+        <div class="why r" style="--d:22.4s"><span>ここがポイント</span>中身を置いておくのではなく、通り道を速くする。</div>
+      </div>
+      <div class="slot"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左手前の利用者から右奥のアプリ（ゲーム・IoT・TCP/UDPアプリ）までの2つの道。上の通常のインターネット経路は、たくさんの中継点を経由して曲がりくねる。下の道は、近くのAWSの入口に入り、太くまっすぐに光るAWSの高速バックボーンを通ってアプリへ向かう。同時に出発した点は、高速バックボーンの道のほうが先に着く。キャッシュしない・経路を最適化・固定IPの札が出る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 CloudFront と Global Accelerator の違い -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">T6 ｜ Step 1 頻出の混同</div>
+    <h1 class="r h1s" style="--d:.3s">CloudFront と Global Accelerator の違い</h1>
+    <table class="t4">
+      <tr class="r" style="--d:1s"><th></th><th>CloudFront</th><th>Global Accelerator</th></tr>
+      <tr class="r" style="--d:2.6s"><td>対象</td><td>静的・動的コンテンツのキャッシュ配信</td><td>任意のアプリへの経路最適化</td></tr>
+      <tr class="r" style="--d:6.6s"><td>仕組み</td><td>エッジにキャッシュして配信</td><td>AWSの高速バックボーン経由で最短ルーティング</td></tr>
+      <tr class="r k4" style="--d:10.8s;--h:11.6s"><td>キャッシュ</td><td class="yes">する</td><td class="no">しない</td></tr>
+      <tr class="r" style="--d:15.4s"><td>用途</td><td>Webサイト・動画・API配信</td><td>ゲーム・IoT・TCP/UDPアプリの低遅延化</td></tr>
+    </table>
+    <div class="why w14 r" style="--d:19.6s"><span>ここがポイント</span>混同しやすいが、分かれ目は「キャッシュするか」。</div>
+  </section>
+
+  <!-- 5 汎用ルール：キャッシュできるか -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">T6 ｜ 汎用ルール</div>
+    <h1 class="r h1s" style="--d:.3s">汎用ルール：キャッシュできるか</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 310" height="310" xmlns="http://www.w3.org/2000/svg" aria-label="ひし形の問い「キャッシュできる？」。はいなら静的コンテンツ・動画・API応答のチップを通ってCloudFrontへ。いいえならゲーム・音声・TCP/UDPアプリのチップを通ってGlobal Acceleratorへ。別の合図として「固定IPが必要」もGlobal Acceleratorへ進み、固定IPも指名キーワードと表示される">
+      <defs>
+        <marker id="ah5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker>
+        <marker id="ah5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2ec4b6"/></marker>
+      </defs>
+      <!-- 問い -->
+      <g class="ap" style="--a:1s"><polygon points="0,150 130,62 260,150 130,238" fill="#172233" stroke="#ffd27a" stroke-width="3" stroke-linejoin="round"/>
+        <text x="130" y="144" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ffd27a">キャッシュ</text>
+        <text x="130" y="178" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ffd27a">できる？</text></g>
+      <!-- はい -->
+      <g class="ap" style="--a:3s"><path class="draw" style="--a:3s;animation-duration:.6s" pathLength="1" d="M260,150 C300,150 300,50 340,50" fill="none" stroke="#b78cff" stroke-width="3.5" marker-end="url(#ah5c)"/></g>
+      <text class="ap" style="--a:3.2s;fill:#d9c4ff" x="250" y="92" font-size="20" font-weight="700" text-anchor="end">はい</text>
+      <g font-size="22" font-weight="700" text-anchor="middle">
+        <g class="pop" style="--a:3.8s"><rect x="350" y="30" width="182" height="40" rx="20" fill="#2a2140" stroke="#b78cff" stroke-width="2"/><text x="441" y="58" style="fill:#d9c4ff">静的コンテンツ</text></g>
+        <g class="pop" style="--a:4.2s"><rect x="542" y="30" width="72" height="40" rx="20" fill="#2a2140" stroke="#b78cff" stroke-width="2"/><text x="578" y="58" style="fill:#d9c4ff">動画</text></g>
+        <g class="pop" style="--a:4.6s"><rect x="624" y="30" width="110" height="40" rx="20" fill="#2a2140" stroke="#b78cff" stroke-width="2"/><text x="679" y="58" style="fill:#d9c4ff">API応答</text></g>
+      </g>
+      <g class="ap" style="--a:5.4s"><path class="draw" style="--a:5.4s;animation-duration:.4s" pathLength="1" d="M744,50 H800" fill="none" stroke="#b78cff" stroke-width="3.5" marker-end="url(#ah5c)"/></g>
+      <g class="pop" style="--a:5.8s"><rect class="glw" style="--a:6.2s" x="810" y="10" width="342" height="80" rx="14" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="3"/>
+        <text x="981" y="61" font-size="32" font-weight="700" text-anchor="middle" style="fill:#b78cff">CloudFront</text></g>
+      <!-- いいえ -->
+      <g class="ap" style="--a:8.2s"><path class="draw" style="--a:8.2s;animation-duration:.6s" pathLength="1" d="M260,150 C300,150 300,210 340,210" fill="none" stroke="#2ec4b6" stroke-width="3.5" marker-end="url(#ah5g)"/></g>
+      <text class="ap" style="--a:8.4s;fill:#8ff0e4" x="300" y="254" font-size="20" font-weight="700" text-anchor="middle">いいえ</text>
+      <g font-size="22" font-weight="700" text-anchor="middle">
+        <g class="pop" style="--a:9s"><rect x="350" y="190" width="94" height="40" rx="20" fill="#12302d" stroke="#2ec4b6" stroke-width="2"/><text x="397" y="218" style="fill:#8ff0e4">ゲーム</text></g>
+        <g class="pop" style="--a:9.4s"><rect x="454" y="190" width="72" height="40" rx="20" fill="#12302d" stroke="#2ec4b6" stroke-width="2"/><text x="490" y="218" style="fill:#8ff0e4">音声</text></g>
+        <g class="pop" style="--a:9.8s"><rect x="536" y="190" width="183" height="40" rx="20" fill="#12302d" stroke="#2ec4b6" stroke-width="2"/><text x="627.5" y="218" style="fill:#8ff0e4">TCP/UDPアプリ</text></g>
+      </g>
+      <g class="ap" style="--a:10.6s"><path class="draw" style="--a:10.6s;animation-duration:.4s" pathLength="1" d="M744,210 H800" fill="none" stroke="#2ec4b6" stroke-width="3.5" marker-end="url(#ah5g)"/></g>
+      <g class="pop" style="--a:11s"><rect x="810" y="160" width="342" height="146" rx="14" fill="rgba(46,196,182,.14)" stroke="#2ec4b6" stroke-width="3"/>
+        <text x="981" y="222" font-size="28" font-weight="700" text-anchor="middle" style="fill:#2ec4b6">Global Accelerator</text></g>
+      <!-- 固定IP -->
+      <g class="ap" style="--a:14s"><rect x="350" y="262" width="370" height="44" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="2"/>
+        <text x="535" y="292" font-size="22" font-weight="700" text-anchor="middle">「<tspan style="fill:#8ff0e4">固定IP</tspan>が必要」</text></g>
+      <g class="ap" style="--a:15s"><path class="draw" style="--a:15s;animation-duration:.4s" pathLength="1" d="M728,284 H800" fill="none" stroke="#2ec4b6" stroke-width="3.5" marker-end="url(#ah5g)"/></g>
+      <text class="pop" style="--a:15.6s;fill:#ffd27a" x="981" y="284" font-size="20" font-weight="700" text-anchor="middle">固定IPも指名キーワード</text>
+      <rect class="glw ap" style="--a:16s" x="810" y="160" width="342" height="146" rx="14" fill="none" stroke="#2ec4b6" stroke-width="3"/>
+    </svg>
+    <div class="why w14 r" style="--d:18s"><span>汎用ルール</span>キャッシュできるならCloudFront、できないならGlobal Accelerator。「固定IPが必要」もGlobal Accelerator。</div>
+  </section>
+
+  <!-- 6 鉄則：3つのキーワード -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">T6 ｜ 試験の鉄則</div>
+    <h1 class="r h1s" style="--d:.3s">鉄則：3つのキーワード</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="左に問題文のカードが3枚。静的コンテンツ・動画をキャッシュして高速配信のカードはCloudFrontの行へ、キャッシュ不可のアプリ（ゲーム・音声）をグローバルに低遅延化のカードはGlobal Acceleratorの行へ、固定IPが必要でグローバルに高速化のカードはもう1つのGlobal Acceleratorの行へ飛んで置かれ、3組の対応ができる">
+      <!-- 答えの箱 -->
+      <g class="ap" style="--a:1s"><rect x="660" y="0" width="492" height="104" rx="14" fill="rgba(183,140,255,.12)" stroke="#b78cff" stroke-width="3"/>
+        <text x="906" y="46" font-size="30" font-weight="700" text-anchor="middle" style="fill:#b78cff">CloudFront</text>
+        <text x="906" y="82" font-size="20" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">エッジにキャッシュ</text></g>
+      <g class="ap" style="--a:1.2s"><rect x="660" y="116" width="492" height="104" rx="14" fill="rgba(46,196,182,.12)" stroke="#2ec4b6" stroke-width="3"/>
+        <text x="906" y="162" font-size="28" font-weight="700" text-anchor="middle" style="fill:#2ec4b6">Global Accelerator</text>
+        <text x="906" y="198" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0e4">キャッシュしない・経路を最適化</text></g>
+      <g class="ap" style="--a:1.4s"><rect x="660" y="232" width="492" height="104" rx="14" fill="rgba(46,196,182,.12)" stroke="#2ec4b6" stroke-width="3"/>
+        <text x="906" y="278" font-size="28" font-weight="700" text-anchor="middle" style="fill:#2ec4b6">Global Accelerator</text>
+        <text x="906" y="314" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0e4">固定IPは指名キーワード</text></g>
+      <!-- 置かれたあとの色枠と矢印 -->
+      <g class="ap" style="--a:4s"><rect x="305" y="-3" width="300" height="110" rx="13" fill="rgba(183,140,255,.18)" stroke="#b78cff" stroke-width="3"/>
+        <path d="M610,52 H636" stroke="#b78cff" stroke-width="4"/><polygon points="634,44 648,52 634,60" style="fill:#b78cff"/></g>
+      <g class="ap" style="--a:8.2s"><rect x="305" y="113" width="300" height="110" rx="13" fill="rgba(46,196,182,.18)" stroke="#2ec4b6" stroke-width="3"/>
+        <path d="M610,168 H636" stroke="#2ec4b6" stroke-width="4"/><polygon points="634,160 648,168 634,176" style="fill:#2ec4b6"/></g>
+      <g class="ap" style="--a:12.4s"><rect x="305" y="229" width="300" height="110" rx="13" fill="rgba(46,196,182,.18)" stroke="#2ec4b6" stroke-width="3"/>
+        <path d="M610,284 H636" stroke="#2ec4b6" stroke-width="4"/><polygon points="634,276 648,284 634,292" style="fill:#2ec4b6"/></g>
+      <rect class="glw ap" style="--a:4s" x="660" y="0" width="492" height="104" rx="14" fill="none" stroke="#b78cff" stroke-width="3"/>
+      <rect class="glw ap" style="--a:8.2s" x="660" y="116" width="492" height="104" rx="14" fill="none" stroke="#2ec4b6" stroke-width="3"/>
+      <rect class="glw ap" style="--a:12.4s" x="660" y="232" width="492" height="104" rx="14" fill="none" stroke="#2ec4b6" stroke-width="3"/>
+      <!-- 問題文カード（左から飛んで、空いた行だけを通って置き場所へ） -->
+      <g class="ap" style="--a:1.6s"><g class="fly" data-path="0,0 310,0" data-anim="1.6s ease-in-out 2.4s 1" data-fade="stay">
+        <rect x="0" y="0" width="290" height="104" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <text x="145" y="45" font-size="22" font-weight="700" text-anchor="middle">静的コンテンツ・動画を</text>
+        <text x="145" y="77" font-size="22" font-weight="700" text-anchor="middle">キャッシュして高速配信</text></g></g>
+      <g class="ap" style="--a:1.8s"><g class="fly" data-path="0,0 0,116 310,116" data-anim="1.6s ease-in-out 10.8s 1" data-fade="stay">
+        <rect x="0" y="116" width="290" height="104" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <text x="145" y="161" font-size="22" font-weight="700" text-anchor="middle">固定IPが必要で</text>
+        <text x="145" y="193" font-size="22" font-weight="700" text-anchor="middle">グローバルに高速化</text></g></g>
+      <g class="ap" style="--a:2s"><g class="fly" data-path="0,0 310,0 310,-116" data-anim="1.6s ease-in-out 6.6s 1" data-fade="stay">
+        <rect x="0" y="232" width="290" height="104" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <text x="145" y="264" font-size="22" font-weight="700" text-anchor="middle">キャッシュ不可のアプリ</text>
+        <text x="145" y="294" font-size="22" font-weight="700" text-anchor="middle">（ゲーム・音声）を</text>
+        <text x="145" y="324" font-size="22" font-weight="700" text-anchor="middle">グローバルに低遅延化</text></g></g>
+    </svg>
+    <div class="why w14 r" style="--d:15s"><span>ここがポイント</span>「キャッシュして配信」ならCloudFront。「キャッシュ不可」「固定IP」ならGlobal Accelerator。</div>
+  </section>
+
+  <!-- 7 バッファなし -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">T7 ｜ Step 1 バッファなし</div>
+    <h1 class="r h1s" style="--d:.3s">バッファなし：スパイクで落ちる</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="左のリクエストの送り手から、右のバックエンドへ点が少しずつ届き、横の処理できる量のメーターは低いまま。そこへ急なスパイクで大量の点が一度に押し寄せ、メーターが上限を超えて赤くあふれ、バックエンドの箱にひびが入って赤くなり、処理しきれず落ちると表示される">
+      <defs>
+        <g id="per7"><circle cx="0" cy="-48" r="13" fill="#172233" stroke="#cfd8e3" stroke-width="2.5"/><path d="M-22,0 A22,30 0 0 1 22,0 Z" fill="#172233" stroke="#cfd8e3" stroke-width="2.5" stroke-linejoin="round"/></g>
+      </defs>
+      <!-- 送り手 -->
+      <g class="ap" style="--a:.8s"><use href="#per7" x="60" y="150"/><use href="#per7" x="120" y="205"/><use href="#per7" x="56" y="262"/>
+        <text x="90" y="300" font-size="22" font-weight="700" text-anchor="middle">リクエスト</text></g>
+      <line class="ln ap" style="--a:1s" x1="170" y1="170" x2="770" y2="170"/>
+      <!-- バックエンド -->
+      <g class="ap" style="--a:1s"><rect x="780" y="80" width="200" height="180" rx="14" fill="#16283d" stroke="#4da3ff" stroke-width="3"/>
+        <text x="880" y="136" font-size="26" font-weight="700" text-anchor="middle" style="fill:#a8d1ff">バックエンド</text></g>
+      <!-- メーター -->
+      <g class="ap" style="--a:1.2s"><rect x="1020" y="70" width="44" height="190" rx="6" fill="#131d2b" stroke="#5a7090" stroke-width="2"/>
+        <line x1="1010" y1="70" x2="1074" y2="70" stroke="#dbe6f3" stroke-width="2" stroke-dasharray="5 4"/>
+        <text x="1080" y="77" font-size="18" font-weight="700" style="fill:#dbe6f3">上限</text>
+        <text x="1042" y="292" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">処理できる量</text></g>
+      <g class="ap" style="--a:1.2s"><rect class="lv7" x="1024" y="30" width="36" height="226" rx="4" fill="#3ecf8e"/></g>
+      <!-- いつもは少しずつ -->
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="170,170 780,170" data-anim="2.2s linear 1.6s 4"/>
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="170,170 780,170" data-anim="2.2s linear 2.33s 4"/>
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="170,170 780,170" data-anim="2.2s linear 3.07s 3"/>
+      <text class="aph" style="--a:3.6s;--z:9.6s;fill:#9fb0c6" x="470" y="140" font-size="22" font-weight="700" text-anchor="middle">いつもは少しずつ届く → 余裕で処理</text>
+      <!-- 急なスパイク -->
+      <text class="pop" style="--a:9.8s;fill:#ffb35c" x="470" y="70" font-size="32" font-weight="700" text-anchor="middle">急なスパイク</text>
+      <g id="burst7"></g>
+      <!-- あふれて落ちる -->
+      <text class="pop" style="--a:12.2s;fill:#ff8a8a" x="1042" y="20" font-size="18" font-weight="700" text-anchor="middle">あふれる</text>
+      <g class="ap" style="--a:12.6s"><rect x="780" y="80" width="200" height="180" rx="14" fill="rgba(80,30,40,.82)" stroke="#ff5d5d" stroke-width="4"/>
+        <text x="880" y="136" font-size="26" font-weight="700" text-anchor="middle" style="fill:#c9a3ac">バックエンド</text></g>
+      <g class="ap" style="--a:12.6s"><path class="draw" style="--a:12.6s;animation-duration:.5s" pathLength="1" d="M884,260 L904,228 L872,204 L900,176 L882,154" fill="none" stroke="#ff5d5d" stroke-width="5" stroke-linejoin="round"/></g>
+      <text class="pop" style="--a:13.4s;fill:#ff8a8a" x="860" y="312" font-size="24" font-weight="700" text-anchor="middle">✕ 処理しきれず落ちる</text>
+    </svg>
+    <div class="why w14 r" style="--d:16.6s"><span>ここがポイント</span>バッファがないと、スパイクがそのままバックエンドに届き、処理しきれずに落ちる。</div>
+  </section>
+
+  <!-- 8 バッファあり（等角図） -->
+  <section class="slide" data-dur="30">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T7 ｜ Step 1 バッファあり</div>
+        <h1 class="r" style="--d:.3s">バッファあり：一旦受け止めて、自分のペースで</h1>
+        <ul class="terms">
+          <li class="bf r" style="--d:3.4s"><b class="bf">急なスパイク</b><em>SQS / Kinesisが一旦受け止める</em></li>
+          <li class="bk r" style="--d:9.6s"><b class="ki">バックエンド</b><em>自分のペースで処理</em></li>
+          <li class="ok r" style="--d:15s"><b class="g">結果</b><em>システム全体の安定性と性能を保つ</em></li>
+        </ul>
+        <div class="why r" style="--d:22s"><span>ここがポイント</span>スパイクはバッファが吸収し、バックエンドには一定のペースでしか届かない。だから落ちない。</div>
+      </div>
+      <div class="slot"><svg id="g8" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左上の利用者から急なスパイクで大量の点が、細長い水槽のようなバッファ（SQS / Kinesis）に流れ込み、中にメッセージの箱が積み上がって水位が上がる。バッファの反対側の端からは、点が一定のリズムで1つずつバックエンドへ送られ、バックエンドの処理できる量のメーターは緑のまま。最後もバッファにはメッセージが残り、一定のリズムの送り出しが続く"></svg></div>
+    </div>
+  </section>
+
+  <!-- 9 SQS と Kinesis Data Streams -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">T7 ｜ Step 2 使い分け</div>
+    <h1 class="r h1s" style="--d:.3s">SQS と Kinesis Data Streams の使い分け</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 244" height="244" xmlns="http://www.w3.org/2000/svg" aria-label="左のパネルはSQS（メッセージキュー）。キューの先頭のメッセージを1つのワーカーが受け取り、処理するとキューから消える。次のメッセージは別のワーカーが受け取る。札はFIFOで順序保証可、ジョブの非同期処理・負荷分散。右のパネルはKinesis Data Streams（ストリーム）。テープ上の同じレコードを3つのコンシューマがそれぞれ別々に読み、レコードは読まれても残る。札はシャード内で順序保証、リアルタイム分析・複数系統での並行処理">
+      <defs>
+        <g id="env9"><rect x="0" y="0" width="62" height="38" rx="5" fill="#3a2a12" stroke="#ff9900" stroke-width="2"/><polyline points="5,5 31,22 57,5" fill="none" stroke="#ffc266" stroke-width="2"/></g>
+      </defs>
+      <!-- 左：SQS -->
+      <g class="ap" style="--a:1s"><rect class="pbg" x="0" y="0" width="560" height="244" rx="14"/>
+        <text x="22" y="38" font-size="28" font-weight="700"><tspan style="fill:#ff9900">SQS</tspan><tspan font-size="20" style="fill:#9fb0c6" dx="12">メッセージキュー</tspan></text></g>
+      <g class="ap" style="--a:1.6s"><rect x="22" y="58" width="300" height="54" rx="10" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/>
+        <g fill="none" stroke="#5a4a2a" stroke-width="2" stroke-dasharray="5 4"><rect x="32" y="66" width="62" height="38" rx="5"/><rect x="104" y="66" width="62" height="38" rx="5"/><rect x="176" y="66" width="62" height="38" rx="5"/><rect x="248" y="66" width="62" height="38" rx="5"/></g>
+        <use href="#env9" x="32" y="66"/><use href="#env9" x="104" y="66"/></g>
+      <g class="ap" style="--a:2s"><g fill="none" stroke="#5a7090" stroke-width="2.5" stroke-dasharray="6 5"><path d="M322,85 L400,72"/><path d="M322,85 L400,124"/></g>
+        <rect x="400" y="52" width="140" height="40" rx="8" fill="#223047" stroke="#dbe6f3" stroke-width="2"/><text x="455" y="79" font-size="20" font-weight="700" text-anchor="middle">ワーカー1</text>
+        <rect x="400" y="104" width="140" height="40" rx="8" fill="#223047" stroke="#dbe6f3" stroke-width="2"/><text x="455" y="131" font-size="20" font-weight="700" text-anchor="middle">ワーカー2</text></g>
+      <g class="ap" style="--a:1.6s"><g class="fly" data-path="0,0 191,-13" data-anim="1.6s ease-in-out 3s 1" data-b="60" data-fade="eat"><use href="#env9" x="248" y="66"/></g></g>
+      <g class="ap" style="--a:1.6s"><g class="fly" data-path="0,0 263,39" data-anim="1.6s ease-in-out 5.8s 1" data-b="60" data-fade="eat"><use href="#env9" x="176" y="66"/></g></g>
+      <text class="pop" style="--a:4.6s;fill:#3ecf8e" x="522" y="80" font-size="22" font-weight="700" text-anchor="middle">✓</text>
+      <text class="pop" style="--a:7.4s;fill:#3ecf8e" x="522" y="132" font-size="22" font-weight="700" text-anchor="middle">✓</text>
+      <text class="pop" style="--a:5s;fill:#ffc266" x="22" y="142" font-size="20" font-weight="700">処理したら消える</text>
+      <g font-size="18" font-weight="700">
+        <g class="pop" style="--a:8.4s"><rect x="22" y="158" width="174" height="32" rx="16" fill="#3a2a12" stroke="#ff9900" stroke-width="2"/><text x="109" y="180" text-anchor="middle" style="fill:#ffc266">FIFOで順序保証可</text></g>
+        <g class="pop" style="--a:9.2s"><rect x="22" y="200" width="276" height="32" rx="16" fill="#3a2a12" stroke="#ff9900" stroke-width="2"/><text x="160" y="222" text-anchor="middle" style="fill:#ffc266">ジョブの非同期処理・負荷分散</text></g>
+      </g>
+      <!-- 右：Kinesis Data Streams -->
+      <g class="ap" style="--a:10.6s"><rect class="pbg" x="592" y="0" width="560" height="244" rx="14"/>
+        <text x="614" y="38" font-size="28" font-weight="700"><tspan style="fill:#4da3ff">Kinesis Data Streams</tspan><tspan font-size="20" style="fill:#9fb0c6" dx="12">ストリーム</tspan></text></g>
+      <g class="ap" style="--a:11.2s"><rect x="614" y="58" width="266" height="54" rx="8" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/>
+        <g fill="#16263a" stroke="#4da3ff" stroke-width="2"><rect x="624" y="66" width="44" height="38" rx="4"/><rect x="674" y="66" width="44" height="38" rx="4"/><rect x="724" y="66" width="44" height="38" rx="4"/><rect x="774" y="66" width="44" height="38" rx="4"/></g>
+        <rect x="824" y="66" width="44" height="38" rx="4" fill="#5a4a1a" stroke="#ffd27a" stroke-width="2.5"/></g>
+      <rect class="glw ap" style="--a:12.6s" x="824" y="66" width="44" height="38" rx="4" fill="none" stroke="#ffd27a" stroke-width="3"/>
+      <g class="ap" style="--a:11.8s"><g fill="#223047" stroke="#dbe6f3" stroke-width="2"><rect x="970" y="46" width="160" height="32" rx="8"/><rect x="970" y="86" width="160" height="32" rx="8"/><rect x="970" y="126" width="160" height="32" rx="8"/></g>
+        <g font-size="18" font-weight="700" text-anchor="middle"><text x="1050" y="68">コンシューマA</text><text x="1050" y="108">コンシューマB</text><text x="1050" y="148">コンシューマC</text></g></g>
+      <g fill="none" stroke="#ffd27a" stroke-width="2" stroke-opacity=".7">
+        <g class="ap" style="--a:13.4s"><path class="draw" style="--a:13.4s;animation-duration:.6s" pathLength="1" d="M868,85 C912,85 922,62 966,62"/></g>
+        <g class="ap" style="--a:14.6s"><path class="draw" style="--a:14.6s;animation-duration:.6s" pathLength="1" d="M868,85 C912,85 922,102 966,102"/></g>
+        <g class="ap" style="--a:15.8s"><path class="draw" style="--a:15.8s;animation-duration:.6s" pathLength="1" d="M868,85 C912,85 922,142 966,142"/></g>
+      </g>
+      <circle class="dot" r="7" style="fill:#ffd27a" data-path="868,85 905,84 930,72 966,62" data-anim="2.4s ease-in-out 13.4s infinite" data-b="45" data-fade="oc45"/>
+      <circle class="dot" r="7" style="fill:#ffd27a" data-path="868,85 905,86 930,96 966,102" data-anim="3.1s ease-in-out 14.6s infinite" data-b="45" data-fade="oc45"/>
+      <circle class="dot" r="7" style="fill:#ffd27a" data-path="868,85 905,92 930,120 966,142" data-anim="3.8s ease-in-out 15.8s infinite" data-b="45" data-fade="oc45"/>
+      <text class="pop" style="--a:17s;fill:#ffd27a" x="614" y="142" font-size="20" font-weight="700">読んでも消えない・保持期間あり</text>
+      <g font-size="18" font-weight="700">
+        <g class="pop" style="--a:18s"><rect x="614" y="158" width="204" height="32" rx="16" fill="#16263a" stroke="#4da3ff" stroke-width="2"/><text x="716" y="180" text-anchor="middle" style="fill:#a8d1ff">シャード内で順序保証</text></g>
+        <g class="pop" style="--a:18.8s"><rect x="614" y="200" width="366" height="32" rx="16" fill="#16263a" stroke="#4da3ff" stroke-width="2"/><text x="797" y="222" text-anchor="middle" style="fill:#a8d1ff">リアルタイム分析・複数系統での並行処理</text></g>
+      </g>
+    </svg>
+    <div class="laws9">
+      <div class="law"><div class="q r" style="--d:20.4s">「ジョブを非同期で1回ずつ処理」</div><div class="ka" style="--d:21.1s"></div><div class="an sq" style="--d:21.5s">SQS</div></div>
+      <div class="law"><div class="q r" style="--d:22.8s">「同じストリームを複数システムがリアルタイムに読む」</div><div class="ka" style="--d:23.5s"></div><div class="an ki" style="--d:23.9s">Kinesis</div></div>
+    </div>
+    <div class="why w14 r" style="--d:26s"><span>ここがポイント</span>SQSは処理したら消える。Kinesisは保持期間内なら残り、複数のコンシューマが別々に読める。</div>
+  </section>
+
+  <!-- 10 汎用ルール：処理能力を上げるか、バッファを挟むか -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">T7 ｜ 汎用ルール</div>
+    <h1 class="r h1s" style="--d:.3s">汎用ルール：処理能力を上げるか、バッファを挟むか</h1>
+    <div class="law"><div class="q r" style="--d:1s"><span class="ck">急なスパイク</span><span class="ck">バックエンドが耐えられない</span></div><div class="ka" style="--d:2.4s"></div><div class="an bf" style="--d:2.8s">バッファリング<small>SQS・Kinesis ｜ 指名キーワード</small></div></div>
+    <svg class="fsv r" style="--d:4.6s;margin-top:14px" viewBox="0 0 1152 236" height="236" xmlns="http://www.w3.org/2000/svg" aria-label="処理能力を上げる案とバッファを挟む案のカードが左右に並ぶ。下から問題文の制約（コスト・処理能力を変えない）のカードが2枚の間に滑り込み、制約がどちらを許すかで決めると表示される。例として、この制約ならバッファを挟む案が選べるので右のカードが緑に光り、左のカードにはこの制約では選べないと出る。2枚とも読める">
+      <defs><marker id="ah10g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker></defs>
+      <text class="ap" style="--a:5s;fill:#9fb0c6" x="576" y="22" font-size="20" font-weight="700" text-anchor="middle">処理能力を上げる案と、バッファを挟む案が並んだら</text>
+      <g class="ap" style="--a:5.8s"><rect x="0" y="52" width="340" height="90" rx="14" fill="#172233" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="170" y="106" font-size="26" font-weight="700" text-anchor="middle">処理能力を上げる</text></g>
+      <g class="ap" style="--a:6.6s"><rect x="812" y="52" width="340" height="90" rx="14" fill="#172233" stroke="#ffd27a" stroke-width="2.5"/>
+        <text x="982" y="106" font-size="26" font-weight="700" text-anchor="middle">バッファを挟む</text></g>
+      <!-- 制約のカード：下から2枚の間に滑り込む -->
+      <g class="ap" style="--a:8.6s"><g class="fly" data-path="0,70 0,0" data-anim="1.2s ease-out 8.6s 1" data-fade="stay">
+        <rect x="396" y="46" width="360" height="102" rx="14" fill="#2a2412" stroke="#ffd27a" stroke-width="3"/>
+        <text x="576" y="88" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffd27a">問題文の制約</text>
+        <text x="576" y="126" font-size="20" font-weight="700" text-anchor="middle">（コスト・処理能力を変えない）</text></g></g>
+      <text class="pop" style="--a:10.6s;fill:#ffd27a" x="576" y="190" font-size="22" font-weight="700" text-anchor="middle">制約がどちらを許すかで決める</text>
+      <!-- 例：この制約なら -->
+      <text class="pop" style="--a:12.8s;fill:#ff8a8a" x="368" y="106" font-size="28" font-weight="700" text-anchor="middle">✕</text>
+      <g class="ap" style="--a:13.6s"><path class="draw" style="--a:13.6s;animation-duration:.4s" pathLength="1" d="M760,97 H804" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#ah10g)"/></g>
+      <g class="ap" style="--a:14.2s"><rect class="glw" style="--a:14.4s" x="812" y="52" width="340" height="90" rx="14" fill="rgba(62,207,142,.16)" stroke="#3ecf8e" stroke-width="3"/>
+        <text x="982" y="106" font-size="26" font-weight="700" text-anchor="middle" style="fill:#8ff0c0">バッファを挟む</text></g>
+      <g class="pop" style="--a:14.6s"><rect x="1094" y="36" width="56" height="32" rx="16" fill="#2a2412" stroke="#ffd27a" stroke-width="2"/><text x="1122" y="58" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">例</text></g>
+      <text class="pop" style="--a:15s;fill:#8ff0c0" x="982" y="180" font-size="20" font-weight="700" text-anchor="middle">✓ この制約なら選べる</text>
+      <text class="pop" style="--a:15.6s;fill:#ff8a8a" x="170" y="180" font-size="20" font-weight="700" text-anchor="middle">この制約では選べない</text>
+    </svg>
+    <div class="why w14 r" style="--d:18s"><span>汎用ルール</span>「急なスパイク」はバッファリングの合図。処理能力を上げる案と並んだら、制約で決める。</div>
+  </section>
+
+  <!-- 11 4サービスは2軸で分ける -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">T7 ｜ Point</div>
+    <h1 class="r h1s" style="--d:.3s">4サービスは2軸で分ける</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 260" height="260" xmlns="http://www.w3.org/2000/svg" aria-label="左に空の2×2の表。横の軸は受け手は1つか複数か、縦の軸は読んだ後に消えていいか。マスはまだ空で、右にSQS・SNS・EventBridge・Kinesisの4つのチップが浮かんでいる。どのマスに入るかはDomain 2のT4で確認する">
+      <text class="ap" style="--a:1s;fill:#ffd27a" x="472" y="22" font-size="22" font-weight="700" text-anchor="middle">受け手は1つか複数か</text>
+      <g class="ap" style="--a:1.4s" font-size="20" font-weight="700" text-anchor="middle"><text x="367" y="54">1つ</text><text x="572" y="54">複数</text></g>
+      <g class="ap" style="--a:2.4s;fill:#ffd27a" font-size="22" font-weight="700"><text x="0" y="152">読んだ後に</text><text x="0" y="182">消えていいか</text></g>
+      <g class="ap" style="--a:2.8s" font-size="20" font-weight="700" text-anchor="end"><text x="252" y="118">はい</text><text x="252" y="218">いいえ</text></g>
+      <g class="ap" style="--a:3.4s"><g fill="#131d2b" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6">
+          <rect x="270" y="66" width="195" height="90" rx="10"/><rect x="475" y="66" width="195" height="90" rx="10"/>
+          <rect x="270" y="166" width="195" height="90" rx="10"/><rect x="475" y="166" width="195" height="90" rx="10"/></g>
+        <g font-size="36" font-weight="700" text-anchor="middle" style="fill:#2c3d55"><text x="367" y="124">？</text><text x="572" y="124">？</text><text x="367" y="224">？</text><text x="572" y="224">？</text></g></g>
+      <!-- 4つのサービス（マスには置かない） -->
+      <text class="ap" style="--a:5s;fill:#9fb0c6" x="956" y="22" font-size="20" font-weight="700" text-anchor="middle">この4つを2軸で分ける</text>
+      <g font-size="24" font-weight="700" text-anchor="middle">
+        <g class="pop" style="--a:5.6s"><g class="bob" style="animation-delay:0s"><rect x="836" y="46" width="240" height="44" rx="22" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="956" y="77" style="fill:#ff9900">SQS</text></g></g>
+        <g class="pop" style="--a:6s"><g class="bob" style="animation-delay:-.6s"><rect x="836" y="100" width="240" height="44" rx="22" fill="rgba(255,115,179,.14)" stroke="#ff73b3" stroke-width="2.5"/><text x="956" y="131" style="fill:#ff73b3">SNS</text></g></g>
+        <g class="pop" style="--a:6.4s"><g class="bob" style="animation-delay:-1.2s"><rect x="836" y="154" width="240" height="44" rx="22" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text x="956" y="185" style="fill:#b78cff">EventBridge</text></g></g>
+        <g class="pop" style="--a:6.8s"><g class="bob" style="animation-delay:-1.8s"><rect x="836" y="208" width="240" height="44" rx="22" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="956" y="239" style="fill:#4da3ff">Kinesis</text></g></g>
+      </g>
+      <g class="ap" style="--a:8s"><path d="M812,150 H708" fill="none" stroke="#5a7090" stroke-width="3" stroke-dasharray="7 6"/><polygon points="710,141 694,150 710,159" style="fill:#5a7090"/></g>
+    </svg>
+    <div class="ptr11 r" style="--d:10s"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="5" width="22" height="26" rx="3" fill="none" stroke="#ff9900" stroke-width="2.5"/><path d="M8,13 H20 M8,19 H20 M8,25 H15" stroke="#ff9900" stroke-width="2.5"/><path d="M22,17 H32 M27,12 L32,17 L27,22" fill="none" stroke="#ff9900" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>統合比較表は <b>Domain 2 の T4</b>（スライド23・24）</span></div>
+    <div class="why w14 r" style="--d:13s"><span>ここがポイント</span>ここでは「スパイクを吸収して性能を守る」観点。選び方の完全版は Domain 2。</div>
+  </section>
+
+  <!-- 12 まとめと次 -->
+  <section class="slide" data-dur="16">
+    <div class="kicker r">T6・T7 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">キャッシュできるか、受け止められるか</h1>
+    <div class="sum14">
+      <div class="sm r" style="--d:1s;--c:#b78cff"><i>1</i>キャッシュできる → CloudFront、できない・固定IP → Global Accelerator</div>
+      <div class="sm r" style="--d:2.8s;--c:#ffd27a"><i>2</i>スパイクはSQS・Kinesisで受け止め、バックエンドは自分のペースで</div>
+      <div class="sm r" style="--d:4.6s;--c:#4da3ff"><i>3</i>1回ずつ処理はSQS、複数システムが同じ流れを読むならKinesis</div>
+    </div>
+    <div class="nexts">
+      <div class="nx"><div class="base r" style="--d:7.6s"><small>いま：T6・T7</small>配信の高速化とバッファリング</div><div class="arr" style="--d:8.1s"></div><div class="topic r" style="--d:8.5s"><b>次</b>T8・T9 ネットワーク性能と特殊なデータベース</div></div>
+    </div>
+    <p class="srcline r" style="--d:9.6s">対応：SAA_Domain3_Performance.md T6・T7</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（T6・T7）の部品 ---------- */
+  var CFH='#b78cff', GAH='#2ec4b6', BFH='#ffd27a', BEH='#4da3ff';
+  var EGC=solidCol('#9a74e0'), EGE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  var ORC=solidCol('#7f93ad'), ORE='#dbe6f3';                      /* オリジン（元のサーバー・無彩色） */
+  var CAC=solidCol('#ffc46b'), CAE='#fff1d9';                      /* キャッシュ（コピー） */
+  var GTC=solidCol('#2aa89c'), GTE='#c4f5ef';                      /* AWSの入口（ティール） */
+  var APC=solidCol('#3f86d6'), APE='#cfe6ff';                      /* アプリ・バックエンド（青） */
+  var MSC=solidCol('#f0a63a'), MSE='#fff1d9';                      /* バッファに溜まるメッセージ */
+  /* 画面座標（z=0 の面）→ 論理座標。Iso(0,0,1,zs) 専用 */
+  function LG(c){ var a=c[0]/C30, b=2*c[1]; return [(a+b)/2,(b-a)/2]; }
+  function plateAt(o,par,c,w,hue,t,edge){ var q=LG(c); bx(o,par,{x:q[0]-w/2,y:q[1]-w/2,z:0,w:w,d:w,h:8},{col:plateCol(hue,t),edge:edge}); return q; }
+  function poly(o,par,list,at){ var a={points:o.pts(list),'stroke-linejoin':'round'}; for(var k in at) a[k]=at[k]; return mk('polygon',a,par); }
+
+  /* ---------- スライド2：1回目はオリジンまで往復 → エッジにキャッシュ → 2回目からはエッジで折り返す ---------- */
+  var T2={or:.6,ed:1.4,us:2.2,l1:3.4,go:3.6,bk:6.8,tile:9.2,p1:9.6,fast:11.6,p2:15};
+  function buildCF(svg){
+    var o=new Iso(0,0,1,1.6), T=T2, g, Z=8, i;
+    var CO=[250,-150], CE=[-110,70], U1=[-330,190], U2=[70,200];
+    /* 遠いオリジン */
+    g=lv(svg,'or',T.or); var qO=plateAt(o,g,CO,130,'#9fb0c6',.12,'#9fb0c6');
+    o.box(g,{x:qO[0]-30,y:qO[1]-30,z:Z,w:60,d:60,h:70,col:ORC,edge:ORE,ew:2});
+    for(i=1;i<4;i++){ var a=o.p(qO[0]-24,qO[1]+30,Z+70*i/4), b=o.p(qO[0]+24,qO[1]+30,Z+70*i/4);
+      mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:'#3d4a5c','stroke-width':2},g); }
+    text(g,[CO[0],CO[1]-170],'オリジン（元のサーバー）',{fs:22,bold:true,anchor:'middle',fill:'#dbe6f3'});
+    /* 利用者の近くのエッジ */
+    g=lv(svg,'ed',T.ed,CFH); var qE=plateAt(o,g,CE,150,CFH,.14,'#d9c4ff');
+    var pE=o.p(qE[0],qE[1],Z+40), pO=o.p(qO[0],qO[1],Z+70), h1=add(U1,22,-44), h2=add(U2,-22,-44);
+    /* 短い道（利用者 → エッジ）は箱より先に描く */
+    pl(g,[h1,pE],CFH,3,'flow'); pl(g,[h2,pE],CFH,3,'flow');
+    o.box(g,{x:qE[0]-35,y:qE[1]-35,z:Z,w:70,d:70,h:40,col:EGC,edge:EGE,hl:true,ew:2.5});
+    text(g,[CE[0],CE[1]+120],'エッジロケーション',{fs:22,bold:true,anchor:'middle',fill:'#d9c4ff'});
+    /* 利用者 */
+    g=lv(svg,'us',T.us); person(g,U1,'#cfd8e3'); text(g,add(U1,0,30),'利用者',{fs:22,bold:true,anchor:'middle'});
+    person(g,U2,'#cfd8e3'); text(g,add(U2,0,30),'利用者',{fs:22,bold:true,anchor:'middle'});
+    /* 長い道（エッジ → オリジン） */
+    var LA=sp(o,arc([qE[0],qE[1],Z+40],[qO[0],qO[1],Z+70],70,16));
+    g=lv(svg,'l1',T.l1); pl(g,LA,'#9fb0c6',3,'flow');
+    pill(g,[-200,-150],'1回目：オリジンまで往復',{fs:22,stroke:'#9fb0c6',fill:'#dbe6f3'});
+    /* 戻ってきたコピーがエッジに残る */
+    g=lv(svg,'tile',T.tile,BFH); o.box(g,{x:qE[0]-20,y:qE[1]-20,z:Z+40,w:40,d:40,h:12,col:CAC,edge:CAE,hl:true,ew:2.5});
+    text(g,[-150,-20],'キャッシュ',{fs:22,bold:true,anchor:'end',fill:BFH});
+    g=lv(svg,'p1',T.p1,CFH); pill(g,[-250,-90],'エッジにキャッシュ',{fs:22,stroke:CFH,fill:'#d9c4ff',bg:'#2a2140',hl:true});
+    g=lv(svg,'l2',T.fast,CFH); pill(g,[-110,250],'2回目から：エッジが返す',{fs:22,stroke:CFH,fill:'#d9c4ff',bg:'#2a2140',hl:true});
+    g=lv(svg,'p2',T.p2,CFH); pill(g,[-250,-260],'静的・動的コンテンツ',{fs:22,stroke:CFH,fill:'#d9c4ff',bg:'#2a2140',hl:true});
+    /* 動く点（いちばん手前に描く） */
+    var gd=lv(svg,'dq',T.go);
+    dot(svg,gd,[h1,pE].concat(LA),{dur:3,del:T.go,n:1,col:'#ffffff',r:8,ease:'linear'});
+    dot(svg,gd,LA.slice().reverse().concat([h1]),{dur:3,del:T.bk,n:1,col:CFH,r:8,ease:'linear'});
+    dot(svg,gd,[h1,pE,h1],{dur:1.4,del:T.fast,col:CFH,r:8,ease:'linear'});
+    dot(svg,gd,[h2,pE,h2],{dur:1.4,del:T.fast+.7,col:CFH,r:8,ease:'linear'});
+  }
+
+  /* ---------- スライド3：曲がりくねる通常のインターネット経路 と AWSの高速バックボーン ---------- */
+  var T3={us:.6,ap:1.2,pa:2.4,en:4.8,ln:6.2,race:8.4,first:10.6,p:[14,16,18]};
+  function buildGA(svg){
+    var o=new Iso(0,0,1,1.6), T=T3, g, Z=8, US=[-350,200], CN=[-170,110], CA=[260,-150];
+    var hand=add(US,22,-44);
+    g=lv(svg,'us',T.us); person(g,US,'#cfd8e3'); text(g,add(US,0,30),'利用者',{fs:22,bold:true,anchor:'middle'});
+    /* 板（線より先に描く） */
+    g=lv(svg,'app',T.ap,BEH); var qA=plateAt(o,g,CA,140,BEH,.14,'#9cccff');
+    g=lv(svg,'enp',T.en,GAH); var qN=plateAt(o,g,CN,110,GAH,.16,'#8ff0e4');
+    var pN=o.p(qN[0],qN[1],Z+30), pA=o.p(qA[0],qA[1],Z+50), pA2=o.p(qA[0],qA[1],Z+25);
+    /* 通常のインターネット経路：中継点が多く、曲がりくねる */
+    var PA=[hand,[-390,70],[-310,-10],[-385,-100],[-270,-170],[-170,-110],[-80,-215],[20,-160],[110,-245],[190,-205],pA];
+    g=lv(svg,'pa',T.pa); pl(g,PA,'#7f8fa3',3,'',  '5 6');
+    PA.slice(1,-1).forEach(function(p){ mk('circle',{cx:f1(p[0]),cy:f1(p[1]),r:7,fill:'#223047',stroke:'#9fb0c6','stroke-width':2},g); });
+    text(g,[-215,-255],'通常のインターネット経路',{fs:22,bold:true,anchor:'middle',fill:'#c3cedb'});
+    /* AWSの高速バックボーン：太くまっすぐ光る道 */
+    g=lv(svg,'ln',T.ln,GAH);
+    pl(g,[pN,pA2],GAH,20,'glowln').setAttribute('stroke-opacity','.3');
+    pl(g,[pN,pA2],'#8ff0e4',4,'flow');
+    text(g,[140,-10],'AWSの高速バックボーン',{fs:22,bold:true,anchor:'middle',fill:'#8ff0e4'});
+    g=lv(svg,'hn',T.en,GAH); pl(g,[hand,pN],GAH,3,'flow');
+    /* 箱 */
+    g=lv(svg,'apb',T.ap,BEH); o.box(g,{x:qA[0]-35,y:qA[1]-35,z:Z,w:70,d:70,h:50,col:APC,edge:APE,hl:true,ew:2.5});
+    pill(g,[CA[0],CA[1]-150],'ゲーム・IoT・TCP/UDPアプリ',{fs:22,stroke:BEH,fill:'#a8d1ff',bg:'#16263a'});
+    g=lv(svg,'enb',T.en,GAH); o.box(g,{x:qN[0]-25,y:qN[1]-25,z:Z,w:50,d:50,h:30,col:GTC,edge:GTE,hl:true,ew:2.5});
+    text(g,[CN[0],CN[1]+95],'AWSの入口（近く）',{fs:22,bold:true,anchor:'middle',fill:'#8ff0e4'});
+    /* 同時に出発して、バックボーンの道が先に着く */
+    var gd=lv(svg,'dq',T.race);
+    dot(svg,gd,PA,{dur:6,del:T.race,col:'#dbe6f3',r:8,ease:'linear',b:90});
+    dot(svg,gd,[hand,pN,pA2],{dur:6,del:T.race,col:GAH,r:9,ease:'linear',b:35,fade:'oc45'});
+    g=lv(svg,'first',T.first,GAH); pill(g,[430,-200],'先に着く',{fs:22,stroke:GAH,fill:'#8ff0e4',bg:'#12302d',hl:true});
+    [['キャッシュしない',60],['経路を最適化',115],['固定IP',170]].forEach(function(q,i){
+      g=lv(svg,'p'+i,T.p[i],GAH); pill(g,[250,q[1]],q[0],{fs:22,stroke:GAH,fill:'#8ff0e4',bg:'#12302d',hl:true}); });
+    svg.appendChild(gd);
+  }
+
+  /* ---------- スライド8：スパイクをバッファが受け止め、反対側から一定のリズムで送り出す ---------- */
+  var T8={tk:.6,bk:1.4,src:2.4,burst:3.2,cube0:3.8,ab:7.6,out:8.4,pc:10.4,van:[10,13.2,16.4,19.6,22.8]};
+  function buildBuf(svg){
+    var o=new Iso(0,0,1,1.6), T=T8, id=svg.id, g, Z=8, i, k;
+    var q0=LG([-250,-50]), X0=q0[0], Y0=q0[1], L=330, D=70, H=64, X1=X0+L, Y1=Y0+D;
+    /* 水槽の奥の壁と床 */
+    g=lv(svg,'tk',T.tk,BFH);
+    poly(o,g,[[X0,Y0,0],[X1,Y0,0],[X1,Y1,0],[X0,Y1,0]],{fill:'#2a2616',stroke:'#6b5f3a','stroke-width':1.5});
+    poly(o,g,[[X0,Y0,0],[X1,Y0,0],[X1,Y0,H],[X0,Y0,H]],{fill:'#3a3420',stroke:'#6b5f3a','stroke-width':1.5});
+    poly(o,g,[[X0,Y0,0],[X0,Y1,0],[X0,Y1,H],[X0,Y0,H]],{fill:'#322d1b',stroke:'#6b5f3a','stroke-width':1.5});
+    text(g,[-60,-150],'SQS / Kinesis（バッファ）',{fs:22,bold:true,anchor:'middle',fill:BFH});
+    /* 溜まるメッセージ（下の段 → 上の段の順に増える＝水位が上がる） */
+    var CW=40, CH=26, cubes=[];
+    for(i=0;i<6;i++) for(k=0;k<2;k++){
+      var t=T.cube0+(k?1.8:0)+(5-i)*.28, gg=lv(svg,'c'+k+i,t,BFH), v=mk('g',{'class':'vz'+k+i},gg), X=X0+12+i*52, Y=Y0+15, Zc=1+k*28;
+      o.box(v,{x:X,y:Y,z:Zc,w:CW,d:CW,h:CH,col:MSC,edge:MSE,ew:1.5});
+      if(k===1&&i>0) dyn.push('.slide.active #'+id+' .vz1'+i+'{animation:vanish .6s '+T.van[5-i]+'s forwards}');
+    }
+    /* 水槽の手前の壁（ガラス）と縁 */
+    g=lv(svg,'tkf',T.tk,BFH);
+    poly(o,g,[[X0,Y1,0],[X1,Y1,0],[X1,Y1,H],[X0,Y1,H]],{fill:BFH,'fill-opacity':.1,stroke:BFH,'stroke-width':2});
+    poly(o,g,[[X1,Y0,0],[X1,Y1,0],[X1,Y1,H],[X1,Y0,H]],{fill:BFH,'fill-opacity':.16,stroke:BFH,'stroke-width':2});
+    poly(o,g,[[X0,Y0,H],[X1,Y0,H],[X1,Y1,H],[X0,Y1,H]],{fill:'none',stroke:BFH,'stroke-width':2.5});
+    /* バックエンドと、処理できる量のメーター */
+    var CB=[190,238];
+    g=lv(svg,'bk',T.bk,BEH); var qB=plateAt(o,g,CB,120,BEH,.14,'#9cccff');
+    var pX=o.p(X1,Y0+35,18), pB=o.p(qB[0],qB[1],Z+50), PO=[pX,[100,92],pB];
+    pl(g,PO,'#5a7090',3,'flow');
+    o.box(g,{x:qB[0]-35,y:qB[1]-35,z:Z,w:70,d:70,h:50,col:APC,edge:APE,hl:true,ew:2.5});
+    text(g,[CB[0],CB[1]+102],'バックエンド',{fs:22,bold:true,anchor:'middle',fill:'#a8d1ff'});
+    mk('rect',{x:316,y:60,width:30,height:170,rx:5,fill:'#131d2b',stroke:'#5a7090','stroke-width':2},g);
+    mk('line',{x1:308,y1:60,x2:354,y2:60,stroke:'#dbe6f3','stroke-width':2,'stroke-dasharray':'5 4'},g);
+    mk('rect',{x:319,y:150,width:24,height:77,rx:3,fill:'#3ecf8e'},g);
+    text(g,[358,68],'上限',{fs:22,bold:true,fill:'#dbe6f3'});
+    text(g,[331,30],'処理できる量',{fs:22,bold:true,anchor:'middle',fill:SUB});
+    /* スパイクの送り手 */
+    var PS=[[-440,-150],[-392,-182],[-380,-112]];
+    g=lv(svg,'src',T.src,'#ffb35c'); PS.forEach(function(p){ person(g,p,'#cfd8e3'); });
+    text(g,[-410,-262],'急なスパイク',{fs:22,bold:true,anchor:'middle',fill:'#ffb35c'});
+    /* 札 */
+    g=lv(svg,'ab',T.ab,BFH); pill(g,[-260,120],'突発的な負荷を吸収',{fs:22,stroke:BFH,fill:BFH,bg:'#2a2412',hl:true});
+    g=lv(svg,'pc',T.pc,BEH); pill(g,[200,-40],'バックエンドは自分のペースで処理',{fs:22,stroke:BEH,fill:'#a8d1ff',bg:'#16263a',hl:true});
+    /* 動く点：スパイクはどっと流れ込み、送り出しは一定のリズム（いちばん手前に描く） */
+    var gd=lv(svg,'dq',T.burst);
+    for(k=0;k<14;k++){
+      var hd=add(PS[k%3],22,-44), tx=X0+22+(k*37%120), ty=Y0+18+(k*13%34);
+      var rim=o.p(tx,ty,H), low=o.p(tx,ty,30), mid=[(hd[0]+rim[0])/2,Math.min(hd[1],rim[1])-46];
+      dot(svg,gd,[hd,mid,rim,low],{dur:1.1,del:T.burst+k*.22,n:1,col:'#ffb35c',r:7,ease:'ease-in'});
+    }
+    dot(svg,gd,PO,{dur:1.6,del:T.out,col:BFH,r:8,ease:'linear'});
+  }
+
+  var g2=document.getElementById('g2'), g3=document.getElementById('g3'), g8=document.getElementById('g8');
+  buildCF(g2); fitView([g2],8);
+  buildGA(g3); fitView([g3],8);
+  buildBuf(g8); fitView([g8],8);
+
+  /* スライド7：スパイクの点（大量に一度に届く）を data-path の点として作る */
+  (function(){ var g=document.getElementById('burst7'); if(!g) return; var s=11;
+    function rnd(){ s=(s*9301+49297)%233280; return s/233280; }
+    for(var k=0;k<16;k++){ var x0=150+rnd()*70, y0=95+rnd()*160, y1=100+rnd()*140;
+      mk('circle',{'class':'dot',r:9,style:'fill:#ffb35c','data-path':x0.toFixed(0)+','+y0.toFixed(0)+' 780,'+y1.toFixed(0),'data-anim':'1.1s ease-in '+(10+k*.09).toFixed(2)+'s 1'},g); }
+  })();
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
