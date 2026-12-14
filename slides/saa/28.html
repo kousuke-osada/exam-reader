@@ -33,7 +33,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
   .h1s{margin-bottom:14px!important}
   .why.w14{margin-top:14px}
   .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
@@ -60,7 +60,7 @@
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
   .title .chips{flex-wrap:wrap;max-width:900px}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
 
   /* 図つきスライド（左：説明、右：等角図） */
   .split{display:flex;gap:20px;height:100%}
@@ -112,6 +112,9 @@
   @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
   .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
   @keyframes dimv{to{opacity:.35}}
+  /* 13. 選ばれなかった行は控えめにしつつ、名前と数値は読める濃さに残す */
+  .slide.active .fsv .dimv.dm6{animation-name:dimv6}
+  @keyframes dimv6{to{opacity:.6}}
   /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
   .fsv .fly{opacity:0}
   /* 折れ線が左から描かれていく（pathLength="1"） */
@@ -206,7 +209,6 @@
   .nx .topic small{display:block;font-size:20px;color:var(--sub);font-weight:400}
 
   /* ===== このデッキ（28）で追加 ===== */
-  .split .txt h1.h30{font-size:30px}
   ul.terms li.pu b{color:var(--purple)}
   /* HTML の部品を --a 秒後に出し、--z 秒後に消す */
   .hxz{opacity:0}
@@ -344,7 +346,7 @@
     <div class="split">
       <div class="txt">
         <div class="kicker r">Step 1 ｜ コピールール</div>
-        <h1 class="r h30" style="--d:.3s">コピールールで<br>別リージョン・別アカウントへ</h1>
+        <h1 class="r" style="--d:.3s">コピールールで<br>別リージョン・別アカウントへ</h1>
         <ul class="terms">
           <li class="ib r" style="--d:1.4s"><b class="b">東京のボールト</b>プランで取ったバックアップが入る</li>
           <li class="rb r" style="--d:7.5s"><b class="o">コピールール</b>自動で別リージョン（大阪）のボールトへ</li>
@@ -695,7 +697,7 @@
       <svg class="fsv r" style="--d:6s" viewBox="0 0 680 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="要件の線（例：RTO 数十分）を引くと、バックアップ&amp;リストアは満たさず、満たす3つのうち最も安いパイロットライトを選ぶ">
       <text x="0" y="22" font-size="20" font-weight="700" style="fill:#9fb0c6">RTOの目安（上ほど安い）</text>
       <g class="ap" style="--a:15s"><rect class="glw" style="--a:15s" x="-14" y="122" width="694" height="60" rx="10" fill="rgba(62,207,142,.08)" stroke="#3ecf8e" stroke-width="2.5"/></g>
-      <g class="dimv" style="--a:11.8s"><g class="ap" style="--a:6.6s">
+      <g class="dimv dm6" style="--a:11.8s"><g class="ap" style="--a:6.6s">
         <text x="0" y="89" font-size="20" font-weight="700" style="fill:#4da3ff">バックアップ&amp;リストア</text>
         <rect x="228" y="68" width="190" height="28" rx="6" fill="#5a7090"/>
         <text x="428" y="89" font-size="20" style="fill:#9fb0c6">24時間以内</text></g></g>
@@ -703,12 +705,12 @@
         <text x="0" y="159" font-size="20" font-weight="700" style="fill:#b78cff">パイロットライト</text>
         <rect x="228" y="138" width="106" height="28" rx="6" fill="#5a7090"/>
         <text x="346" y="159" font-size="20" style="fill:#9fb0c6">数十分</text></g>
-      <g class="dimv" style="--a:15.4s"><g class="ap" style="--a:7.8s">
+      <g class="dimv dm6" style="--a:15.4s"><g class="ap" style="--a:7.8s">
         <text x="0" y="229" font-size="20" font-weight="700" style="fill:#ff9900">ウォームスタンバイ</text>
         <rect x="228" y="208" width="50" height="28" rx="6" fill="#5a7090"/>
         <rect class="ap" style="--a:13s" x="228" y="208" width="50" height="28" rx="6" fill="#3ecf8e"/>
         <text x="288" y="229" font-size="20" style="fill:#9fb0c6">分単位</text></g></g>
-      <g class="dimv" style="--a:15.4s"><g class="ap" style="--a:8.4s">
+      <g class="dimv dm6" style="--a:15.4s"><g class="ap" style="--a:8.4s">
         <text x="0" y="299" font-size="20" font-weight="700" style="fill:#ff5d5d">マルチサイト</text>
         <rect x="228" y="278" width="12" height="28" rx="4" fill="#5a7090"/>
         <rect class="ap" style="--a:13.4s" x="228" y="278" width="12" height="28" rx="4" fill="#3ecf8e"/>
@@ -1107,14 +1109,15 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });

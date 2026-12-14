@@ -34,7 +34,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)} b.k{color:var(--pink)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
   .h1s{margin-bottom:14px!important}
   .why.w14{margin-top:14px}
   .nw{font-style:normal;white-space:nowrap}
@@ -62,7 +62,7 @@
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
   .title .chips{flex-wrap:wrap;max-width:900px}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
   .chips div.c{border:2px solid var(--c);color:var(--c)}
 
   /* 図つきスライド（左：説明、右：等角図） */
@@ -549,7 +549,7 @@
       <tr class="r" style="--d:2.4s"><td>配信の向き</td><td>引き取り型（Pull）</td><td>押し出し型（Push）</td><td>押し出し型（Push）</td><td>引き取り型（Pull）</td></tr>
       <tr class="r" style="--d:6s"><td>読んだ後</td><td>消える</td><td>消える</td><td>消える</td><td class="hc" style="--h:19.6s"><b class="b">保持期間内は残る</b></td></tr>
       <tr class="r" style="--d:9.6s"><td>受け手の数</td><td>原則1つ</td><td>多数</td><td>多数（ルールごと）</td><td>多数（同じデータを並行して）</td></tr>
-      <tr class="r" style="--d:13.2s"><td>順序保証</td><td>FIFOキューなら可</td><td>FIFOトピックなら可</td><td>なし</td><td>シャード内で保証</td></tr>
+      <tr class="r" style="--d:13.2s"><td>順序保証</td><td>FIFOキューなら可</td><td>FIFOトピックなら可（配信先はSQSのみ）</td><td>なし</td><td>シャード内で保証</td></tr>
       <tr class="r" style="--d:16.4s"><td>課金の考え方</td><td>リクエスト数</td><td>配信数</td><td>イベント数</td><td class="hc" style="--h:20.2s">シャード数×時間（<b class="b">流量がなくても課金</b>）</td></tr>
     </table>
     <div class="why w14 r" style="--d:21s"><span>ここがポイント</span>Kinesisだけが「読んでも残る」。その代わり、流量がなくてもシャード数×時間で課金される。</div>
@@ -620,9 +620,9 @@
           <text x="61" y="154" font-size="18" text-anchor="middle" style="fill:#9fb0c6">AWS</text>
           <line x1="102" y1="133" x2="116" y2="133" stroke="#9fb0c6" stroke-width="3"/>
           <rect x="116" y="88" width="206" height="86" rx="8" fill="#1a1430" stroke="#b78cff" stroke-width="1.5"/>
-          <text x="128" y="110" font-size="18" style="fill:#9fb0c6">例：EC2の状態変化</text>
-          <text class="mono" x="128" y="139" font-size="18" style="fill:#d9c4ff">{"サービス":"EC2",</text>
-          <text class="mono" x="138" y="166" font-size="18" style="fill:#d9c4ff">"状態":"stopped"}</text>
+          <text x="128" y="112" font-size="20" style="fill:#9fb0c6">例：EC2の状態変化</text>
+          <text class="mono" x="128" y="140" font-size="20" style="fill:#d9c4ff">{"状態":</text>
+          <text class="mono" x="150" y="166" font-size="20" style="fill:#d9c4ff">"stopped"}</text>
         </g>
         <g class="ap" style="--a:10s">
           <polygon points="338,100 392,100 372,132 372,166 358,166 358,132" fill="rgba(183,140,255,.18)" stroke="#b78cff" stroke-width="2"/>
@@ -1011,14 +1011,15 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });

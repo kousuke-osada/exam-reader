@@ -35,7 +35,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)} b.m{color:var(--sf)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
   .h1s{margin-bottom:14px!important}
   .why.w14{margin-top:14px}
   .nw{font-style:normal;white-space:nowrap}
@@ -65,7 +65,7 @@
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
   .title .chips{flex-wrap:wrap;max-width:900px}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
 
   /* 図つきスライド（左：説明、右：等角図） */
   .split{display:flex;gap:20px;height:100%}
@@ -504,17 +504,18 @@
           <g fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round"><polyline points="100,100 130,100 160,62 196,62"/><polyline points="130,100 160,148 186,148"/>
             <polyline points="346,62 382,62 412,100 440,100"/><polyline points="356,148 382,148 412,100"/></g>
           <circle class="dot tk" r="8" data-path="0,100 130,100" data-anim=".6s linear 1.8s 1"/>
-          <circle class="dot tk" r="8" data-path="130,100 160,62 271,62 382,62 412,100" data-anim="1.6s linear 2.4s 1"/>
-          <circle class="dot tk" r="8" data-path="130,100 160,148 271,148 382,148 412,100" data-anim="1.6s linear 2.4s 1"/>
           <circle class="dot tk" r="8" data-path="412,100 542,100" data-anim=".6s linear 4s 1"/>
           <circle class="dot tk" r="8" data-path="0,100 130,100" data-anim=".6s linear 5.4s 1"/>
-          <circle class="dot tk" r="8" data-path="130,100 160,62 271,62 382,62 412,100" data-anim="1.6s linear 6s 1"/>
-          <circle class="dot tk" r="8" data-path="130,100 160,148 271,148 382,148 412,100" data-anim="1.6s linear 6s 1"/>
           <circle class="dot tk" r="8" data-path="412,100 542,100" data-anim=".6s linear 7.6s 1"/>
           <rect x="196" y="38" width="150" height="48" rx="10" fill="#3a1a34" stroke="#ee5fd0" stroke-width="2.5"/>
-          <text x="271" y="69" font-size="20" font-weight="700" text-anchor="middle">発送手配</text>
           <rect x="186" y="124" width="170" height="48" rx="10" fill="#3a1a34" stroke="#ee5fd0" stroke-width="2.5"/>
-          <text x="271" y="155" font-size="20" font-weight="700" text-anchor="middle">ポイント付与</text>
+          <!-- 2本の道を進む点：箱の上に、文字の下側を通して描く（文字とは重ならない） -->
+          <circle class="dot tk" r="7" data-path="130,100 160,62 192,62 204,77 338,77 350,62 382,62 412,100" data-anim="1.6s linear 2.4s 1"/>
+          <circle class="dot tk" r="7" data-path="130,100 160,148 182,148 194,163 348,163 360,148 382,148 412,100" data-anim="1.6s linear 2.4s 1"/>
+          <circle class="dot tk" r="7" data-path="130,100 160,62 192,62 204,77 338,77 350,62 382,62 412,100" data-anim="1.6s linear 6s 1"/>
+          <circle class="dot tk" r="7" data-path="130,100 160,148 182,148 194,163 348,163 360,148 382,148 412,100" data-anim="1.6s linear 6s 1"/>
+          <text x="271" y="64" font-size="20" font-weight="700" text-anchor="middle">発送手配</text>
+          <text x="271" y="150" font-size="20" font-weight="700" text-anchor="middle">ポイント付与</text>
           <g class="ap" style="--a:2.8s"><rect class="glw" style="--a:2.8s" x="196" y="38" width="150" height="48" rx="10" fill="none" stroke="#ffaee9" stroke-width="3"/>
             <rect class="glw" style="--a:2.8s" x="186" y="124" width="170" height="48" rx="10" fill="none" stroke="#ffaee9" stroke-width="3"/></g>
           <text class="ap" style="--a:3s;fill:#ffaee9" x="271" y="112" font-size="18" font-weight="700" text-anchor="middle">同時に進む</text>
@@ -1128,14 +1129,15 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
