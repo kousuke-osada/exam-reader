@@ -36,7 +36,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
 
   /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
   .r{opacity:0}
@@ -54,15 +54,15 @@
   .title p{font-size:28px;color:var(--sub);line-height:1.6}
   .chips{display:flex;gap:14px;margin-top:40px}
   .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
-  .title p.src{font-size:17px;margin-top:34px}
+  .title p.src{font-size:18px;margin-top:34px}
 
   /* 2. 根本思想：4枚のカード */
   .ideas{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px}
-  .idea{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 24px 20px;display:flex;gap:16px;align-items:flex-start}
+  .idea{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 24px 18px;display:flex;gap:16px;align-items:flex-start}
   .idea i{flex:none;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#111;font-style:normal;font-weight:700;
     display:flex;align-items:center;justify-content:center;font-size:20px;margin-top:2px}
   .idea h2{font-size:26px;margin-bottom:6px}
-  .idea p{font-size:20px;line-height:1.55;color:var(--sub)}
+  .idea p{font-size:22px;line-height:1.5;color:var(--sub)}
 
   /* 3. 多層防御（平面のアニメーション） */
   .layers{display:block;width:1152px;height:270px;margin-top:4px}
@@ -88,18 +88,18 @@
   .split{display:flex;gap:20px;height:100%}
   .split .txt{width:450px;flex:none}
   .split .txt h1{font-size:36px;margin-bottom:20px}
-  .split .txt ul.pts{font-size:21px}
+  .split .txt ul.pts{font-size:22px}
   .split .txt ul.pts li{margin-bottom:10px}
-  .split .txt .why{font-size:19px;margin-top:14px;padding:13px 18px}
-  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  .split .txt .why{font-size:20px;margin-top:14px;padding:13px 18px}
+  .split .txt.nw{width:400px}   /* 4：本文が短いので、図に幅を回す */
+  .split .txt.tight h1{margin-bottom:14px}
+  .split .txt.tight .why{margin-top:12px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center}  /* 図は本文と同じ幅（右の余白）の内側に収める */
   /* 用語リスト（スライド6・7） */
   ul.terms{list-style:none}
-  ul.terms li{font-size:19px;line-height:1.45;margin-bottom:11px;padding-left:14px;border-left:4px solid var(--line)}
-  ul.terms li b{font-size:20px;margin-right:8px}
-  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:17px}
-  ul.terms li.leg{border-left-color:transparent;padding-left:0;margin-bottom:6px}
-  .dotg,.dotr{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}
-  .dotg{background:var(--green)} .dotr{background:var(--red)}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:8px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{font-size:24px;margin-right:8px}
+  ul.terms li em{font-style:normal;color:var(--sub)}
 
   /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
   .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
@@ -122,31 +122,33 @@
   .col{width:214px}
   .ch{text-align:center;margin-bottom:6px;line-height:1.25}
   .ch b{display:block;font-size:24px}
-  .ch span{font-size:19px;color:var(--sub)}
-  .cell{height:37px;margin-top:4px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:17px;border:1.5px solid;font-weight:700}
+  .ch span{font-size:20px;color:var(--sub)}
+  .cell{height:40px;margin-top:3px;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;border:1.5px solid;font-weight:700}
+  .cell.c2{line-height:1.05}                 /* 2行に折り返す札 */
+  .cell.c5{height:212px}                     /* 5段ぶんを1枚にまとめた札（40×5＋すき間3×4） */
   .cell.u{background:rgba(255,153,0,.2);border-color:var(--accent)}
   .cell.a{background:rgba(77,163,255,.2);border-color:var(--blue)}
-  .cap{font-size:15px;line-height:1.45;color:var(--sub);margin-top:8px}
+  .cap{font-size:18px;line-height:1.3;color:var(--sub);margin-top:8px}
   .cap b{color:var(--blue);font-weight:700} .cap b.o{color:var(--accent)}
-  .gbar{margin-top:14px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;
-    font-size:16px;font-weight:700;color:#0f1722;background:linear-gradient(90deg,var(--accent),var(--blue))}
+  .gbar{margin-top:10px;height:34px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;
+    font-size:18px;font-weight:700;color:#0f1722;background:linear-gradient(90deg,var(--accent),var(--blue))}
   .side{flex:1;min-width:0}
-  .legend{display:flex;flex-direction:column;gap:10px;font-size:19px;margin-top:64px}
+  .legend{display:flex;flex-direction:column;gap:10px;font-size:20px;margin-top:64px}
   .legend div{display:flex;align-items:center;gap:10px}
   .sw{display:inline-block;width:26px;height:20px;border-radius:4px;border:1.5px solid}
   .sw.u{background:rgba(255,153,0,.2);border-color:var(--accent)}
   .sw.a{background:rgba(77,163,255,.2);border-color:var(--blue)}
-  .side .why{font-size:19px;margin-top:22px}
+  .side .why{font-size:20px;margin-top:22px}
 
   /* 8. 認証と認可 */
   .gates{display:flex;gap:24px}
   .gcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 22px}
-  .gcard.c1{width:430px} .gcard.c2{width:560px}
+  .gcard.c1{width:430px} .gcard.c2{width:610px}
   .gcard h3{font-size:23px;display:flex;align-items:center;gap:10px}
-  .gcard h3 i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#111;font-style:normal;font-size:17px;
+  .gcard h3 i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#111;font-style:normal;font-size:18px;
     display:flex;align-items:center;justify-content:center}
   .gcard .q{font-size:21px;color:var(--accent);font-weight:700;margin:4px 0 2px}
-  .gcard .ex{font-size:17px;color:var(--sub)}
+  .gcard .ex{font-size:19px;color:var(--sub)}
   .auth{display:block;width:1152px;height:190px;margin-top:6px}
   .auth text{fill:var(--text);font-family:inherit}
   .auth .post{fill:#223047;stroke:var(--sub);stroke-width:2}
@@ -173,27 +175,27 @@
   .slide.active .auth .mng{animation:show .4s 10.2s forwards}
 
   /* まとめ表 */
-  table{width:100%;border-collapse:collapse;font-size:21px}
-  td,th{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left}
-  th{color:var(--sub);font-weight:400;font-size:17px}
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:9px 14px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--sub);font-weight:400;font-size:18px}
   td:first-child{font-weight:700;color:var(--accent);white-space:nowrap}
   .exam{display:flex;gap:16px;margin-top:20px}
-  .exam div{flex:1;background:var(--panel);border-radius:10px;padding:14px 16px;font-size:18px;line-height:1.5}
-  .exam div b{display:block;color:var(--green);font-size:20px;margin-top:4px}
-  .exam-h{margin-top:20px;color:var(--sub);font-size:18px}
+  .exam div{flex:1;background:var(--panel);border-radius:10px;padding:12px 16px;font-size:20px;line-height:1.45}
+  .exam div b{display:block;color:var(--green);font-size:22px;margin-top:4px}
+  .exam-h{margin-top:18px;color:var(--sub);font-size:22px}
 
   /* 10. 次に進む */
   .nexts{display:flex;flex-direction:column;gap:22px;margin-top:10px}
   .nx{display:flex;align-items:center;gap:0}
   .nx .base{width:390px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 22px;font-size:22px;font-weight:700}
-  .nx .base small{display:block;font-size:15px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
   .nx .arr{width:150px;height:4px;background:var(--accent);position:relative;margin:0 18px;transform-origin:left center;transform:scaleX(0)}
   .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
   .slide.active .nx .arr{animation:grow .6s ease-out both;animation-delay:var(--d,0s)}
   @keyframes grow{to{transform:scaleX(1)}}
   .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:16px 22px;font-size:24px;font-weight:700}
   .nx .topic b{color:var(--accent);margin-right:10px}
-  .srcline{margin-top:30px;color:var(--sub);font-size:17px}
+  .srcline{margin-top:30px;color:var(--sub);font-size:18px}
 
   /* 操作バー */
   #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
@@ -226,7 +228,7 @@
     <div class="kicker r">1-1 クラウドセキュリティの根本思想</div>
     <h1 class="r" style="--d:.3s">守り方を決める、4つの考え方</h1>
     <div class="ideas">
-      <div class="idea r" style="--d:1.5s"><i>1</i><div><h2>最小権限の原則</h2><p>必要な権限だけを与える。「とりあえず管理者権限」はNG</p></div></div>
+      <div class="idea r" style="--d:1.5s"><i>1</i><div><h2>最小権限の原則</h2><p>必要な権限だけを与える。<br>「とりあえず管理者権限」はNG</p></div></div>
       <div class="idea r" style="--d:3.8s"><i>2</i><div><h2>多層防御</h2><p>1つの対策が突破されても、次の層が守る構造にする</p></div></div>
       <div class="idea r" style="--d:6.1s"><i>3</i><div><h2>ゼロトラスト</h2><p>「社内ネットワーク内は安全」という前提を持たず、全アクセスを検証する</p></div></div>
       <div class="idea r" style="--d:8.4s"><i>4</i><div><h2>責任共有モデル</h2><p>AWSとユーザーの責任範囲を明確に分ける</p></div></div>
@@ -274,12 +276,13 @@
   <!-- 4 責任共有モデル（等角図） -->
   <section class="slide" data-dur="18">
     <div class="split">
-      <div class="txt">
+      <div class="txt nw">
         <div class="kicker r">1-2 責任共有モデル（必須）</div>
         <h1 class="r" style="--d:.3s">守る範囲を、AWSとユーザーで分ける</h1>
+        <!-- それぞれの中身（3項目ずつ）は、右の図の板に同じ時刻で名前が出る -->
         <ul class="pts">
-          <li class="r" style="--d:1.4s"><b class="b">下の土台＝AWSの責任</b><br>物理インフラ（データセンター）、ハイパーバイザー、マネージドサービスのOS・パッチ</li>
-          <li class="r" style="--d:5.6s"><b class="o">上の部分＝ユーザーの責任</b><br>アプリケーション・データ、OS（EC2の場合）・ネットワーク設定、IAM設定・暗号化の選択</li>
+          <li class="r" style="--d:1.4s"><b class="b">下の土台＝AWSの責任</b><br>図の青い3枚</li>
+          <li class="r" style="--d:5.6s"><b class="o">上の部分＝ユーザーの責任</b><br>図のオレンジの3枚</li>
         </ul>
         <div class="why r" style="--d:10.5s"><span>なぜ大事？</span>境界がはっきりしていれば、自分が設定・管理すべき所（データやIAM設定など）を「AWSの担当」と取り違えずに済みます。</div>
       </div>
@@ -307,7 +310,7 @@
           <div class="col">
             <div class="ch r" style="--d:4.6s"><b>PaaS</b><span>RDS</span></div>
             <div class="cell u r" style="--d:6s">データ</div>
-            <div class="cell u r" style="--d:5.8s">アプリ</div>
+            <div class="cell u r" style="--d:5.8s">アクセス設定</div>
             <div class="cell a r" style="--d:5.6s">DBエンジン</div>
             <div class="cell a r" style="--d:5.4s">OS</div>
             <div class="cell a r" style="--d:5.2s">ハイパーバイザー</div>
@@ -316,12 +319,9 @@
           </div>
           <div class="col">
             <div class="ch r" style="--d:8s"><b>SaaS / FaaS</b><span>Lambda・S3</span></div>
-            <div class="cell u r" style="--d:9.4s">データ</div>
-            <div class="cell u r" style="--d:9.2s">アプリ（コード）</div>
-            <div class="cell a r" style="--d:9s">ミドルウェア</div>
-            <div class="cell a r" style="--d:8.8s">OS</div>
-            <div class="cell a r" style="--d:8.6s">ハイパーバイザー</div>
-            <div class="cell a r" style="--d:8.4s">物理</div>
+            <!-- 表のとおり、AWS＝インフラ全般（下の5段ぶん）、ユーザー＝コード・データ・アクセスポリシー（一番上の1段） -->
+            <div class="cell u c2 r" style="--d:9.4s">コード・データ・<br>アクセスポリシー</div>
+            <div class="cell a c5 r" style="--d:8.4s">インフラ全般</div>
             <p class="cap r" style="--d:9.9s"><b>AWS</b>：インフラ全般<br><b class="o">ユーザー</b>：コード・データ・アクセスポリシー</p>
           </div>
         </div>
@@ -340,14 +340,15 @@
   <!-- 6 ネットワーク用語①：場所（等角図。層は時間差で出る） -->
   <section class="slide" data-dur="18">
     <div class="split">
-      <div class="txt">
+      <div class="txt tight">
         <div class="kicker r">1-3 ネットワーク用語① ｜ 場所</div>
         <h1 class="r" style="--d:.3s">ネットワークを「建物」で考える</h1>
         <ul class="terms">
-          <li class="r" style="--d:1s"><b class="o">VPC</b>AWSクラウド内の仮想プライベートネットワーク<em>例え：会社の社内ネットワーク全体</em></li>
-          <li class="r" style="--d:3.8s"><b>サブネット</b>VPC内を区切った小さなネットワーク<em>例え：フロア・部署ごとのLAN</em></li>
-          <li class="r" style="--d:6.8s"><b class="g">パブリックサブネット</b>インターネットゲートウェイと接続されたサブネット<em>例え：受付・応接室（外部からアクセス可）</em></li>
-          <li class="r" style="--d:9.8s"><b class="b">プライベートサブネット</b>インターネットから直接到達不可のサブネット<em>例え：サーバー室・金庫室（外部からアクセス不可）</em></li>
+          <!-- 例えは、右の図にそれぞれの名前と一緒に同じ時刻で出る -->
+          <li class="r" style="--d:1s"><b class="o">VPC</b>AWSクラウド内の仮想プライベートネットワーク</li>
+          <li class="r" style="--d:3.8s"><b>サブネット</b>VPC内を区切った小さなネットワーク</li>
+          <li class="r" style="--d:6.8s"><b class="g">パブリックサブネット</b>インターネットゲートウェイと接続されたサブネット</li>
+          <li class="r" style="--d:9.8s"><b class="b">プライベートサブネット</b>インターネットから直接到達不可のサブネット</li>
         </ul>
         <div class="why r" style="--d:12.6s"><span>ここがポイント</span>「外から入れる部屋」と「入れない部屋」を置き場所で分けるのが基本。この区別はVPCを理解するうえで必須です。</div>
       </div>
@@ -358,15 +359,14 @@
   <!-- 7 ネットワーク用語②：通り道（同じ図に出入口と流れを足す） -->
   <section class="slide" data-dur="22">
     <div class="split">
-      <div class="txt">
+      <div class="txt tight">
         <div class="kicker r">1-3 ネットワーク用語② ｜ 通り道</div>
         <h1 class="r" style="--d:.3s">出入口と、通り道のルール</h1>
         <ul class="terms">
-          <li class="r" style="--d:1.5s"><b class="o">IGW</b>VPCとインターネットを繋ぐゲートウェイ<em>例え：建物の正面玄関</em></li>
-          <li class="r" style="--d:4.5s"><b class="p">NAT Gateway</b>プライベートサブネットからの外向き通信を中継<em>例え：荷物の受け渡し口（出はOK・入はNG）</em></li>
-          <li class="r" style="--d:7.5s"><b>ルートテーブル</b>パケットの宛先を決めるルール表<em>例え：建物内の案内図</em></li>
-          <li class="leg r" style="--d:10.5s"><i class="dotg"></i>中から外へ（NAT Gateway → IGW）：<b class="g">通れる</b></li>
-          <li class="leg r" style="--d:13.5s"><i class="dotr"></i>外からプライベートへ直接：<b class="r">入れない</b></li>
+          <li class="r" style="--d:1.5s"><b class="o">IGW</b>VPCとインターネットを繋ぐゲートウェイ<em>（例え：建物の正面玄関）</em></li>
+          <li class="r" style="--d:4.5s"><b class="p">NAT Gateway</b>プライベートサブネットからの外向き通信を中継<em>（例え：荷物の受け渡し口）</em></li>
+          <li class="r" style="--d:7.5s"><b>ルートテーブル</b>パケットの宛先を決めるルール表<em>（例え：建物内の案内図）</em></li>
+          <!-- 「通れる／入れない」は、右の図の流れ（10.5秒・13.5秒）に札で出る -->
         </ul>
         <div class="why r" style="--d:16s"><span>なぜ？</span>プライベートサブネットの中からでも外へは通信でき、外からは直接入られない。「出はOK・入はNG」を両立できるのがNAT Gatewayです。</div>
       </div>
@@ -391,14 +391,14 @@
         <rect class="post" x="173" y="56" width="14" height="88" rx="3"/><rect class="post" x="243" y="56" width="14" height="88" rx="3"/>
         <rect class="post" x="167" y="44" width="96" height="14" rx="3"/>
         <text class="mk m1" x="215" y="30" font-size="19" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓ 本人と確認</text>
-        <text x="215" y="176" font-size="17" text-anchor="middle" style="fill:#9fb0c6">認証</text>
+        <text x="215" y="178" font-size="19" text-anchor="middle" style="fill:#9fb0c6">認証</text>
       </g>
       <!-- 関門2：認可 -->
       <g class="g2">
         <rect class="post" x="692" y="56" width="14" height="88" rx="3"/><rect class="post" x="762" y="56" width="14" height="88" rx="3"/>
         <rect class="post" x="686" y="44" width="96" height="14" rx="3"/>
         <text class="mk m2" x="734" y="30" font-size="19" font-weight="700" text-anchor="middle" style="fill:#ff9900">ポリシーを確認</text>
-        <text x="734" y="176" font-size="17" text-anchor="middle" style="fill:#9fb0c6">認可</text>
+        <text x="734" y="178" font-size="19" text-anchor="middle" style="fill:#9fb0c6">認可</text>
       </g>
       <!-- 行き先 -->
       <rect class="tgt tok" x="966" y="20" width="176" height="52" rx="10"/>
@@ -561,7 +561,7 @@
     items.forEach(function(it,k){
       var g=lv(svg,k+1,it[2]+.3), a=o.p(W,D*.18,zs[k]+H/2);
       leader(g,a,[BX,a[1]]);
-      text(g,[LX,a[1]+6],it[0],{fs:17});
+      text(g,[LX,a[1]+6],it[0],{fs:18});
       ys.push(a[1]);
     });
     var gA=lv(svg,7,3.8,BL), gU=lv(svg,8,8.0,OR);
@@ -583,7 +583,7 @@
         GT ={x:60, y:248,z:10,w:40, d:12},            /* IGW の門（VPC の手前の縁に立つ） */
         NET=[78,400,30];                              /* インターネット：VPC の外、手前に浮かぶ */
     var T=full?{v:.2,s:.2,pub:.2,pri:.2}:{v:1.2,s:4,pub:7,pri:10};
-    var g, a;
+    var g, a, FS=19.5, FP=19;   /* 補助の文字・札の文字の大きさ（図の表示倍率は約1.0。画面上で18px以上にする） */
 
     /* 1) VPC の板 */
     g=lv(svg,1,T.v,OR); o.box(g,{x:V.x,y:V.y,z:V.z,w:V.w,d:V.d,h:V.h,col:plateCol(OR,.16),edge:OR,ew:2.5,hl:!full});
@@ -607,6 +607,9 @@
         var d=mk('circle',{r:6,fill:GR,stroke:'#fff','stroke-width':1.5,'class':'gdot'},g);
         d.style.animationDelay=(10.9+k*1.2)+'s,'+(10.9+k*1.2)+'s';
       }
+      /* 「中から外へは通れる」の札（以前は左の本文にあった凡例。緑の流れと同じ時刻に出る） */
+      var un=o.p(NET[0],NET[1],NET[2]);
+      text(g,add(un,0,80),'中から外へ：通れる',{fs:FS,bold:true,anchor:'middle',fill:GR});
       /* 6) NAT Gateway（パブリックサブネットの中） */
       g=lv(svg,6,4.5,PU); o.box(g,{x:NT.x,y:NT.y,z:NT.z,w:NT.w,d:NT.d,h:NT.h,col:solidCol(PU),edge:'#e6d7ff',hl:true});
       /* 7) IGW の門（VPC の手前の縁） */
@@ -623,12 +626,12 @@
       travel('mvR',sp2,0,50);
       mk('circle',{r:6,fill:RD,stroke:'#fff','stroke-width':1.5,'class':'rdot'},g);
       var xm=text(g,add(sp2[1],0,9),'✕',{fs:28,bold:true,anchor:'middle',fill:RD,cls:'xm'});
-      text(g,add(sp2[1],-62,44),'外から直接は入れない',{fs:16,bold:true,anchor:'middle',fill:RD});
+      text(g,add(sp2[1],-62,46),'外から直接は入れない',{fs:FS,bold:true,anchor:'middle',fill:RD});
       /* 10) インターネット（VPC の外に浮かぶ印） */
       var u=o.p(NET[0],NET[1],NET[2]);
       g=lv(svg,5,1.5); mk('circle',{cx:f1(u[0]),cy:f1(u[1]),r:24,fill:'#172233',stroke:SUB,'stroke-width':2},g);
       text(g,add(u,0,8),'🌐',{fs:22,anchor:'middle'});
-      text(g,add(u,0,48),'インターネット',{fs:16,anchor:'middle',fill:SUB});
+      text(g,add(u,0,50),'インターネット',{fs:FS,anchor:'middle',fill:SUB});
     }
 
     /* 11) ラベル（最後に描くので何にも隠れない） */
@@ -636,41 +639,41 @@
       g=lv(svg,1,T.v+.3);
       a=o.p(4,56,10); leader(g,add(a,-10,-42),a);
       text(g,add(a,-14,-72),'VPC',{fs:20,bold:true,anchor:'end',fill:OR});
-      text(g,add(a,-14,-46),'＝ 会社の社内ネットワーク全体',{fs:16,anchor:'end',fill:OR});
+      text(g,add(a,-14,-46),'＝ 会社の社内ネットワーク全体',{fs:FS,anchor:'end',fill:OR});
       g=lv(svg,2,T.s+.3);
       var p1=o.p(110,40,17), p2=o.p(215,22,17), lb=[70,-60];
       leader(g,[lb[0]+30,lb[1]+8],p1); leader(g,[lb[0]+150,lb[1]+8],p2);
       text(g,add(lb,0,-30),'サブネット',{fs:20,bold:true});
-      text(g,add(lb,0,-4),'＝ フロア・部署ごとのLAN',{fs:16});
+      text(g,add(lb,0,-4),'＝ フロア・部署ごとのLAN',{fs:FS});
       /* パブリック／プライベートの名前と例えは、板の上に水平に置く（6 では板の上に他の物がない） */
       g=lv(svg,3,T.pub+.3);
       a=o.p(PUB.x+PUB.w/2,PUB.y+PUB.d/2,17);
-      text(g,add(a,0,-19),'パブリックサブネット',{fs:18,bold:true,anchor:'middle',fill:GR});
-      text(g,add(a,0,5),'受付・応接室',{fs:16,anchor:'middle'});
-      text(g,add(a,0,29),'（外部からアクセス可）',{fs:16,anchor:'middle'});
+      text(g,add(a,0,-22),'パブリックサブネット',{fs:19,bold:true,anchor:'middle',fill:GR});
+      text(g,add(a,0,4),'受付・応接室',{fs:FS,anchor:'middle'});
+      text(g,add(a,0,30),'（外部からアクセス可）',{fs:FS,anchor:'middle'});
       g=lv(svg,4,T.pri+.3);
       a=o.p(PRI.x+PRI.w/2,PRI.y+PRI.d/2,17);
-      text(g,add(a,0,-19),'プライベートサブネット',{fs:18,bold:true,anchor:'middle',fill:BL});
-      text(g,add(a,0,5),'サーバー室・金庫室',{fs:16,anchor:'middle'});
-      text(g,add(a,0,29),'（外部からアクセス不可）',{fs:16,anchor:'middle'});
+      text(g,add(a,0,-22),'プライベートサブネット',{fs:19,bold:true,anchor:'middle',fill:BL});
+      text(g,add(a,0,4),'サーバー室・金庫室',{fs:FS,anchor:'middle'});
+      text(g,add(a,0,30),'（外部からアクセス不可）',{fs:FS,anchor:'middle'});
     } else {
       g=lv(svg,1,.5);
       a=o.p(V.x+V.w,20,10); leader(g,a,add(a,22,0));
       text(g,add(a,28,7),'VPC',{fs:20,bold:true,fill:OR});
-      a=o.p(60,40,17); text(g,add(a,0,6),'パブリック',{fs:17,bold:true,anchor:'middle',fill:GR});
-      a=o.p(250,30,17); text(g,add(a,0,6),'プライベート',{fs:17,bold:true,anchor:'middle',fill:BL});
-      a=o.p(SV.x,SV.y,SV.z+SV.h); text(g,add(a,0,-12),'サーバー',{fs:16,bold:true,anchor:'middle'});
+      a=o.p(60,40,17); text(g,add(a,0,6),'パブリック',{fs:FS,bold:true,anchor:'middle',fill:GR});
+      a=o.p(250,30,17); text(g,add(a,0,6),'プライベート',{fs:FS,bold:true,anchor:'middle',fill:BL});
+      a=o.p(SV.x,SV.y,SV.z+SV.h); text(g,add(a,0,-12),'サーバー',{fs:FS,bold:true,anchor:'middle'});
       /* IGW・NAT は線が込み合う場所なので、下地付きの札にする */
       g=lv(svg,5,1.8,OR); a=o.p(GT.x,GT.y+GT.d,GT.z+30);
-      pill(g,add(a,-96,-16),'IGW（正面玄関）',{fs:15,stroke:OR,fill:OR,hl:true});
+      pill(g,add(a,-104,-16),'IGW（正面玄関）',{fs:FP,stroke:OR,fill:OR,hl:true});
       g=lv(svg,6,4.8,PU); a=o.p(NT.x,NT.y,NT.z+NT.h);
-      pill(g,add(a,-24,-26),'NAT Gateway',{fs:15,stroke:PU,fill:PU,hl:true});
+      pill(g,add(a,-24,-28),'NAT Gateway',{fs:FP,stroke:PU,fill:PU,hl:true});
       /* ルートテーブル：各サブネットに付いた小さな札（パブリックは右上、プライベートは右下の外側） */
       g=lv(svg,7,7.8,SUB);
       a=o.p(PUB.x+PUB.w,PUB.y+30,17); var c1=add(a,56,-62); leader(g,add(c1,-30,12),a);
-      pill(g,c1,'📋 ルートテーブル',{fs:15,stroke:SUB,hl:true});
+      pill(g,c1,'📋 ルートテーブル',{fs:FP,stroke:SUB,hl:true});
       a=o.p(PRI.x+PRI.w,PRI.y+140,17); var c2=add(a,110,52); leader(g,add(c2,-50,-12),a);
-      pill(g,c2,'📋 ルートテーブル',{fs:15,stroke:SUB,hl:true});
+      pill(g,c2,'📋 ルートテーブル',{fs:FP,stroke:SUB,hl:true});
     }
   }
 
@@ -756,14 +759,16 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });

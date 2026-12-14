@@ -36,7 +36,7 @@
   b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)}
   .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
     padding:16px 20px;font-size:21px;line-height:1.6}
-  .why span{display:block;color:var(--accent);font-weight:700;font-size:17px;margin-bottom:4px}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
 
   /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
   .r{opacity:0}
@@ -67,7 +67,7 @@
   .azcol{width:430px;flex:none}
   .azslide .note{margin-top:0}
   .azslide .why{margin-top:18px}
-  .azscene{flex:1;min-width:0;align-self:stretch;margin-right:-40px;display:flex}  /* 右の余白にも少し広げて図を大きく */
+  .azscene{flex:1;min-width:0;align-self:stretch;display:flex}  /* 図は本文と同じ幅（右の余白）の内側に収める */
   #azs{display:block;width:100%;height:100%;overflow:visible}
   #azs text{fill:var(--text);font-family:inherit}
   #azs .rlabel{fill:var(--sub)}
@@ -93,10 +93,10 @@
   .split{display:flex;gap:20px;height:100%}
   .split .txt{width:460px;flex:none}
   .split .txt h1{font-size:36px;margin-bottom:20px}
-  .split .txt ul.pts{font-size:21px}
+  .split .txt ul.pts{font-size:22px}
   .split .txt ul.pts li{margin-bottom:10px}
-  .split .txt .why{font-size:19px;margin-top:14px;padding:13px 18px}
-  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  .split .txt .why{font-size:20px;margin-top:14px;padding:13px 18px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center}  /* 図は本文と同じ幅（右の余白）の内側に収める */
   #dg{width:100%;height:100%;max-height:570px}
   #dg text{fill:var(--text);font-family:inherit}
   #dg [data-lv]{opacity:0}
@@ -113,14 +113,14 @@
   ol.steps li i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:#111;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:19px}
 
   /* まとめ表 */
-  table{width:100%;border-collapse:collapse;font-size:21px}
-  td,th{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left}
-  th{color:var(--sub);font-weight:400;font-size:17px}
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:9px 14px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--sub);font-weight:400;font-size:18px}
   td:first-child{font-weight:700;color:var(--accent);white-space:nowrap}
   .exam{display:flex;gap:16px;margin-top:20px}
-  .exam div{flex:1;background:var(--panel);border-radius:10px;padding:14px 16px;font-size:18px;line-height:1.5}
-  .exam div b{display:block;color:var(--green);font-size:20px;margin-top:4px}
-  .exam-h{margin-top:20px;color:var(--sub);font-size:18px}
+  .exam div{flex:1;background:var(--panel);border-radius:10px;padding:12px 16px;font-size:20px;line-height:1.45}
+  .exam div b{display:block;color:var(--green);font-size:22px;margin-top:4px}
+  .exam-h{margin-top:18px;color:var(--sub);font-size:22px}
 
   /* 操作バー */
   #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
@@ -364,7 +364,6 @@
     if(hid) svg.style.display='none';
   }
   Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
-  Iso.prototype.path=function(list){ return 'M'+this.pts(list).split(' ').join(' L'); };
   /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
   Iso.prototype.box=function(par,b){
     var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
@@ -390,6 +389,15 @@
   function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
   function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
   function mid(a,b,t){ return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]; }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+  /* 動く点：画面座標の折れ線 pts に沿って一定の速さで進む @keyframes を作る（CSS なので一時停止・速さの切り替えに従う） */
+  var dyn=[];
+  function travel(name,pts){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    pts.forEach(function(p,i){ s+=(100*L[i]/tot).toFixed(2)+'%{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; });
+    dyn.push(s+'}');
+  }
 
   /* ---------- A. 共有の構成図（スライド4〜9） ---------- */
   function buildDiagram(svg){
@@ -422,8 +430,7 @@
     /* 3) EC2→RDS の流れ（EC2 の裏から出るので EC2 より先に描き、EC2 に隠れるようにする） */
     var f=G(6), pRds=[[ec2F[0],EC2.y,46],rdsF];
     mk('polyline',{'class':'flow',points:o.pts(pRds),fill:'none',stroke:'#fff','stroke-width':2.5},f);
-    var dot=mk('circle',{r:6,fill:BL,stroke:'#fff','stroke-width':1.5},f);
-    mk('animateMotion',{dur:'1.6s',repeatCount:'indefinite',path:o.path(pRds)},dot);
+    mk('circle',{r:6,fill:BL,stroke:'#fff','stroke-width':1.5,'class':'dot dR'},f); travel('mvR1',sp(o,pRds));
     /* 4) EC2（パブリックサブネットの上に立つ） */
     g=G(2,GR); o.box(g,{x:EC2.x,y:EC2.y,z:EC2.z,w:EC2.w,d:EC2.d,h:EC2.h,col:solidCol(GR),edge:'#c9f5df',hl:true});
     /* 5) IAM：EC2→S3 の点線（S3 の裏側の面に届くので S3 より先に描く） */
@@ -431,8 +438,7 @@
     g=G(5,OR); mk('polyline',{points:o.pts(pIam),fill:'none',stroke:OR,'stroke-width':2.5,'stroke-dasharray':'6 6'},g);
     var pS3=[[ec2R[0],ec2R[1]+8,32],[s3L[0],s3L[1]+8,24]];
     f=G(6); mk('polyline',{'class':'flow',points:o.pts(pS3),fill:'none',stroke:'#fff','stroke-width':2.5},f);
-    dot=mk('circle',{r:6,fill:PU,stroke:'#fff','stroke-width':1.5},f);
-    mk('animateMotion',{dur:'1.6s',repeatCount:'indefinite',path:o.path(pS3)},dot);
+    mk('circle',{r:6,fill:PU,stroke:'#fff','stroke-width':1.5,'class':'dot dS'},f); travel('mvS1',sp(o,pS3));
     /* 6) IGW の門（VPC の手前の縁） */
     g=G(1,OR); var gc=solidCol(OR);
     o.box(g,{x:GT.x,y:GT.y,z:GT.z,w:8,d:GT.d,h:32,col:gc});
@@ -443,8 +449,7 @@
     /* 8) 利用者 → IGW → EC2 の流れ */
     var pIn=[USER,gate,ec2F];
     f=G(6); mk('polyline',{'class':'flow',points:o.pts(pIn),fill:'none',stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round'},f);
-    dot=mk('circle',{r:6,fill:'#fff'},f);
-    mk('animateMotion',{dur:'1.6s',repeatCount:'indefinite',path:o.path(pIn)},dot);
+    mk('circle',{r:6,fill:'#fff','class':'dot dI'},f); travel('mvI1',sp(o,pIn));
     /* 9) 利用者（リージョンの外に浮かぶ印） */
     var u=o.p(USER[0],USER[1],USER[2]);
     g=G(1); mk('circle',{cx:f1(u[0]),cy:f1(u[1]),r:19,fill:'#172233',stroke:SUB,'stroke-width':2},g);
@@ -452,22 +457,23 @@
 
     /* 10) ラベル（最後に描くので何にも隠れない） */
     g=G(1);
-    /* 名前ラベル(EC2/RDS/S3/VPC)=16、補助ラベル=13（表示倍率が約1.2倍になるので、画面上はおよそ19px／16px） */
-    text(g,add(u,0,35),'利用者',{fs:13,anchor:'middle',fill:SUB});
-    text(g,add(u,0,55),'（インターネット）',{fs:13,anchor:'middle',fill:SUB});
-    var a=o.p(V.x+4,V.y+104,V.z+V.h); leader(g,add(a,-36,-22),a); text(g,add(a,-40,-20),'VPC',{fs:16,bold:true,anchor:'end',fill:OR});
-    a=o.p(PRI.x+180,PRI.y+4,PRI.z+PRI.h); leader(g,add(a,22,-70),a); text(g,add(a,22,-74),'プライベートサブネット',{fs:13,fill:BL});
-    a=o.p(PUB.x+170,PUB.y+PUB.d,PUB.z+PUB.h); leader(g,a,add(a,4,44)); text(g,add(a,4,60),'パブリックサブネット',{fs:13,anchor:'middle',fill:GR});
-    a=o.p(R.x+R.w,R.y+70,R.z); text(g,add(a,40,30),'東京リージョン',{fs:13,anchor:'end',fill:SUB});
+    /* 名前ラベル(EC2/RDS/S3/VPC)=FN、補助ラベル=FS（図の表示倍率は約1.2倍。画面上で 名前≧21px／補助≧18px になる大きさ） */
+    var FN=17.5, FS=15.5;
+    text(g,add(u,0,38),'利用者',{fs:FS,anchor:'middle',fill:SUB});
+    text(g,add(u,0,60),'（インターネット）',{fs:FS,anchor:'middle',fill:SUB});
+    var a=o.p(V.x+4,V.y+104,V.z+V.h); leader(g,add(a,-36,-22),a); text(g,add(a,-40,-20),'VPC',{fs:FN,bold:true,anchor:'end',fill:OR});
+    a=o.p(PRI.x+180,PRI.y+4,PRI.z+PRI.h); leader(g,add(a,22,-70),a); text(g,add(a,22,-74),'プライベートサブネット',{fs:FS,fill:BL});
+    a=o.p(PUB.x+170,PUB.y+PUB.d,PUB.z+PUB.h); leader(g,a,add(a,4,44)); text(g,add(a,4,62),'パブリックサブネット',{fs:FS,anchor:'middle',fill:GR});
+    a=o.p(R.x+R.w,R.y+70,R.z); text(g,add(a,40,32),'東京リージョン',{fs:FS,anchor:'end',fill:SUB});
     /* IGW は線が込み合う場所なので、下地付きの小さな札にして読みやすくする */
-    a=o.p(GT.x,GT.y+GT.d,GT.z+22); var ig=add(a,-30,0);
-    pillRect(g,ig,42,22,{stroke:OR}); text(g,add(ig,0,4.5),'IGW',{fs:13,bold:true,anchor:'middle',fill:OR});
-    g=G(2); a=o.p(EC2.x,EC2.y,EC2.z+EC2.h); text(g,add(a,0,-12),'🖥️ EC2',{fs:16,bold:true,anchor:'middle'});   /* EC2 の真上 */
-    g=G(3); a=o.p(RDS.x+RDS.w,RDS.y,RDS.z+24); text(g,add(a,10,6),'🗄️ RDS',{fs:16,bold:true});
-    g=G(4); a=o.p(S3.x+S3.w,S3.y,S3.z+S3.h/2); text(g,add(a,10,6),'🪣 S3',{fs:16,bold:true});
+    a=o.p(GT.x,GT.y+GT.d,GT.z+22); var ig=add(a,-32,0);
+    pillRect(g,ig,tw('IGW',FS)+18,26,{stroke:OR}); text(g,add(ig,0,5.5),'IGW',{fs:FS,bold:true,anchor:'middle',fill:OR});
+    g=G(2); a=o.p(EC2.x,EC2.y,EC2.z+EC2.h); text(g,add(a,0,-12),'🖥️ EC2',{fs:FN,bold:true,anchor:'middle'});   /* EC2 の真上 */
+    g=G(3); a=o.p(RDS.x+RDS.w,RDS.y,RDS.z+24); text(g,add(a,10,6),'🗄️ RDS',{fs:FN,bold:true});
+    g=G(4); a=o.p(S3.x+S3.w,S3.y,S3.z+S3.h/2); text(g,add(a,10,6),'🪣 S3',{fs:FN,bold:true});
     /* IAM ロールの札：点線の上に置く */
-    g=G(5,OR); var m=mid(pIam[0],pIam[1],.5), mp=o.p(m[0],m[1],m[2]), lbl='🔑 IAMロール', w=tw(lbl,13)+18;
-    pillRect(g,mp,w,25,{stroke:OR,hl:true}); text(g,add(mp,0,4.5),lbl,{fs:13,bold:true,anchor:'middle'});
+    g=G(5,OR); var m=mid(pIam[0],pIam[1],.5), mp=o.p(m[0],m[1],m[2]), lbl='🔑 IAMロール', w=tw(lbl,FS)+18;
+    pillRect(g,mp,w,28,{stroke:OR,hl:true}); text(g,add(mp,0,5.5),lbl,{fs:FS,bold:true,anchor:'middle'});
     fitView(svg,6);
   }
 
@@ -509,6 +515,11 @@
 
   buildDiagram(document.getElementById('dg'));
   buildAZ(document.getElementById('azs'));
+  /* 9 の動く点（図は表示中のスライドの枠に移るので .slide.active の下でだけ動く＝入り直すと最初から） */
+  dyn.push('.slide.active #dg .dR{animation:mvR1 1.6s linear infinite}');
+  dyn.push('.slide.active #dg .dS{animation:mvS1 1.6s linear infinite}');
+  dyn.push('.slide.active #dg .dI{animation:mvI1 1.6s linear infinite}');
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
 })();
 </script>
 <script>
@@ -549,8 +560,6 @@
     var lv=+slides[i].dataset.lv||0;
     if(lv){
       slides[i].querySelector('.slot').appendChild(dg); dg.style.display='';
-      /* 一時停止中に入ったときも、動く点を経路の上に置く（SMIL は止まっていると一度も位置が計算されない） */
-      if(!playing) dg.setCurrentTime(dg.getCurrentTime());
       [].forEach.call(dg.querySelectorAll('[data-lv]'),function(g){
         var v=+g.dataset.lv;
         g.classList.toggle('on', v<=lv);
@@ -572,7 +581,6 @@
   }
   function setPlaying(p){
     playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
-    if(p) dg.unpauseAnimations(); else dg.pauseAnimations();   /* 図の中の動く点（SMIL）も止める */
   }
   function toggle(){
     if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
@@ -593,14 +601,16 @@
 
   document.getElementById('prev').onclick=function(){show(i-1)};
   document.getElementById('next').onclick=function(){show(i+1)};
-  document.getElementById('restart').onclick=function(){show(0);setPlaying(true)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
     else if(e.key==='ArrowLeft') show(i-1);
-    else if(e.key==='r'||e.key==='R'){show(0);setPlaying(true)}
+    else if(e.key==='r'||e.key==='R') restart();
   });
   addEventListener('resize',fit);
   addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
