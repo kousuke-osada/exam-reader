@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>スロットリングと流量の平準化（SAA Domain 4 T11）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（T11：スロットリングと流量の平準化）の部品 ===== */
+  /* 色：SQS（並ばせる）＝紫、API Gateway＝ピンク、Lambda＝オレンジ、後ろの処理・DB＝青、札（トークン）＝金、断る＝赤、待つ＝ティール */
+  :root{--sqs:#b78cff; --apg:#ff7ab8; --lam:#ff9900; --db:#4da3ff; --tok:#ffd27a; --wt:#2ec4b6}
+  b.y{color:#ffd27a} b.pk{color:var(--apg)} b.sq{color:var(--sqs)} b.wt{color:var(--wt)}
+  ul.terms li.pk{border-left-color:var(--apg)} ul.terms li.y{border-left-color:#ffd27a} ul.terms li.sq{border-left-color:var(--sqs)}
+  ul.terms li.pk b{color:#ffb3d6} ul.terms li.y b{color:#ffd27a}
+  ul.terms li em.bal{text-wrap:balance}
+  .why.caut{border-left-color:#ffd27a} .why.caut span{color:#ffd27a}
+  .exm{display:inline-block;border:2px solid #ffd27a;color:#ffd27a;border-radius:6px;padding:0 8px;font-size:18px;line-height:24px;font-weight:700;margin-right:10px;vertical-align:2px}
+
+  /* 平面の図：左端から伸びる棒・その場で出る */
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw .9s ease-out var(--a) both}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  /* 飛んでいった札は、着いたらそのまま残る */
+  @keyframes stay{0%,100%{opacity:1}}
+  .iso .kd{opacity:0}
+
+  /* 2. ピークに合わせると遊ぶ */
+  .ex2{font-size:22px;font-weight:700;color:var(--sub);margin:-4px 0 6px}
+  .ex2 b{color:var(--text)}
+
+  /* 3. SQSで受けて、毎秒150件で処理する（計算の札） */
+  .ex3{font-size:22px;font-weight:700;color:var(--sub);line-height:1.4;margin-top:-6px}
+  .c3s{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .c3{background:#131d2b;border:1px solid var(--line);border-left:5px solid var(--sqs);border-radius:10px;padding:4px 14px 6px}
+  .c3 b{display:block;font-size:20px;color:#d9c4ff;line-height:1.4}
+  .c3 span{display:block;font-size:22px;font-weight:700;line-height:1.4;white-space:nowrap}
+  .c3 em{font-style:normal;color:#ffc266}
+  .c3.lt{border-left-color:#ffd27a} .c3.lt b{color:#ffd27a}
+
+  /* 4. 得るもの・払うもの */
+  .tr4{display:flex;gap:14px;align-items:stretch}
+  .tc4{flex:1;min-width:0;background:#131d2b;border:1px solid var(--line);border-top:6px solid var(--c);border-radius:12px;padding:12px 20px;display:flex;gap:16px;align-items:center}
+  .tc4 svg{flex:none}
+  .tc4 h3{font-size:24px;color:var(--c);margin-bottom:4px}
+  .tc4 p{font-size:24px;font-weight:700;line-height:1.45}
+  .tc4 small{display:block;font-size:20px;color:var(--sub);font-weight:700;margin-top:4px}
+  .tc4 .hand4{transform-box:view-box;transform-origin:52px 52px}
+  .slide.active .tc4 .hand4{animation:spin4 4s linear infinite}
+  @keyframes spin4{to{transform:rotate(360deg)}}
+  .vs4{align-self:center;font-size:24px;font-weight:700;color:var(--sub);flex:none}
+  .cs4{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+  .law .an.w4{width:520px;font-size:24px}
+  .law .an.rd4{border-color:var(--red);background:rgba(255,93,93,.12);color:#ff8a8a}
+  .law .an.rd4 small{color:var(--text)}
+
+  /* 6. 4段の上限 */
+  .slide.active .fsv .lit6{animation:lit6 .6s var(--a) forwards}
+  @keyframes lit6{to{stroke:#ffd27a;fill:rgba(255,210,122,.1)}}
+
+  /* 7. 使用量プランのメーター */
+  .fsv .ndl{transform-box:view-box}
+  .slide.active .fsv .swg{animation:swg 2.4s ease-in-out var(--a) infinite}
+  @keyframes swg{0%,100%{transform:rotate(-58deg)}50%{transform:rotate(-8deg)}}
+  .fsv .qfill{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .qfill{animation:qfill var(--q) linear var(--a) both}
+  @keyframes qfill{from{transform:scaleX(0)}to{transform:scaleX(var(--s))}}
+
+  /* 8. 目安であって、厳密な上限ではない */
+  .bh8{background:#2a2414;border:2px solid #ffd27a;border-radius:14px;padding:12px 24px}
+  .bh8 h2{font-size:32px;line-height:1.35}
+  .bh8 h2 b{color:#ffd27a}
+  .bh8 p{font-size:22px;font-weight:700;color:#e6dcc4;margin-top:4px;line-height:1.45}
+  .rw8{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+  .r8{display:flex;align-items:center}
+  .r8 .ng{flex:none;width:470px;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:23px;font-weight:700;line-height:1.4;display:flex;gap:10px;align-items:center}
+  .r8 .ng i{font-style:normal;color:var(--red);flex:none;font-size:26px;opacity:0}
+  .slide.active .r8 .ng i{animation:show .3s var(--a) forwards}
+  .r8 .ng .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .r8 .ng .tx{animation:stk .6s var(--a) forwards}
+  .r8 .ka{flex:none;width:54px;height:4px;margin:0 16px 0 12px;background:var(--green);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .r8 .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--green);border-right:0}
+  .slide.active .r8 .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .r8 .ok{flex:1;min-width:0;border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:12px;padding:8px 16px;font-size:23px;font-weight:700;line-height:1.4;opacity:0}
+  .r8 .ok i{font-style:normal;color:var(--green);margin-right:10px}
+  .r8 .ok b{color:#8ff0c0}
+  .slide.active .r8 .ok{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+
+  /* 9. 断る・並ばせる・待つ の表 */
+  table.t9{font-size:20px;table-layout:fixed}
+  table.t9 th{font-size:20px;color:var(--sub);font-weight:700;padding:6px 12px;vertical-align:bottom}
+  table.t9 th:first-child{font-size:20px;font-weight:700}
+  table.t9 td{padding:7px 12px;line-height:1.38;font-weight:700}
+  table.t9 td:first-child{white-space:normal;width:auto;font-size:21px}
+  table.t9 td:first-child small{display:block;font-size:18px;color:var(--sub)}
+  table.t9 tr.k1 td:first-child,table.t9 tr.k2 td:first-child{color:var(--apg)}
+  table.t9 tr.k3 td:first-child{color:var(--sqs)} table.t9 tr.k4 td:first-child{color:var(--lam)}
+  .hk{border-radius:4px;padding:0 3px}
+  .slide.active .hk.rf{animation:hkr .6s var(--h) forwards} @keyframes hkr{to{background:rgba(255,93,93,.25);color:#ffb0b0}}
+  .slide.active .hk.qu{animation:hkq .6s var(--h) forwards} @keyframes hkq{to{background:rgba(183,140,255,.28);color:#e2d2ff}}
+  .slide.active .hk.wa{animation:hkw .6s var(--h) forwards} @keyframes hkw{to{background:rgba(46,196,182,.28);color:#a6f3ea}}
+
+  /* 10. Lambdaの最大同時実行数 */
+  .lay10{display:flex;gap:22px;align-items:flex-start}
+  .lay10 .fsv{width:780px;flex:none}
+  .nt10{flex:1;min-width:0;background:#2a2414;border:2px solid #ffd27a;border-radius:14px;padding:12px 18px}
+  .nt10 h3{font-size:22px;color:#ffd27a;margin-bottom:6px}
+  .nt10 p{font-size:22px;font-weight:700;line-height:1.5}
+  .nt10 p+p{margin-top:8px}
+  .nt10 b{color:#ffd27a}
+  .slide.active .fsv .hot{animation:hot .8s var(--a) forwards}
+  @keyframes hot{to{fill:#5a1f27;stroke:#ff5d5d}}
+  .slide.active .fsv .shk{animation:shk .5s ease-in-out var(--a) 6}
+  @keyframes shk{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+  /* 12. まとめ */
+  .sum61 .sm{font-size:24px}
+  .end12{display:flex;margin-top:22px}
+  .end12 div{border:2px solid var(--accent);border-radius:12px;padding:12px 24px;font-size:24px;font-weight:700}
+  .end12 div b{color:var(--accent);margin-right:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 4 ｜ T11</div>
+    <h1 class="r" style="--d:.3s;font-size:72px">スロットリングと流量の平準化</h1>
+    <p class="r" style="--d:.9s">断るか、並ばせるか</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">ピークに合わせない</div><div class="r" style="--d:2.1s">API Gatewayのスロットリング</div>
+      <div class="r" style="--d:2.4s">使用量プラン</div><div class="r" style="--d:2.7s">SQS</div>
+      <div class="r" style="--d:3s">Lambdaの最大同時実行数</div>
+    </div>
+    <p class="src r" style="--d:3.6s">対応：SAA_Domain4_CostOptimization.md T11</p>
+  </section>
+
+  <!-- 2 ピークに合わせると、ふだんは遊んでいる -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">T11 ｜ Step 1 なぜ費用の話になるのか</div>
+    <h1 class="r h1s" style="--d:.3s">ピークに合わせると、ふだんは遊んでいる</h1>
+    <p class="ex2 r" style="--d:.8s"><span class="exm">例</span>ふだんは <b>毎秒50件</b>。1日に1回だけ、<b>10分間 毎秒300件</b> が来る</p>
+    <svg class="fsv r" style="--d:1s" viewBox="0 0 1152 296" height="296" xmlns="http://www.w3.org/2000/svg" aria-label="例のグラフ。届く件数はふだん毎秒50件で平らに続き、1日に1回だけ10分間、毎秒300件に跳ね上がる。後ろの処理をピークに合わせて毎秒300件の大きさで用意すると、50件から300件の間の広い部分が、遊んでいるのに払う部分として斜線で塗られる。右に、ふだんの使用率は50÷300で約17%と出る">
+      <defs>
+        <pattern id="hatch2" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="14" height="14" fill="rgba(255,93,93,.07)"/><line x1="0" y1="0" x2="0" y2="14" stroke="#ff5d5d" stroke-opacity=".5" stroke-width="5"/></pattern>
+      </defs>
+      <!-- 軸 -->
+      <g class="ap" style="--a:1.2s">
+        <line x1="120" y1="20" x2="120" y2="262" stroke="#5a7090" stroke-width="3"/>
+        <line x1="120" y1="262" x2="806" y2="262" stroke="#5a7090" stroke-width="3"/>
+        <path d="M822,262 L806,254 L806,270 Z" fill="#5a7090"/>
+        <text x="820" y="292" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">時間（1日）</text>
+        <text x="110" y="234" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">毎秒50件</text>
+        <text x="110" y="59" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">毎秒300件</text>
+        <line x1="114" y1="227" x2="126" y2="227" stroke="#5a7090" stroke-width="3"/><line x1="114" y1="52" x2="126" y2="52" stroke="#5a7090" stroke-width="3"/>
+      </g>
+      <!-- ふだん使う分（緑） -->
+      <g class="ap" style="--a:13.4s">
+        <polygon points="120,262 120,227 500,227 500,52 550,52 550,227 800,227 800,262" fill="rgba(62,207,142,.24)"/>
+        <text x="310" y="252" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0c0">実際に使う分</text>
+      </g>
+      <!-- 遊んでいるのに払う（斜線） -->
+      <g class="ap" style="--a:10s">
+        <rect x="122" y="54" width="376" height="171" fill="url(#hatch2)"/><rect x="552" y="54" width="246" height="171" fill="url(#hatch2)"/>
+      </g>
+      <g class="pop" style="--a:11s"><rect x="190" y="118" width="240" height="44" rx="22" fill="#2a1a20" stroke="#ff5d5d" stroke-width="2.5"/>
+        <text x="310" y="148" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">遊んでいるのに払う</text></g>
+      <g class="pop" style="--a:11.6s"><rect x="560" y="118" width="230" height="44" rx="22" fill="#2a1a20" stroke="#ff5d5d" stroke-width="2.5"/>
+        <text x="675" y="148" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">遊んでいるのに払う</text></g>
+      <!-- 届く件数 -->
+      <g class="ap" style="--a:1.6s"><path class="draw" style="--a:1.6s;animation-duration:3.4s" pathLength="1" d="M120,227 H500 V52 H550 V227 H800" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/></g>
+      <text class="ap" style="--a:4.2s" x="525" y="36" font-size="20" font-weight="700" text-anchor="middle">10分間 毎秒300件</text>
+      <!-- ピークに合わせた大きさ -->
+      <g class="ap" style="--a:7s">
+        <line x1="120" y1="52" x2="800" y2="52" stroke="#ff9900" stroke-width="4" stroke-dasharray="12 7"/>
+        <text x="130" y="38" font-size="20" font-weight="700" style="fill:#ffc266">後ろをピークに合わせて用意</text>
+      </g>
+      <g class="ap" style="--a:7.2s"><rect class="glw" style="--a:7.2s" x="120" y="49" width="680" height="6" rx="3" fill="none" stroke="#ff9900" stroke-width="2"/></g>
+      <!-- ふだんの使用率 -->
+      <g class="ap" style="--a:16s"><rect x="852" y="40" width="300" height="222" rx="14" fill="#131d2b" stroke="#2c3d55" stroke-width="2"/>
+        <text x="1002" y="80" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">ふだんの使用率</text></g>
+      <text class="ap" style="--a:17s" x="1002" y="134" font-size="34" font-weight="700" text-anchor="middle">50 ÷ 300</text>
+      <text class="pop" style="--a:18.4s;fill:#ffc266" x="1002" y="204" font-size="56" font-weight="700" text-anchor="middle">≒ 17%</text>
+      <g class="ap" style="--a:19.2s"><rect x="882" y="222" width="240" height="20" rx="10" fill="#2a3850"/></g>
+      <rect class="grx" style="--a:19.4s" x="882" y="222" width="40" height="20" rx="10" fill="#3ecf8e"/>
+    </svg>
+    <div class="why w14 r" style="--d:22s"><span>ここがポイント</span>ピークに合わせると、ふだんは大半が遊んでいるのに料金は払い続ける。流量を抑える・ならせば、後ろはふだんの量に近い大きさで済む。</div>
+  </section>
+
+  <!-- 3 SQSで受けて、毎秒150件で処理する（等角図） -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T11 ｜ Step 1 SQSで流量をならす</div>
+        <h1 class="r" style="--d:.3s">SQSで受けて、<br>毎秒150件で処理する</h1>
+        <p class="ex3 r" style="--d:.8s"><span class="exm">例</span>ふだん毎秒50件、<br>10分間だけ毎秒300件</p>
+        <div class="c3s">
+          <div class="c3 r" style="--d:16s"><b>ピークの10分間にたまる量</b><span>(300 − 150) × 600秒 ＝ <em>90,000件</em></span></div>
+          <div class="c3 r" style="--d:17.8s"><b>ピーク後に減っていく速さ</b><span>150 − 50 ＝ <em>毎秒100件</em></span></div>
+          <div class="c3 r" style="--d:20s"><b>たまった分がなくなるまで</b><span>90,000 ÷ 100 ＝ 900秒 ＝ <em>15分</em></span></div>
+          <div class="c3 lt r" style="--d:22.9s"><b>最後に並んだ1件が待つ時間</b><span>90,000 ÷ 150 ＝ 600秒 ＝ <em>10分</em></span></div>
+        </div>
+      </div>
+      <div class="slot"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="例の等角図。左上の利用者から届くリクエストの点が、SQSの細長い入れ物（キュー）に入り、右下の後ろの処理が毎秒150件の一定の速さで取り出して処理する。ふだんの毎秒50件のうちは入れ物は空のまま流れる。10分間の毎秒300件のピークでは、処理しきれない分が入れ物に列としてたまっていき、90,000件になる。ピークが終わると列は毎秒100件ずつ短くなり、15分で空になる。ピークの最後に並んだ黄色の1件は、10分待って処理される。最後は空の入れ物に、ピーク時の列の点線の跡が残る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 遅れを受け入れる代わりに、設備を小さくできる -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">T11 ｜ Step 1 流量をならす考え方</div>
+    <h1 class="r h1s" style="--d:.3s">遅れを受け入れる代わりに、設備を小さくできる</h1>
+    <div class="tr4">
+      <div class="tc4 r" style="--d:1.2s;--c:#3ecf8e">
+        <svg width="112" height="104" viewBox="0 0 112 104" xmlns="http://www.w3.org/2000/svg" aria-label="点線の高い箱（ピークの大きさ）の横に、半分の高さの緑の箱">
+          <rect x="4" y="4" width="46" height="96" rx="6" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-dasharray="7 5"/>
+          <rect x="62" y="52" width="46" height="48" rx="6" fill="rgba(62,207,142,.3)" stroke="#3ecf8e" stroke-width="3"/>
+        </svg>
+        <div><h3>得るもの</h3><p>後ろはピークの半分の大きさで済む</p><small><span class="exm">例</span>毎秒300件 → 毎秒150件</small></div>
+      </div>
+      <div class="vs4 r" style="--d:4s">代わりに</div>
+      <div class="tc4 r" style="--d:4.6s;--c:#ffb35c">
+        <svg width="104" height="104" viewBox="0 0 104 104" xmlns="http://www.w3.org/2000/svg" aria-label="時計">
+          <circle cx="52" cy="52" r="46" fill="#2a2414" stroke="#ffb35c" stroke-width="4"/>
+          <line x1="52" y1="52" x2="52" y2="24" stroke="#ffe0b0" stroke-width="5" stroke-linecap="round"/>
+          <line class="hand4" x1="52" y1="52" x2="76" y2="52" stroke="#ffb35c" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="52" cy="52" r="5" fill="#ffe0b0"/>
+        </svg>
+        <div><h3>払うもの <span class="exm">例</span></h3><p>ピーク後15分ほど列が残り、遅れは最大で10分ほど</p></div>
+      </div>
+    </div>
+    <div class="cs4">
+      <div class="law"><div class="q r" style="--d:8.6s">「すぐに結果を返さなくてよい」処理</div><div class="ka" style="--d:9.8s"></div><div class="an w4" style="--d:10.2s">ならせる</div></div>
+      <div class="law"><div class="q r" style="--d:12.6s">利用者が画面の前で待っている処理</div><div class="ka" style="--d:13.8s"></div><div class="an w4 rd4" style="--d:14.2s">待たせられない<small>→ 断る（スロットリング）か、後ろを増やす</small></div></div>
+    </div>
+    <div class="why r" style="--d:18.4s"><span>ここがポイント</span>待てる処理なら、遅れと引き換えに設備を小さくできる。待てない処理は、断るか後ろを増やすしかない。</div>
+  </section>
+
+  <!-- 5 トークンバケット（等角図） -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T11 ｜ Step 2 トークンバケット</div>
+        <h1 class="r" style="--d:.3s">トークンバケット：札が尽きたら断る</h1>
+        <ul class="terms">
+          <li class="y r" style="--d:2.4s"><b>札を一定の速さで補充</b><em>1秒あたり◯個。リクエスト1件ごとに札を1枚使う</em></li>
+          <li class="ng r" style="--d:13s"><b style="color:#ff8a8a">札が尽きたら 429 で断る</b><em>札が残っていれば、<br>一時的な集中（バースト）も通す</em></li>
+        </ul>
+        <div class="why r" style="--d:22s"><span>ここがポイント</span>札がある間はバーストも通し、尽きたら断る。後ろ（Lambda・DB）にピークが届かない。</div>
+      </div>
+      <div class="slot"><svg id="g5" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="等角図。中央にAPI Gatewayのバケツがあり、上の補充口から金色の札が一定の速さで1枚ずつ落ちてきて、バケツにたまる。左上の利用者から来るリクエストの点は、バケツで札を1枚使って金色になり、右下の後ろ（Lambda・DB）へ通る。急に大量のリクエストが来ると、札がどんどん減っていくが、札がある間は通る（バーストも通す）。札が尽きると、次のリクエストは赤くなって左へ跳ね返され、429 Too Many Requests の札が出る。そのあとも補充は続き、補充された1枚の分だけ通って、残りは断られる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 6 上限は4段 -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">T11 ｜ Step 2 4段の上限</div>
+    <h1 class="r h1s" style="--d:.3s">上限は4段：確かめる順番</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="上から下へ4つの門が並び、左の縦の道をリクエストの点が下りていくと、門が順に光る。1は使用量プランの、利用者（APIキー）ごと・メソッドごとの上限で自分で設定する。2はステージ・メソッドごとの上限で自分で設定する。3はアカウント全体の上限（リージョンごと）で、既定値があり引き上げ申請ができる。既定値は多くのリージョンで毎秒10,000リクエスト、バースト（札の最大数）5,000。4はAWS全体の上限で変えられない。下に、1は3を、2は4を超える値にはできないと出る">
+      <!-- 縦の道 -->
+      <g class="ap" style="--a:.8s">
+        <line x1="40" y1="0" x2="40" y2="314" stroke="#3a4e6b" stroke-width="4" stroke-dasharray="7 7"/>
+        <path d="M40,330 L31,312 L49,312 Z" fill="#3a4e6b"/>
+      </g>
+      <!-- 門の行 -->
+      <g class="ap" style="--a:1.2s"><rect class="lit6" style="--a:3s" x="90" y="0" width="1062" height="62" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="2.5"/>
+        <circle cx="126" cy="31" r="18" fill="#ff9900"/><text x="126" y="39" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text>
+        <text x="160" y="39" font-size="23" font-weight="700">使用量プランの、利用者（APIキー）ごと・メソッドごとの上限</text></g>
+      <g class="ap" style="--a:1.5s"><rect class="lit6" style="--a:6.6s" x="90" y="74" width="1062" height="62" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="2.5"/>
+        <circle cx="126" cy="105" r="18" fill="#ff9900"/><text x="126" y="113" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text>
+        <text x="160" y="113" font-size="23" font-weight="700">ステージ・メソッドごとの上限</text></g>
+      <g class="ap" style="--a:1.8s"><rect class="lit6" style="--a:10.2s" x="90" y="148" width="1062" height="100" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="2.5"/>
+        <circle cx="126" cy="179" r="18" fill="#ff9900"/><text x="126" y="187" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">3</text>
+        <text x="160" y="187" font-size="23" font-weight="700">アカウント全体の上限（リージョンごと）</text></g>
+      <g class="ap" style="--a:2.1s"><rect class="lit6" style="--a:16s" x="90" y="260" width="1062" height="62" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="2.5"/>
+        <circle cx="126" cy="291" r="18" fill="#ff9900"/><text x="126" y="299" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">4</text>
+        <text x="160" y="299" font-size="23" font-weight="700">AWS全体の上限</text></g>
+      <!-- 門（道をふさぐ棒） -->
+      <g class="ap" style="--a:1.2s" fill="#5a7090">
+        <rect class="lit6" style="--a:3s" x="16" y="27" width="48" height="8" rx="4"/>
+        <rect class="lit6" style="--a:6.6s" x="16" y="101" width="48" height="8" rx="4"/>
+        <rect class="lit6" style="--a:10.2s" x="16" y="175" width="48" height="8" rx="4"/>
+        <rect class="lit6" style="--a:16s" x="16" y="287" width="48" height="8" rx="4"/>
+      </g>
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="40,-14 40,31" data-anim=".7s ease-in 2.3s 1"/>
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="40,31 40,105" data-anim=".8s ease-in-out 5.8s 1"/>
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="40,105 40,179" data-anim=".8s ease-in-out 9.4s 1"/>
+      <circle class="dot" r="9" style="fill:#ffffff" data-path="40,179 40,291" data-anim=".9s ease-in-out 15.1s 1"/>
+      <!-- 誰が決めるか -->
+      <g font-size="20" font-weight="700" text-anchor="middle">
+        <g class="pop" style="--a:3.6s"><rect x="992" y="13" width="140" height="36" rx="18" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/><text x="1062" y="38" style="fill:#8ff0c0">自分で設定</text></g>
+        <g class="pop" style="--a:7.2s"><rect x="992" y="87" width="140" height="36" rx="18" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/><text x="1062" y="112" style="fill:#8ff0c0">自分で設定</text></g>
+        <g class="pop" style="--a:10.8s"><rect x="852" y="161" width="280" height="36" rx="18" fill="#16263a" stroke="#4da3ff" stroke-width="2"/><text x="992" y="186" style="fill:#9cccff">既定値あり・引き上げ申請可</text></g>
+        <g class="pop" style="--a:16.6s"><rect x="1000" y="273" width="132" height="36" rx="18" fill="#2a1a20" stroke="#ff5d5d" stroke-width="2"/><text x="1066" y="298" style="fill:#ff8a8a">変えられない</text></g>
+      </g>
+      <!-- ③の既定値 -->
+      <g class="pop" style="--a:12.4s"><rect x="156" y="206" width="760" height="34" rx="17" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+        <text x="536" y="230" font-size="20" font-weight="700" text-anchor="middle" style="fill:#cfe6ff">既定値：多くのリージョンで毎秒10,000リクエスト、バースト（札の最大数）5,000</text></g>
+      <!-- ①は③を、②は④を超えられない -->
+      <text class="ap" style="--a:19s;fill:#c9d5e3" x="90" y="346" font-size="20" font-weight="700">①はアカウント全体の上限（③）を、②はAWS全体の上限（④）を超える値にはできない</text>
+    </svg>
+    <div class="why w14 r" style="--d:22.4s"><span>ここがポイント</span>上から順に確かめる。自分で決められるのは①②。③は既定値があって申請で引き上げられ、④は変えられない。</div>
+  </section>
+
+  <!-- 7 使用量プラン -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">T11 ｜ Step 2 使用量プラン</div>
+    <h1 class="r h1s" style="--d:.3s">使用量プラン：利用者ごとに使える量を分ける</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="例。APIキーのカードが2枚。上は無料プラン（1日1,000回）、下は有料プラン（10万回）。それぞれに2つのメーターがある。1秒あたりの上限（スロットリング）の針と、1日・1週・1か月あたりの回数上限（クォータ）の棒。どちらのキーからもリクエストの点がAPI Gatewayへ流れ、回数の棒が伸びていく。無料プランの棒が1,000回に達して赤くなると、その後のリクエストは赤くなって断られる。有料プランの棒にはまだ余裕があり、点は通り続ける">
+      <!-- 見出し -->
+      <g class="ap" style="--a:1s" font-size="20" font-weight="700" text-anchor="middle">
+        <text x="470" y="22" style="fill:#ffb3d6">1秒あたりの上限</text><text x="470" y="48" style="fill:#ffb3d6">（スロットリング）</text>
+        <text x="820" y="22" style="fill:#ffd27a">1日・1週・1か月あたりの</text><text x="820" y="48" style="fill:#ffd27a">回数上限（クォータ）</text>
+      </g>
+      <!-- API Gateway -->
+      <g class="ap" style="--a:1.4s"><rect x="1030" y="66" width="122" height="274" rx="14" fill="#2a1a24" stroke="#ff7ab8" stroke-width="3"/>
+        <text x="1091" y="196" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">API</text>
+        <text x="1091" y="226" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">Gateway</text></g>
+      <!-- 行A：無料プラン -->
+      <g class="ap" style="--a:1.8s">
+        <rect x="0" y="66" width="290" height="130" rx="14" fill="#172233" stroke="#2ec4b6" stroke-width="2.5"/>
+        <g fill="none" stroke="#2ec4b6" stroke-width="4" stroke-linecap="round"><circle cx="38" cy="110" r="13"/><path d="M51,110 H84 M74,110 V121 M82,110 V118"/></g>
+        <text x="100" y="119" font-size="26" font-weight="700" style="fill:#8ff0e4">無料プラン</text>
+        <text x="24" y="172" font-size="22" font-weight="700"><tspan style="fill:#ffd27a">例</tspan>：1日1,000回</text>
+        <line x1="296" y1="188" x2="1026" y2="188" stroke="#3a4e6b" stroke-width="3" stroke-dasharray="7 7"/>
+      </g>
+      <!-- 行B：有料プラン -->
+      <g class="ap" style="--a:2.2s">
+        <rect x="0" y="210" width="290" height="130" rx="14" fill="#172233" stroke="#ffd27a" stroke-width="2.5"/>
+        <g fill="none" stroke="#ffd27a" stroke-width="4" stroke-linecap="round"><circle cx="38" cy="254" r="13"/><path d="M51,254 H84 M74,254 V265 M82,254 V262"/></g>
+        <text x="100" y="263" font-size="26" font-weight="700" style="fill:#ffd27a">有料プラン</text>
+        <text x="24" y="316" font-size="22" font-weight="700"><tspan style="fill:#ffd27a">例</tspan>：10万回</text>
+        <line x1="296" y1="332" x2="1026" y2="332" stroke="#3a4e6b" stroke-width="3" stroke-dasharray="7 7"/>
+      </g>
+      <!-- 針のメーター（1秒あたり） -->
+      <g class="ap" style="--a:2.6s">
+        <path d="M416,162 A54,54 0 0 1 524,162" fill="none" stroke="#2a3850" stroke-width="12"/>
+        <path d="M511.4,127.3 A54,54 0 0 1 524,162" fill="none" stroke="#ff5d5d" stroke-width="12"/>
+        <path d="M416,306 A54,54 0 0 1 524,306" fill="none" stroke="#2a3850" stroke-width="12"/>
+        <path d="M511.4,271.3 A54,54 0 0 1 524,306" fill="none" stroke="#ff5d5d" stroke-width="12"/>
+      </g>
+      <g class="ap" style="--a:2.8s"><line class="ndl swg" style="--a:2.8s;transform-origin:470px 162px" x1="470" y1="162" x2="470" y2="118" stroke="#ffb3d6" stroke-width="5" stroke-linecap="round"/></g>
+      <g class="ap" style="--a:3.3s"><line class="ndl swg" style="--a:3.3s;transform-origin:470px 306px" x1="470" y1="306" x2="470" y2="262" stroke="#ffb3d6" stroke-width="5" stroke-linecap="round"/></g>
+      <g class="ap" style="--a:2.6s"><circle cx="470" cy="162" r="7" fill="#ffb3d6"/><circle cx="470" cy="306" r="7" fill="#ffb3d6"/></g>
+      <!-- 回数の棒（クォータ） -->
+      <g class="ap" style="--a:2.6s"><rect x="660" y="96" width="320" height="28" rx="14" fill="#2a3850"/><rect x="660" y="240" width="320" height="28" rx="14" fill="#2a3850"/></g>
+      <rect class="qfill" style="--a:3s;--q:9s;--s:1" x="660" y="96" width="320" height="28" rx="14" fill="#2ec4b6"/>
+      <rect class="qfill" style="--a:3s;--q:9s;--s:.3" x="660" y="240" width="320" height="28" rx="14" fill="#ffd27a"/>
+      <g class="ap" style="--a:12s"><rect class="glw" style="--a:12s" x="660" y="96" width="320" height="28" rx="14" fill="#ff5d5d" stroke="#ff5d5d" stroke-width="2"/></g>
+      <text class="ap" style="--a:12.2s;fill:#ff8a8a" x="820" y="160" font-size="22" font-weight="700" text-anchor="middle">1,000回に到達 → 超えた分は断る</text>
+      <text class="ap" style="--a:12.8s;fill:#ffd27a" x="820" y="304" font-size="22" font-weight="700" text-anchor="middle">まだ使える → 通り続ける</text>
+      <!-- リクエストの点 -->
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,188 1026,188" data-anim="1.5s linear 3s 6"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,188 1026,188" data-anim="1.5s linear 3.5s 5"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,188 1026,188" data-anim="1.5s linear 4s 5"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,188 1012,188 900,188" data-anim="1.9s linear 12.4s infinite" data-col="#ff5d5d@86"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,188 1012,188 900,188" data-anim="1.9s linear 13.03s infinite" data-col="#ff5d5d@86"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,188 1012,188 900,188" data-anim="1.9s linear 13.66s infinite" data-col="#ff5d5d@86"/>
+      <g class="pop" style="--a:12.6s"><circle cx="1004" cy="166" r="16" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><text x="1004" y="174" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">✕</text></g>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,332 1026,332" data-anim="1.5s linear 3.2s infinite"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,332 1026,332" data-anim="1.5s linear 3.7s infinite"/>
+      <circle class="dot" r="8" style="fill:#ffffff" data-path="296,332 1026,332" data-anim="1.5s linear 4.2s infinite"/>
+    </svg>
+    <div class="why w14 r" style="--d:16.4s"><span>ここがポイント</span>利用者（APIキー）ごとに上限を分ければ、特定の利用者の使いすぎで全体の設備を増やさずに済む。</div>
+  </section>
+
+  <!-- 8 目安であって、厳密な上限ではない -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">T11 ｜ Step 2 注意</div>
+    <h1 class="r h1s" style="--d:.3s">目安であって、厳密な上限ではない</h1>
+    <div class="bh8 r" style="--d:1.2s">
+      <h2>スロットリングも使用量プランも <b>ベストエフォート</b></h2>
+      <p>AWSは、使用量プランを費用の上限管理や不正アクセスの遮断に頼らないよう明記している</p>
+    </div>
+    <div class="rw8">
+      <div class="r8"><div class="ng r" style="--d:4.6s"><i style="--a:6s">✕</i><span class="tx" style="--a:6s">費用の上限管理に使用量プランを頼る</span></div><div class="ka" style="--d:6.8s"></div><div class="ok" style="--d:7.3s"><i>✓</i>費用の監視は <b>AWS Budgets</b></div></div>
+      <div class="r8"><div class="ng r" style="--d:9.6s"><i style="--a:11s">✕</i><span class="tx" style="--a:11s">不正アクセスの遮断に頼る</span></div><div class="ka" style="--d:11.8s"></div><div class="ok" style="--d:12.3s"><i>✓</i>リクエストの遮断は <b>AWS WAF</b></div></div>
+      <div class="r8"><div class="ng r" style="--d:14.6s"><i style="--a:16s">✕</i><span class="tx" style="--a:16s">APIキーを認証の代わりにする</span></div><div class="ka" style="--d:16.8s"></div><div class="ok" style="--d:17.3s"><i>✓</i>認証は <b>IAM・Lambdaオーソライザー・Cognito</b></div></div>
+    </div>
+    <div class="why caut w14 r" style="--d:20.4s"><span>注意</span>上限は「だいたい守られる」目安。費用の監視・リクエストの遮断・認証は、それぞれ専用のしくみに任せる。</div>
+  </section>
+
+  <!-- 9 断る・並ばせる・速さに上限を付ける -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">T11 ｜ Step 3 断るか、並ばせるか</div>
+    <h1 class="r h1s" style="--d:.3s">断る・並ばせる・速さに上限を付ける</h1>
+    <table class="t9">
+      <colgroup><col style="width:226px"><col style="width:262px"><col style="width:352px"><col></colgroup>
+      <tr class="r" style="--d:1s"><th>方法</th><th>多すぎる分はどうなる</th><th>費用面の効き目</th><th>向いている処理</th></tr>
+      <tr class="k1 r" style="--d:2.4s"><td>API Gatewayの<br>スロットリング</td><td><span class="hk rf" style="--h:3.6s">断る</span>（429を返し、利用者側がやり直す）</td><td>後ろ（Lambda・DB）にピークが届かず、後ろを大きくしなくて済む</td><td>利用者が結果をその場で待つAPI</td></tr>
+      <tr class="k2 r" style="--d:8s"><td>使用量プラン</td><td>利用者ごとの上限を超えた分を<span class="hk rf" style="--h:9.2s">断る</span></td><td>特定の利用者の使いすぎで全体の設備を増やさずに済む</td><td>外部の取引先・有料／無料プランにAPIを公開する</td></tr>
+      <tr class="k3 r" style="--d:13.6s"><td>SQSで受ける</td><td><span class="hk qu" style="--h:14.8s">並ばせる</span>（キューにためて後で処理）</td><td>後ろをふだんの量に近い大きさにできる</td><td>結果をすぐ返さなくてよい処理（注文の後処理・画像変換など）</td></tr>
+      <tr class="k4 r" style="--d:19.2s"><td>Lambdaの<br>最大同時実行数<small>SQSから呼ぶ設定</small></td><td>上限を超えた分はキューに残って<span class="hk wa" style="--h:20.4s">待つ</span></td><td>同時に動くLambdaを抑え、DBが溢れて大きなDBが必要になるのを防ぐ</td><td>SQS → Lambda → DB で、DBの処理能力が限られている</td></tr>
+    </table>
+    <div class="why w14 r" style="--d:25s"><span>ここがポイント</span>多すぎる分を「断る」のか「並ばせる」のか。Lambdaの上限は、超えた分を捨てずに「待たせる」。</div>
+  </section>
+
+  <!-- 10 Lambdaの最大同時実行数 -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">T11 ｜ Step 3 Lambdaの最大同時実行数</div>
+    <h1 class="r h1s" style="--d:.3s">Lambdaの最大同時実行数：DBを溢れさせない</h1>
+    <div class="lay10">
+      <svg class="fsv r" style="--d:.6s" viewBox="0 0 780 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="上の段は上限なし。SQSからメッセージがLambdaへ流れ、Lambdaの箱が8つに増え、DBへの線が8本になり、DBが赤くなって揺れる。溢れるので大きなDBが必要になる。下の段は最大同時実行数で上限を付けた場合。設定自体に料金はかからない。上限は イベントソースマッピングごとに2〜1,000。Lambdaは2つだけ動き、残りのメッセージはキューに残って待ち、捨てずに後で処理される。DBは溢れない">
+        <defs><marker id="ah10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+        <!-- 上の段：上限なし -->
+        <text class="ap" style="--a:1s;fill:#ff8a8a" x="0" y="24" font-size="22" font-weight="700">上限なし</text>
+        <g class="ap" style="--a:1.2s">
+          <rect x="0" y="44" width="190" height="64" rx="32" fill="#231a38" stroke="#b78cff" stroke-width="2.5"/>
+          <g fill="#e9eef5" stroke="#b78cff" stroke-width="1.5"><rect x="22" y="58" width="24" height="36" rx="4"/><rect x="52" y="58" width="24" height="36" rx="4"/><rect x="82" y="58" width="24" height="36" rx="4"/><rect x="112" y="58" width="24" height="36" rx="4"/><rect x="142" y="58" width="24" height="36" rx="4"/></g>
+          <text x="95" y="136" font-size="20" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">SQS</text>
+          <path d="M196,76 H236" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah10)"/>
+        </g>
+        <g font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">
+          <g class="pop" style="--a:2.2s"><rect x="248" y="38" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="274" y="66">λ</text></g>
+          <g class="pop" style="--a:2.5s"><rect x="248" y="86" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="274" y="114">λ</text></g>
+          <g class="pop" style="--a:2.8s"><rect x="308" y="38" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="334" y="66">λ</text></g>
+          <g class="pop" style="--a:3.1s"><rect x="308" y="86" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="334" y="114">λ</text></g>
+          <g class="pop" style="--a:3.4s"><rect x="368" y="38" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="394" y="66">λ</text></g>
+          <g class="pop" style="--a:3.7s"><rect x="368" y="86" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="394" y="114">λ</text></g>
+          <g class="pop" style="--a:4s"><rect x="428" y="38" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="454" y="66">λ</text></g>
+          <g class="pop" style="--a:4.3s"><rect x="428" y="86" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="454" y="114">λ</text></g>
+        </g>
+        <text class="ap" style="--a:2.2s;fill:#ffc266" x="364" y="150" font-size="20" font-weight="700" text-anchor="middle">Lambda が次々に増える</text>
+        <g class="ap" style="--a:4.6s" stroke="#9fb0c6" stroke-width="2.5" fill="none">
+          <path class="mch" d="M486,44 L604,70"/><path class="mch" d="M486,62 L604,74"/><path class="mch" d="M486,80 L604,78"/><path class="mch" d="M486,98 L604,82"/>
+          <path class="mch" d="M486,116 L604,86"/><path class="mch" d="M486,128 L604,90"/>
+        </g>
+        <g class="shk" style="--a:5.6s"><g>
+          <path class="hot" style="--a:5.6s" d="M610,56 V110 A50,13 0 0 0 710,110 V56" fill="#1d3a5c" stroke="#4da3ff" stroke-width="2.5"/>
+          <ellipse class="hot" style="--a:5.6s" cx="660" cy="56" rx="50" ry="13" fill="#2b5a8c" stroke="#9cccff" stroke-width="2.5"/>
+          <text x="660" y="98" font-size="22" font-weight="700" text-anchor="middle">DB</text></g></g>
+        <text class="ap" style="--a:6.4s;fill:#ff8a8a" x="780" y="150" font-size="20" font-weight="700" text-anchor="end">溢れる → 大きなDBが必要に</text>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,44 604,70" data-anim=".7s linear 4.8s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,80 604,78" data-anim=".7s linear 5s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,116 604,86" data-anim=".7s linear 5.2s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,62 604,74" data-anim=".7s linear 5.35s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,98 604,82" data-anim=".7s linear 5.5s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,128 604,90" data-anim=".7s linear 5.65s infinite"/>
+        <!-- 下の段：最大同時実行数 -->
+        <line class="ap" style="--a:9.4s" x1="0" y1="168" x2="780" y2="168" stroke="#2c3d55" stroke-width="2"/>
+        <text class="ap" style="--a:9.6s;fill:#8ff0c0" x="0" y="204" font-size="22" font-weight="700">最大同時実行数で上限</text>
+        <g class="pop" style="--a:18.6s"><rect x="246" y="182" width="290" height="34" rx="17" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+          <text x="391" y="206" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0c0">設定自体に料金はかからない</text></g>
+        <g class="ap" style="--a:10s">
+          <rect x="0" y="226" width="190" height="64" rx="32" fill="#231a38" stroke="#b78cff" stroke-width="2.5"/>
+          <g fill="#e9eef5" stroke="#b78cff" stroke-width="1.5"><rect x="22" y="240" width="24" height="36" rx="4"/><rect x="52" y="240" width="24" height="36" rx="4"/><rect x="82" y="240" width="24" height="36" rx="4"/><rect x="112" y="240" width="24" height="36" rx="4"/><rect x="142" y="240" width="24" height="36" rx="4"/></g>
+          <path d="M196,258 H236" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah10)"/>
+        </g>
+        <g class="ap" style="--a:14.6s"><rect class="glw" style="--a:14.6s" x="0" y="226" width="190" height="64" rx="32" fill="none" stroke="#b78cff" stroke-width="3"/></g>
+        <text class="ap" style="--a:14.6s;fill:#d9c4ff" x="95" y="314" font-size="20" font-weight="700" text-anchor="middle">キューに残って待つ</text>
+        <text class="ap" style="--a:15.4s;fill:#d9c4ff" x="95" y="338" font-size="20" font-weight="700" text-anchor="middle">（捨てずに後で処理）</text>
+        <g class="ap" style="--a:11s">
+          <rect x="248" y="232" width="232" height="52" rx="8" fill="none" stroke="#3ecf8e" stroke-width="2.5" stroke-dasharray="8 6"/>
+          <g fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="5 4"><rect x="372" y="238" width="44" height="40" rx="6"/><rect x="428" y="238" width="44" height="40" rx="6"/></g>
+        </g>
+        <g font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">
+          <g class="pop" style="--a:11.6s"><rect x="256" y="238" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="282" y="266">λ</text></g>
+          <g class="pop" style="--a:11.9s"><rect x="314" y="238" width="52" height="40" rx="6" fill="#f59a1b" stroke="#ffe0b0" stroke-width="2"/><text x="340" y="266">λ</text></g>
+        </g>
+        <g class="pop" style="--a:12.8s"><rect x="236" y="296" width="380" height="34" rx="17" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+          <text x="426" y="320" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0c0">2〜1,000（イベントソースマッピングごと）</text></g>
+        <g class="ap" style="--a:13.4s" stroke="#9fb0c6" stroke-width="2.5" fill="none"><path class="mch" d="M486,250 L604,252"/><path class="mch" d="M486,266 L604,262"/></g>
+        <g class="ap" style="--a:10.4s">
+          <path d="M610,234 V288 A50,13 0 0 0 710,288 V234" fill="#1d3a5c" stroke="#4da3ff" stroke-width="2.5"/>
+          <ellipse cx="660" cy="234" rx="50" ry="13" fill="#2b5a8c" stroke="#9cccff" stroke-width="2.5"/>
+          <text x="660" y="276" font-size="22" font-weight="700" text-anchor="middle">DB</text></g>
+        <text class="ap" style="--a:16.4s;fill:#8ff0c0" x="660" y="330" font-size="20" font-weight="700" text-anchor="middle">溢れない</text>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="196,258 250,258" data-anim="1.4s linear 12.2s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,250 604,252" data-anim="1.4s linear 13.6s infinite"/>
+        <circle class="dot" r="6" style="fill:#ffffff" data-path="486,266 604,262" data-anim="1.4s linear 14.3s infinite"/>
+      </svg>
+      <div class="nt10 r" style="--d:21s">
+        <h3>別の設定に注意</h3>
+        <p>関数に付ける<b>予約済み同時実行</b>（Domain 3 T2）とは別の設定。</p>
+        <p>併用するときは、予約済み同時実行を<b>最大同時実行数の合計以上</b>にしておく。</p>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:25s"><span>ここがポイント</span>上限を超えた分は捨てずにキューで待たせる。同時に動くLambdaを抑えれば、DBを大きくしなくて済む。</div>
+  </section>
+
+  <!-- 11 引っかけパターン（飛ぶカード） -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">T11 ｜ Step 3 試験の鉄則</div>
+    <h1 class="r h1s" style="--d:.3s">引っかけパターン</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 432" height="432" xmlns="http://www.w3.org/2000/svg" aria-label="右に答えの箱が4つ、問題文とは違う順に並ぶ。問題文のカードが下に1枚ずつ現れ、飛んで答えの横に置かれる。急なアクセス集中から後ろを守りたい・ピークに合わせた設備は用意したくない・結果はすぐ返さなくてよい は SQSで受けて流量をならす。利用者（APIキー）ごとに1秒あたり・1か月の回数を制限 は API Gatewayの使用量プラン。過剰なリクエストで後ろが落ちるのを防ぐ は API Gatewayのスロットリング（ステージ・メソッド単位）。SQSから呼ばれるLambdaがDBの接続を食いつぶす は Lambdaの最大同時実行数（必要ならRDS Proxyも）。最後に✕の行が2つ出る。使用量プランで費用の上限を守る、APIキーで認証する は、AWS自身が勧めていない使い方なので不正解">
+      <!-- 空の置き場と、答えの箱（暗い） -->
+      <g class="ap" style="--a:.8s">
+        <g fill="none" stroke="#2c3d55" stroke-width="2" stroke-dasharray="7 5"><rect x="0" y="0" width="680" height="76" rx="10"/><rect x="0" y="86" width="680" height="76" rx="10"/><rect x="0" y="172" width="680" height="76" rx="10"/><rect x="0" y="258" width="680" height="76" rx="10"/></g>
+        <g fill="#131d2b" stroke="#2c3d55" stroke-width="2"><rect x="704" y="0" width="448" height="76" rx="12"/><rect x="704" y="86" width="448" height="76" rx="12"/><rect x="704" y="172" width="448" height="76" rx="12"/><rect x="704" y="258" width="448" height="76" rx="12"/></g>
+        <g font-weight="700" text-anchor="middle" style="fill:#5a7090">
+          <text x="928" y="46" font-size="24">API Gatewayの使用量プラン</text>
+          <text x="928" y="118" font-size="24">Lambdaの最大同時実行数</text><text x="928" y="148" font-size="20">（必要ならRDS Proxyも）</text>
+          <text x="928" y="218" font-size="24">SQSで受けて流量をならす</text>
+          <text x="928" y="290" font-size="24">API Gatewayのスロットリング</text><text x="928" y="320" font-size="20">（ステージ・メソッド単位）</text>
+        </g>
+      </g>
+      <!-- 答えが光る -->
+      <g class="ap" style="--a:4.8s"><path d="M684,210 H690" stroke="#b78cff" stroke-width="4"/><polygon points="688,202 704,210 688,218" style="fill:#b78cff"/><rect x="704" y="172" width="448" height="76" rx="12" fill="#b78cff" fill-opacity=".16" stroke="#b78cff" stroke-width="3"/><text x="928" y="218" font-size="24" font-weight="700" text-anchor="middle" style="fill:#e2d2ff">SQSで受けて流量をならす</text></g>
+      <g class="ap" style="--a:4.8s"><rect class="glw" style="--a:4.8s" x="704" y="172" width="448" height="76" rx="12" fill="none" stroke="#b78cff" stroke-width="3"/></g>
+      <g class="ap" style="--a:9s"><path d="M684,38 H690" stroke="#ff7ab8" stroke-width="4"/><polygon points="688,30 704,38 688,46" style="fill:#ff7ab8"/><rect x="704" y="0" width="448" height="76" rx="12" fill="#ff7ab8" fill-opacity=".16" stroke="#ff7ab8" stroke-width="3"/><text x="928" y="46" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffc2de">API Gatewayの使用量プラン</text></g>
+      <g class="ap" style="--a:9s"><rect class="glw" style="--a:9s" x="704" y="0" width="448" height="76" rx="12" fill="none" stroke="#ff7ab8" stroke-width="3"/></g>
+      <g class="ap" style="--a:13.2s"><path d="M684,296 H690" stroke="#ff7ab8" stroke-width="4"/><polygon points="688,288 704,296 688,304" style="fill:#ff7ab8"/><rect x="704" y="258" width="448" height="76" rx="12" fill="#ff7ab8" fill-opacity=".16" stroke="#ff7ab8" stroke-width="3"/><text x="928" y="290" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffc2de">API Gatewayのスロットリング</text><text x="928" y="320" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc2de">（ステージ・メソッド単位）</text></g>
+      <g class="ap" style="--a:13.2s"><rect class="glw" style="--a:13.2s" x="704" y="258" width="448" height="76" rx="12" fill="none" stroke="#ff7ab8" stroke-width="3"/></g>
+      <g class="ap" style="--a:17.4s"><path d="M684,124 H690" stroke="#ff9900" stroke-width="4"/><polygon points="688,116 704,124 688,132" style="fill:#ff9900"/><rect x="704" y="86" width="448" height="76" rx="12" fill="#ff9900" fill-opacity=".16" stroke="#ff9900" stroke-width="3"/><text x="928" y="118" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffc266">Lambdaの最大同時実行数</text><text x="928" y="148" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">（必要ならRDS Proxyも）</text></g>
+      <g class="ap" style="--a:17.4s"><rect class="glw" style="--a:17.4s" x="704" y="86" width="448" height="76" rx="12" fill="none" stroke="#ff9900" stroke-width="3"/></g>
+      <!-- 問題文のカード：下に現れて、答えの横へ飛ぶ -->
+      <g class="ap" style="--a:1.6s"><g class="fly" data-path="0,0 30,-90 0,-180" data-anim="1.4s ease-in-out 3.4s 1" data-fade="stay"><rect x="0" y="352" width="680" height="76" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/><text x="18" y="383" font-size="22" font-weight="700">急なアクセス集中から後ろを守りたい・ピークに合わせた</text><text x="18" y="413" font-size="22" font-weight="700">設備は用意したくない・結果はすぐ返さなくてよい</text></g></g>
+      <g class="ap" style="--a:6s"><g class="fly" data-path="0,0 30,-176 0,-352" data-anim="1.6s ease-in-out 7.4s 1" data-fade="stay"><rect x="0" y="352" width="680" height="76" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/><text x="18" y="398" font-size="22" font-weight="700">利用者（APIキー）ごとに1秒あたり・1か月の回数を制限</text></g></g>
+      <g class="ap" style="--a:10.2s"><g class="fly" data-path="0,0 30,-47 0,-94" data-anim="1.2s ease-in-out 12s 1" data-fade="stay"><rect x="0" y="352" width="680" height="76" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/><text x="18" y="398" font-size="22" font-weight="700">過剰なリクエストで後ろが落ちるのを防ぐ</text></g></g>
+      <g class="ap" style="--a:14.4s"><g class="fly" data-path="0,0 30,-133 0,-266" data-anim="1.5s ease-in-out 15.9s 1" data-fade="stay"><rect x="0" y="352" width="680" height="76" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/><text x="18" y="398" font-size="22" font-weight="700">SQSから呼ばれるLambdaがDBの接続を食いつぶす</text></g></g>
+      <!-- ✕ の行 -->
+      <g class="ap" style="--a:19.6s"><rect x="0" y="352" width="680" height="36" rx="10" fill="#2a1a20" stroke="#ff5d5d" stroke-width="1.5"/>
+        <text x="18" y="378" font-size="22" font-weight="700"><tspan style="fill:#ff5d5d">✕</tspan>　「使用量プランで費用の上限を守る」</text></g>
+      <g class="ap" style="--a:21.4s"><rect x="0" y="396" width="680" height="36" rx="10" fill="#2a1a20" stroke="#ff5d5d" stroke-width="1.5"/>
+        <text x="18" y="422" font-size="22" font-weight="700"><tspan style="fill:#ff5d5d">✕</tspan>　「APIキーで認証する」</text></g>
+      <g class="pop" style="--a:23.2s"><rect x="704" y="352" width="448" height="80" rx="16" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/>
+        <text x="928" y="385" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">AWS自身が勧めていない使い方</text>
+        <text x="928" y="417" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">→ 不正解</text></g>
+    </svg>
+  </section>
+
+  <!-- 12 まとめ -->
+  <section class="slide" data-dur="18">
+    <div class="kicker r">T11 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">断るか、並ばせるか</h1>
+    <div class="sum14 sum61">
+      <div class="sm r" style="--d:1s;--c:#3ecf8e"><i>1</i>ピークに合わせず、流量を抑える・ならすと後ろを小さくできる</div>
+      <div class="sm r" style="--d:2.8s;--c:#b78cff"><i>2</i>待てない処理は断る（スロットリング）、待てる処理は並ばせる（SQS）</div>
+      <div class="sm r" style="--d:4.6s;--c:#ffd27a"><i>3</i>使用量プランは目安。費用はBudgets、遮断はWAF、認証はIAM・Cognito</div>
+    </div>
+    <div class="end12"><div class="r" style="--d:7.6s"><b>おわり</b>ここまでで SAA Domain 1〜4 のスライドは最後です</div></div>
+    <p class="srcline r" style="--d:9.6s">対応：SAA_Domain4_CostOptimization.md T11</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（T11：スロットリングと流量の平準化）の部品 ---------- */
+  function LG(c){ var a=c[0]/C30, b=2*c[1]; return [(a+b)/2,(b-a)/2]; }
+  function plateAt(o,par,c,w,hue,t,edge){ var q=LG(c); bx(o,par,{x:q[0]-w/2,y:q[1]-w/2,z:0,w:w,d:w,h:8},{col:plateCol(hue,t),edge:edge}); return q; }
+  function gone(par,z){ var h=mk('g',{'class':'gone'},par); h.style.setProperty('--z',z+'s'); return h; }
+  /* 論理座標の多角形（壁・底など） */
+  function poly(o,par,list,fill,stroke,op){ var e=mk('polygon',{points:o.pts(list),fill:fill,stroke:stroke||'none','stroke-width':2,'stroke-linejoin':'round'},par);
+    if(op!=null) e.setAttribute('fill-opacity',op); return e; }
+  /* 点線だけの直方体（ピーク時の列の跡） */
+  function ghost(o,par,b,col){ var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h;
+    [[[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]],[[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]],[[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]].forEach(function(q){
+      mk('polygon',{points:o.pts(q),fill:'none',stroke:col,'stroke-width':2.5,'stroke-dasharray':'8 6','stroke-linejoin':'round'},par); }); }
+  /* 折れ線 pts を、一定の速さで a〜b（割合）の間に進むときの、各点に着く割合 */
+  function lens(pts,a,b){ var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    return L.map(function(l){ return a+(b-a)*l/L[L.length-1]; }); }
+  /* 動く点・札：画面座標 pts の各点に ts（0〜1）の割合で着く。vis＝見えている割合 [出る,消える]（keep なら最後まで残る）。
+     col2 があれば cAt の割合で色が変わる。shape があれば原点に描いた形を動かす。o={dur,del,n,vis,keep,col,col2,cAt,r,shape} */
+  var kn=0;
+  function kmove(svg,par,pts,ts,o){
+    var k=kn++, nm='km'+k, an=o.dur+'s linear '+o.del+'s '+(o.n||'infinite'), s='@keyframes '+nm+'{', L=pts[pts.length-1];
+    pts.forEach(function(p,i){ s+=(ts[i]*100).toFixed(2)+'%{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; });
+    if(ts[ts.length-1]<1) s+='100%{transform:translate('+f1(L[0])+'px,'+f1(L[1])+'px)}';
+    dyn.push(s+'}');
+    var v=o.vis||[0,1], a=v[0]*100, b=v[1]*100, r=Math.min(3,(b-a)/6);
+    var op='@keyframes ko'+k+'{0%{opacity:0}'+(a>0?a.toFixed(2)+'%{opacity:0}':'')+(a+r).toFixed(2)+'%{opacity:1}';
+    op+= o.keep ? '100%{opacity:1}}' : (b-r).toFixed(2)+'%{opacity:1}'+b.toFixed(2)+'%{opacity:0}100%{opacity:0}}';
+    dyn.push(op);
+    var g=mk('g',{'class':'kd km'+k},par);
+    if(o.shape) o.shape(g); else mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2},g);
+    dyn.push('.slide.active #'+svg.id+' .km'+k+'{animation:'+nm+' '+an+' both,ko'+k+' '+an+' both}');
+    if(o.col2){ var c=o.cAt*100;
+      dyn.push('@keyframes kc'+k+'{0%,'+(c-.3).toFixed(2)+'%{fill:'+(o.col||'#fff')+'}'+c.toFixed(2)+'%,100%{fill:'+o.col2+'}}');
+      dyn.push('.slide.active #'+svg.id+' .km'+k+' circle{animation:kc'+k+' '+an+' both}'); }
+    return g;
+  }
+  /* 静止した部品を、スライドの時刻 iv=[[出る,消える],...]（秒、消えないなら null）に合わせて出し入れする（D＝スライドの長さ） */
+  function steps(svg,el,iv,D){
+    var k=kn++, f=.15, s='@keyframes kv'+k+'{0%{opacity:0}', last=1;
+    function P(t){ return (Math.min(Math.max(t,0),D)/D*100).toFixed(3)+'%'; }
+    iv.forEach(function(q){ s+=P(q[0])+'{opacity:0}'+P(q[0]+f)+'{opacity:1}'; last=1;
+      if(q[1]!=null){ s+=P(q[1])+'{opacity:1}'+P(q[1]+f)+'{opacity:0}'; last=0; } });
+    s+='100%{opacity:'+last+'}}';
+    el.setAttribute('class',(el.getAttribute('class')||'')+' kv'+k);
+    dyn.push(s,'.slide.active #'+svg.id+' .kv'+k+'{animation:kv'+k+' '+D+'s linear both}');
+  }
+  function label(par,c,str,fs,col){ return text(par,c,str,{fs:fs||22,bold:true,anchor:'middle',fill:col}); }
+
+  /* ---------- スライド3（例）：SQSで受けて、毎秒150件で処理する ----------
+     時間の縮尺：ピーク10分＝7.2秒、そのあと列が残る15分＝10.8秒（1分＝0.72秒）。
+     1.2秒あたりの点の数で速さを表す：ふだん1個（毎秒50件）、ピーク6個（毎秒300件）、処理3個（毎秒150件） */
+  var T3={pl:.6,p1:1.4,pp:2.4,pk:8.4,pe:15.6,gh:15.9,dn:17.8,dr:26.4,last:22.8};
+  function buildQ(svg){
+    var o=new Iso(0,0,1,1.4), T=T3, D=40, g, h, F=8, SQH='#b78cff', PRH='#4da3ff';
+    var X0=-140, X1=140, Y0=-40, Y1=40, WH=26;
+    var MSG=solidCol('#dfe6f0'), YEL=solidCol('#ffd27a');
+    function cx(k){ return X1-16-27*k; }
+    /* 板 */
+    g=lv(svg,'pl',T.pl);
+    bx(o,g,{x:-168,y:-62,z:0,w:336,d:124,h:F},{col:plateCol(SQH,.16),edge:'#d9c4ff'});
+    bx(o,g,{x:188,y:-56,z:0,w:106,d:112,h:F},{col:plateCol(PRH,.18),edge:'#9cccff'});
+    /* 入れ物：底・奥の壁 → 列（メッセージ）→ 手前の壁（透ける） */
+    g=lv(svg,'tr',T.pl,SQH);
+    poly(o,g,[[X0,Y0,F],[X1,Y0,F],[X1,Y1,F],[X0,Y1,F]],'#1e1633','#6e559e');
+    poly(o,g,[[X0,Y0,F],[X1,Y0,F],[X1,Y0,F+WH],[X0,Y0,F+WH]],'#3a2a5c','#b78cff');
+    poly(o,g,[[X0,Y0,F],[X0,Y1,F],[X0,Y1,F+WH],[X0,Y0,F+WH]],'#2e2249','#b78cff');
+    var gq=mk('g',{},g);
+    for(var k=8;k>=0;k--){
+      var t=o.box(gq,{x:cx(k)-11,y:-28,z:F,w:22,d:56,h:18,col:MSG,edge:'#ffffff'});
+      steps(svg,t,[[T.pk+7.2*(k+.5)/10, T.pe+10.8*(1-(k+.5)/10)]],D);
+    }
+    poly(o,g,[[X0,Y1,F],[X1,Y1,F],[X1,Y1,F+WH],[X0,Y1,F+WH]],'#b78cff','#d9c4ff',.16);
+    poly(o,g,[[X1,Y0,F],[X1,Y1,F],[X1,Y1,F+WH],[X1,Y0,F+WH]],'#b78cff','#d9c4ff',.16);
+    var sq=o.p(X0,Y1,F); label(g,[sq[0]-50,sq[1]+80],'SQS（キュー）',24,'#d9c4ff');
+    /* ピークの終わりの列の跡（点線） */
+    g=lv(svg,'gh',T.gh,'#d9c4ff'); ghost(o,g,{x:cx(9)-11,y:-28,z:F,w:cx(0)-cx(9)+22,d:56,h:18},'#d9c4ff');
+    /* 後ろの処理（一定の速さ：毎秒150件） */
+    g=lv(svg,'pr',T.pl,PRH); o.box(g,{x:198,y:-34,z:F,w:78,d:68,h:58,col:solidCol('#3f86d6'),edge:'#cfe6ff',hl:true,ew:2.5});
+    var pt=o.p(237,0,F+58); label(g,[pt[0],pt[1]+7],'後ろの処理',20,'#0f1722');
+    /* 利用者 */
+    var U1=[-268,-172], U2=[-212,-200], H=[-190,-246];
+    g=lv(svg,'us',T.pl); person(g,U1,'#cfd8e3'); person(g,U2,'#cfd8e3');
+    /* 点の通り道 */
+    var E=o.p(X0+8,0,F+WH+16), A=o.p(X0+14,0,F+12), A2=o.p(X0+14,0,F+22), B=o.p(X1-12,0,F+12),
+        R=o.p(X1+8,0,F+WH+10), PT=o.p(237,0,F+58+8), O1=o.p(330,0,F+34), O2=o.p(372,0,F+14);
+    var full=[H,E,A,B,R,PT,O1,O2], inq=[H,E,A2], outq=[B,R,PT,O1,O2];
+    var gd=lv(svg,'dq',T.pl), j;
+    /* ふだん（空のまま流れる）：1.2秒に1個。1個の旅は3秒なので3個で回す */
+    var tsF=lens(full,0,3/3.6);
+    for(j=0;j<3;j++) kmove(svg,gd,full,tsF,{dur:3.6,del:1+1.2*j,n:2,vis:[0,3/3.6],r:7});
+    for(j=0;j<3;j++) kmove(svg,gd,full,tsF,{dur:3.6,del:T.dr+1.2*j,vis:[0,3/3.6],r:7});
+    /* ピーク：1.2秒に6個が列に入る */
+    var tsI=lens(inq,0,1);
+    for(j=0;j<6;j++) kmove(svg,gd,inq,tsI,{dur:1.2,del:T.pk-1.2+.2*j,n:6,r:7,col:'#ffe0e0'});
+    /* ピーク後：1.2秒に1個が列の後ろに入る */
+    kmove(svg,gd,inq,tsI,{dur:1.2,del:T.pe,n:9,r:7});
+    /* 処理：1.2秒に3個を取り出す（ピークの始めから、列がなくなるまで） */
+    var tsO=lens(outq,0,1);
+    for(j=0;j<3;j++) kmove(svg,gd,outq,tsO,{dur:1.2,del:T.pk+.4*j,n:15,r:7,col:'#9cccff'});
+    /* ピークの最後に並んだ1件（黄色）：列の後ろ → 10分（7.2秒）で先頭 → 処理 */
+    var P9=o.p(cx(9),0,F), P0=o.p(cx(0),0,F), PP=o.p(237,0,F+60), y0=T.pk+7.2*9.5/10, du=T.last+1-y0;
+    kmove(svg,gd,[P9,P9,P0,PP],[0,(T.pe-y0)/du,(T.last-y0)/du,(T.last+.6-y0)/du],{dur:du,del:y0,n:1,vis:[0,(T.last+.85-y0)/du],
+      shape:function(gg){ o.box(gg,{x:-11,y:-28,z:0,w:22,d:56,h:18,col:YEL,edge:'#fff6dd',ew:2.5}); }});
+    /* 札 */
+    var PU=[-232,-302];
+    g=lv(svg,'u1',T.p1); h=gone(g,T.pk); pill(h,PU,'ふだん 毎秒50件',{fs:22,stroke:'#9fb0c6',fill:'#eef3f9',bg:'#172233'});
+    g=lv(svg,'u2',T.pk,RD); h=gone(g,T.pe); pill(h,PU,'ピーク 毎秒300件',{fs:22,stroke:RD,fill:'#ff8a8a',bg:'#2a1a20',hl:true});
+    g=lv(svg,'u3',T.pe); pill(g,PU,'ふだん 毎秒50件',{fs:22,stroke:'#9fb0c6',fill:'#eef3f9',bg:'#172233'});
+    g=lv(svg,'pp',T.pp,PRH); pill(g,[250,176],'毎秒150件で処理',{fs:22,stroke:PRH,fill:'#cfe6ff',bg:'#16263a',hl:true});
+    g=lv(svg,'gl',T.gh,SQH); pill(g,[40,-150],'ピークの終わり：90,000件',{fs:22,stroke:SQH,fill:'#e2d2ff',bg:'#231a38',hl:true});
+    g=lv(svg,'dn',T.dn,SQH); h=gone(g,T.dr); pill(h,[-20,128],'毎秒100件ずつ減る',{fs:22,stroke:SQH,fill:'#e2d2ff',bg:'#231a38',hl:true});
+    g=lv(svg,'em',T.dr+.2,GR); pill(g,[-20,128],'15分で空になる',{fs:22,stroke:GR,fill:'#8ff0c0',bg:'#173a35',hl:true});
+    g=lv(svg,'ls',T.last+.1,'#ffd27a'); pill(g,[222,-52],'最後の1件：10分待って処理',{fs:22,stroke:'#ffd27a',fill:'#ffd27a',bg:'#2a2414',hl:true});
+  }
+
+  /* ---------- スライド5：トークンバケット ----------
+     補充は 1.2秒に1枚（3.0秒から）。バケツには最大6枚。リクエストは バケツで札を1枚使って通る（金色）／札がなければ跳ね返される（赤）。
+     16.2秒からは「補充された1枚の分だけ通り、残りは断られる」をくり返す（周期1.2秒） */
+  function buildTB(svg){
+    var o=new Iso(0,0,1,1.4), D=34, g, h, F=8, AGH='#ff7ab8', TOK=solidCol('#ffd27a'), TOE='#fff6dd';
+    var W=50, WH=78, L0=16.2;
+    var drips=[3,4.2,5.4,6.6,7.8,9,10.2,11.4,12.6,13.8,15];
+    var arr=[9.9,11.1,12.3,13,13.3,13.6,13.9,14.2,14.5,14.8,15.1,15.4,15.7,16];
+    /* 札の数を時刻順にたどる */
+    var ev=[], tok=0, iv=[[],[],[],[],[],[]], out=[];
+    drips.forEach(function(t){ ev.push([t,'d']); }); arr.forEach(function(t){ ev.push([t,'a']); });
+    ev.sort(function(a,b){ return a[0]-b[0]; });
+    var land=[];
+    ev.forEach(function(e){
+      if(e[1]==='d'){ land.push(Math.min(tok,5)); if(tok<6){ iv[tok].push([e[0],null]); tok++; } }
+      else if(tok>0){ tok--; iv[tok][iv[tok].length-1][1]=e[0]; out.push([e[0],1]); }
+      else out.push([e[0],0]);
+    });
+    /* 板と後ろ */
+    g=lv(svg,'pl',.6);
+    bx(o,g,{x:-95,y:-95,z:0,w:190,d:190,h:F},{col:plateCol(AGH,.14),edge:'#ffb3d6'});
+    bx(o,g,{x:172,y:-56,z:0,w:112,d:112,h:F},{col:plateCol(BL,.18),edge:'#9cccff'});
+    g=lv(svg,'be',.6,BL); o.box(g,{x:192,y:-36,z:F,w:72,d:72,h:52,col:solidCol('#3f86d6'),edge:'#cfe6ff',hl:true,ew:2.5});
+    var bt=o.p(228,0,F+52); label(g,[bt[0],bt[1]+7],'後ろ',20,'#0f1722');
+    label(g,[bt[0]+92,bt[1]-34],'Lambda・DB',22,'#9cccff');
+    /* バケツ：底・奥の壁 → 札 → 手前の壁（透ける） */
+    g=lv(svg,'bk',.6,AGH);
+    poly(o,g,[[-W,-W,F],[W,-W,F],[W,W,F],[-W,W,F]],'#2a1a24','#8c4a6c');
+    poly(o,g,[[-W,-W,F],[W,-W,F],[W,-W,F+WH],[-W,-W,F+WH]],'#4a2a3c','#ff7ab8');
+    poly(o,g,[[-W,-W,F],[-W,W,F],[-W,W,F+WH],[-W,-W,F+WH]],'#3a2030','#ff7ab8');
+    var gt=mk('g',{},g);
+    for(var k=0;k<6;k++){ var t=o.box(gt,{x:-34,y:-34,z:F+2+11*k,w:68,d:68,h:9,col:TOK,edge:TOE}); steps(svg,t,iv[k],D); }
+    poly(o,g,[[-W,W,F],[W,W,F],[W,W,F+WH],[-W,W,F+WH]],'#ff7ab8','#ffb3d6',.14);
+    poly(o,g,[[W,-W,F],[W,W,F],[W,W,F+WH],[W,-W,F+WH]],'#ff7ab8','#ffb3d6',.14);
+    var bl=o.p(95,95,0); label(g,[bl[0],bl[1]+36],'API Gateway',22,'#ffb3d6');
+    /* 補充口 */
+    g=lv(svg,'sp',.6,'#ffd27a');
+    o.box(g,{x:-26,y:-26,z:196,w:52,d:52,h:30,col:solidCol('#b8923e'),edge:'#ffe7a8'});
+    o.box(g,{x:-7,y:-7,z:182,w:14,d:14,h:14,col:solidCol('#b8923e'),edge:'#ffe7a8'});
+    /* 利用者 */
+    var US=[-330,-40], Hd=add(US,22,-44);
+    g=lv(svg,'us',.6); person(g,US,'#cfd8e3'); label(g,add(US,0,32),'リクエスト',22,'#eef3f9');
+    /* 札が落ちる（一度きり） */
+    var S=o.p(0,0,178), gd=lv(svg,'dq',.6);
+    function tile(gg){ o.box(gg,{x:-15,y:-15,z:0,w:30,d:30,h:8,col:TOK,edge:TOE}); }
+    drips.forEach(function(t,i){ var Lz=o.p(0,0,F+2+11*land[i]);
+      kmove(svg,gd,[S,Lz],[0,1],{dur:.9,del:t-.9,n:1,vis:[0,1],shape:tile}); });
+    /* 16.2秒から：1.2秒ごとに1枚落ちて、すぐ使われる */
+    var Lf=o.p(0,0,F+2);
+    kmove(svg,gd,[S,Lf,Lf],[0,.75,1],{dur:1.2,del:L0-.9,shape:tile});
+    /* リクエストの点 */
+    var M=o.p(0,0,F+WH+16), P=o.p(228,0,F+52+12), Bn=[-226,92], fM=1/1.8;
+    out.forEach(function(q){ kmove(svg,gd,[Hd,M,q[1]?P:Bn],[0,fM,1],{dur:1.8,del:q[0]-1,n:1,r:8,col2:q[1]?'#ffd27a':RD,cAt:fM+.01}); });
+    [L0+.3,L0+1.5].forEach(function(t){ kmove(svg,gd,[Hd,M,P],[0,1/2.4,1.8/2.4],{dur:2.4,del:t-1,vis:[0,1.8/2.4],r:8,col2:'#ffd27a',cAt:1/2.4+.01}); });
+    [L0+.7,L0+1.1,L0+1.9,L0+2.3].forEach(function(t){ kmove(svg,gd,[Hd,M,Bn],[0,1/2.4,1.8/2.4],{dur:2.4,del:t-1,vis:[0,1.8/2.4],r:8,col2:RD,cAt:1/2.4+.01}); });
+    /* 断られた跡 */
+    g=lv(svg,'bx',16.4,RD);
+    [[-252,112],[-226,124],[-200,110]].forEach(function(c){ mk('circle',{cx:f1(c[0]),cy:f1(c[1]),r:8,fill:RD,stroke:'#fff','stroke-width':2},g); });
+    /* 札 */
+    g=lv(svg,'p1',2.2,'#ffd27a'); pill(g,[150,-302],'1秒あたり◯個 補充',{fs:22,stroke:'#ffd27a',fill:'#ffd27a',bg:'#2a2414',hl:true});
+    g=lv(svg,'p2',13.4,'#ffd27a'); pill(g,[150,-160],'バーストも通す',{fs:22,stroke:'#ffd27a',fill:'#ffd27a',bg:'#2a2414',hl:true});
+    g=lv(svg,'p3',15.2,RD); pill(g,[150,-112],'札が尽きた',{fs:22,stroke:RD,fill:'#ff8a8a',bg:'#2a1a20',hl:true});
+    g=lv(svg,'p4',15.6,RD); pill(g,[-226,164],'429 Too Many Requests',{fs:22,stroke:RD,fill:'#ff8a8a',bg:'#2a1a20',hl:true});
+  }
+
+  var g3=document.getElementById('g3'), g5=document.getElementById('g5');
+  buildQ(g3); fitView([g3],8);
+  buildTB(g5); fitView([g5],8);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
