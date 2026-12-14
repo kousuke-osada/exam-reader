@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>コンピューティングの購入最適化（SAA Domain 4 T1）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（T1 コンピューティングの購入最適化）の部品 ===== */
+  /* 色：Dedicated＝ピンク、スポット＝緑、オンデマンド＝黄、Savings Plans＝紫、RI＝青 */
+  :root{--ded:#ff7ab8; --spot:#3ecf8e; --od:#ffd27a; --svp:#b78cff; --ri:#4da3ff}
+  b.ng2{color:#ff8a8a}
+  /* 通り道に沿って飛び、置かれたまま残る札 */
+  @keyframes stay{0%,100%{opacity:1}}
+  /* 左端を起点に伸びる棒（x が 0 でない位置でも使える） */
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw .9s ease-out var(--a) both}
+  /* その場でぽんと出る（中心から） */
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  /* 9. スポットの増分が伸び縮みする（下端を起点） */
+  .fsv .surge{transform-box:fill-box;transform-origin:50% 100%}
+  .slide.active .fsv .surge{animation:surge 4s ease-in-out var(--a) infinite both}
+  @keyframes surge{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+  /* 9. 通知のベルが揺れる */
+  .fsv .ring{transform-box:fill-box;transform-origin:50% 0}
+  .slide.active .fsv .ring{animation:ring .9s ease-in-out var(--a) 3}
+  @keyframes ring{20%{transform:rotate(16deg)}40%{transform:rotate(-14deg)}60%{transform:rotate(9deg)}80%{transform:rotate(-5deg)}}
+  /* 消えずに薄く残る（中断されたインスタンス） */
+  .slide.active .fsv .dimk{animation:dimTo .8s var(--a) forwards}
+  @keyframes cutDim{to{opacity:.5;filter:grayscale(1)}}
+
+  /* 7・10. 問題文 → 答え（答えの箱を広くする） */
+  .lawset{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .law.wide .q{padding:10px 20px}
+  .law.wide .an{width:420px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">SAA Domain 4 ｜ T1</div>
+    <h1 class="r" style="--d:.3s">コンピューティングの<br>購入最適化</h1>
+    <p class="r" style="--d:.9s">フローチャートで購入オプションを1つに絞る</p>
+    <div class="chips" style="max-width:1060px">
+      <div class="r" style="--d:1.8s">スポット</div><div class="r" style="--d:2.1s">RI</div>
+      <div class="r" style="--d:2.4s">Savings Plans</div><div class="r" style="--d:2.7s">オンデマンド</div>
+      <div class="r" style="--d:3s">Dedicated Hosts</div>
+    </div>
+    <p class="src r" style="--d:3.6s">対応：SAA_Domain4_CostOptimization.md T1</p>
+  </section>
+
+  <!-- 2 選び方は3つの質問 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">T1 ｜ Step 1 フローチャートの骨組み</div>
+    <h1 class="r h1s" style="--d:.3s">選び方は3つの質問</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="左に3枚の質問カードが上から順に光る。1、ライセンス持ち込み（BYOL）や物理占有の要件は？ 要件があればDedicated系（HostsかInstances）。特になしなら下へ。2、中断されても大丈夫？ YESならスポット。NOなら下へ。3、1年以上使う予定がある？ YESならRI・Savings Plans、NOならオンデマンド">
+      <defs>
+        <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker>
+      </defs>
+      <!-- 質問① -->
+      <g class="ap" style="--a:1s"><rect x="0" y="0" width="680" height="76" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <circle cx="40" cy="38" r="22" fill="#ff9900"/><text x="40" y="46" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text>
+        <text x="76" y="47" font-size="24" font-weight="700">ライセンス持ち込み（BYOL）や物理占有の要件は？</text></g>
+      <rect class="glw ap" style="--a:1.4s" x="0" y="0" width="680" height="76" rx="12" fill="none" stroke="#ff9900" stroke-width="3"/>
+      <g class="ap" style="--a:2.4s"><path class="draw" style="--a:2.4s;animation-duration:.5s" pathLength="1" d="M688,38 H752" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah2)"/></g>
+      <text class="ap" style="--a:2.4s;fill:#ffb3d6" x="720" y="26" font-size="18" font-weight="700" text-anchor="middle">要件あり</text>
+      <g class="pop" style="--a:3s"><rect x="760" y="0" width="392" height="76" rx="12" fill="rgba(255,122,184,.12)" stroke="#ff7ab8" stroke-width="3"/>
+        <text x="956" y="34" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">Dedicated 系</text>
+        <text x="956" y="63" font-size="20" font-weight="700" text-anchor="middle">Hosts ／ Instances</text></g>
+      <g class="ap" style="--a:5s"><path class="draw" style="--a:5s;animation-duration:.5s" pathLength="1" d="M340,78 V116" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah2)"/></g>
+      <text class="ap" style="--a:5.2s;fill:#9fb0c6" x="358" y="106" font-size="20" font-weight="700">特になし</text>
+      <!-- 質問② -->
+      <g class="ap" style="--a:6s"><rect x="0" y="122" width="680" height="76" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <circle cx="40" cy="160" r="22" fill="#ff9900"/><text x="40" y="168" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text>
+        <text x="76" y="169" font-size="24" font-weight="700">中断されても大丈夫？</text></g>
+      <rect class="glw ap" style="--a:6.4s" x="0" y="122" width="680" height="76" rx="12" fill="none" stroke="#ff9900" stroke-width="3"/>
+      <g class="ap" style="--a:7.4s"><path class="draw" style="--a:7.4s;animation-duration:.5s" pathLength="1" d="M688,160 H752" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah2)"/></g>
+      <text class="ap" style="--a:7.4s;fill:#8ff0c0" x="720" y="148" font-size="18" font-weight="700" text-anchor="middle">YES</text>
+      <g class="pop" style="--a:8s"><rect x="760" y="122" width="392" height="76" rx="12" fill="rgba(62,207,142,.12)" stroke="#3ecf8e" stroke-width="3"/>
+        <text x="956" y="171" font-size="30" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">スポット</text></g>
+      <g class="ap" style="--a:10s"><path class="draw" style="--a:10s;animation-duration:.5s" pathLength="1" d="M340,200 V238" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah2)"/></g>
+      <text class="ap" style="--a:10.2s;fill:#9fb0c6" x="358" y="228" font-size="20" font-weight="700">NO</text>
+      <!-- 質問③ -->
+      <g class="ap" style="--a:11s"><rect x="0" y="244" width="680" height="76" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <circle cx="40" cy="282" r="22" fill="#ff9900"/><text x="40" y="290" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">3</text>
+        <text x="76" y="291" font-size="24" font-weight="700">1年以上使う予定がある？</text></g>
+      <rect class="glw ap" style="--a:11.4s" x="0" y="244" width="680" height="76" rx="12" fill="none" stroke="#ff9900" stroke-width="3"/>
+      <g class="ap" style="--a:12.4s"><path class="draw" style="--a:12.4s;animation-duration:.5s" pathLength="1" d="M688,282 H752" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah2)"/></g>
+      <g class="ap" style="--a:13s"><rect x="760" y="244" width="392" height="76" rx="12" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g>
+      <text class="ap" style="--a:13s" x="782" y="274" font-size="22" font-weight="700"><tspan style="fill:#9cccff">YES →</tspan> RI・Savings Plans</text>
+      <text class="ap" style="--a:14.6s" x="782" y="306" font-size="22" font-weight="700"><tspan style="fill:#ffd27a">NO →</tspan> オンデマンド</text>
+    </svg>
+    <div class="why w14 r" style="--d:17s"><span>ここがポイント</span>上から順に聞き、答えが決まったらそこで止まる。だから残る購入オプションは1つだけ。</div>
+  </section>
+
+  <!-- 3 質問①：ライセンス・物理占有 -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">T1 ｜ Step 1 質問①</div>
+    <h1 class="r h1s" style="--d:.3s">質問①：ライセンス・物理占有</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 356" height="356" xmlns="http://www.w3.org/2000/svg" aria-label="上の質問から3本に分かれる。ソケット／コア単位のライセンスを持ち込むならDedicated Hosts。物理サーバー1台の中にソケットが2つ、それぞれにコアが並び、ソケット・コアが見える。他社と物理サーバーを共有しないだけでよいならDedicated Instances。専有の物理サーバーの上でインスタンスが動くが、中は見えない。特になしなら次の質問（質問②：中断OK？）へ">
+      <defs>
+        <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker>
+        <pattern id="hz3" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><rect width="10" height="10" fill="#1d1830"/><line x1="0" y1="0" x2="0" y2="10" stroke="#4a3d6e" stroke-width="5"/></pattern>
+      </defs>
+      <!-- 質問 -->
+      <g class="ap" style="--a:1s"><rect x="256" y="0" width="640" height="60" rx="12" fill="#172233" stroke="#dbe6f3" stroke-width="2"/>
+        <text x="576" y="39" font-size="24" font-weight="700" text-anchor="middle">ライセンス持ち込み（BYOL）や物理占有の要件は？</text></g>
+      <g class="ap" style="--a:2.2s"><path d="M576,60 V84 M192,84 H960" fill="none" stroke="#9fb0c6" stroke-width="3"/></g>
+      <!-- 枝1：Dedicated Hosts -->
+      <g class="ap" style="--a:3.2s"><path d="M192,84 V104" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah3)"/>
+        <rect x="12" y="108" width="360" height="72" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <text x="192" y="138" font-size="21" font-weight="700" text-anchor="middle">ソケット／コア単位の</text>
+        <text x="192" y="166" font-size="21" font-weight="700" text-anchor="middle"><tspan style="fill:#ffb3d6">ライセンス</tspan>を持ち込む</text></g>
+      <g class="ap" style="--a:4.6s"><path class="draw" style="--a:4.6s;animation-duration:.4s" pathLength="1" d="M192,182 V208" fill="none" stroke="#ff7ab8" stroke-width="3" marker-end="url(#ah3)"/></g>
+      <g class="pop" style="--a:5.2s"><rect x="12" y="214" width="360" height="142" rx="14" fill="rgba(255,122,184,.12)" stroke="#ff7ab8" stroke-width="3"/>
+        <text x="192" y="250" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">Dedicated Hosts</text></g>
+      <g class="ap" style="--a:6.2s">
+        <rect x="32" y="268" width="206" height="74" rx="8" fill="#1d2433" stroke="#ffb3d6" stroke-width="2"/>
+        <rect x="44" y="278" width="86" height="54" rx="5" fill="#2a1a24" stroke="#ff7ab8" stroke-width="2"/>
+        <rect x="140" y="278" width="86" height="54" rx="5" fill="#2a1a24" stroke="#ff7ab8" stroke-width="2"/>
+        <g fill="#ff7ab8" fill-opacity=".8"><rect x="52" y="286" width="30" height="16" rx="2"/><rect x="92" y="286" width="30" height="16" rx="2"/><rect x="52" y="308" width="30" height="16" rx="2"/><rect x="92" y="308" width="30" height="16" rx="2"/>
+          <rect x="148" y="286" width="30" height="16" rx="2"/><rect x="188" y="286" width="30" height="16" rx="2"/><rect x="148" y="308" width="30" height="16" rx="2"/><rect x="188" y="308" width="30" height="16" rx="2"/></g></g>
+      <g class="ap" style="--a:7s"><text x="252" y="298" font-size="18" font-weight="700" style="fill:#ffb3d6">ソケット・</text>
+        <text x="252" y="324" font-size="18" font-weight="700" style="fill:#ffb3d6">コアが見える</text></g>
+      <!-- 枝2：Dedicated Instances -->
+      <g class="ap" style="--a:9.4s"><path d="M576,84 V104" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah3)"/>
+        <rect x="396" y="108" width="360" height="72" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <text x="576" y="138" font-size="21" font-weight="700" text-anchor="middle">他社と物理サーバーを</text>
+        <text x="576" y="166" font-size="21" font-weight="700" text-anchor="middle"><tspan style="fill:#d9c4ff">共有しないだけ</tspan>でよい</text></g>
+      <g class="ap" style="--a:10.8s"><path class="draw" style="--a:10.8s;animation-duration:.4s" pathLength="1" d="M576,182 V208" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#ah3)"/></g>
+      <g class="pop" style="--a:11.4s"><rect x="396" y="214" width="360" height="142" rx="14" fill="rgba(183,140,255,.12)" stroke="#b78cff" stroke-width="3"/>
+        <text x="576" y="250" font-size="26" font-weight="700" text-anchor="middle" style="fill:#b78cff">Dedicated Instances</text></g>
+      <g class="ap" style="--a:12.4s">
+        <rect x="416" y="268" width="206" height="74" rx="8" fill="url(#hz3)" stroke="#b78cff" stroke-width="2"/>
+        <rect x="459" y="284" width="120" height="42" rx="6" fill="#2a2140" stroke="#d9c4ff" stroke-width="2.5"/>
+        <text x="519" y="311" font-size="18" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">インスタンス</text></g>
+      <g class="ap" style="--a:13.2s"><text x="636" y="298" font-size="18" font-weight="700" style="fill:#d9c4ff">中は</text>
+        <text x="636" y="324" font-size="18" font-weight="700" style="fill:#d9c4ff">見えない</text></g>
+      <!-- 枝3：次の質問へ -->
+      <g class="ap" style="--a:15.6s"><path d="M960,84 V104" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah3)"/>
+        <rect x="780" y="108" width="360" height="72" rx="12" fill="#172233" stroke="#2c3d55" stroke-width="1.5"/>
+        <text x="960" y="152" font-size="21" font-weight="700" text-anchor="middle">特になし</text></g>
+      <g class="ap" style="--a:16.8s"><path class="draw" style="--a:16.8s;animation-duration:.4s" pathLength="1" d="M960,182 V208" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah3)"/></g>
+      <g class="pop" style="--a:17.4s"><rect x="780" y="214" width="360" height="142" rx="14" fill="#131d2b" stroke="#5a7090" stroke-width="2.5"/>
+        <text x="960" y="262" font-size="26" font-weight="700" text-anchor="middle">次の質問へ</text>
+        <path d="M960,274 V292" fill="none" stroke="#ff9900" stroke-width="3" marker-end="url(#ah3)"/>
+        <rect x="830" y="298" width="260" height="40" rx="20" fill="#3a2a12" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="960" y="326" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffc266">質問② 中断OK？</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:20s"><span>汎用ルール</span>名前が似ているだけで用途が違う。ライセンスの話が出るかどうかの1点で切り分ける。</div>
+  </section>
+
+  <!-- 4 質問②：中断されても大丈夫？（等角図） -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">T1 ｜ Step 1 質問②</div>
+        <h1 class="r" style="--d:.3s">質問②：<br>中断されても大丈夫？</h1>
+        <ul class="terms">
+          <li class="ok r" style="--d:4s"><b class="g">中断OK → スポット</b><em>バッチ・CI/CD・ステートレス。最大90%off</em></li>
+          <li class="ng r" style="--d:17.4s"><b class="ng2">中断NG → 次の質問へ</b><em>常時稼働・状態を持つ処理</em></li>
+        </ul>
+        <div class="why r" style="--d:21.6s"><span>ここがポイント</span>スポットは安い代わりに、AWSの都合で中断される。中断されてもやり直せる処理だけに使う。</div>
+      </div>
+      <div class="slot"><svg id="g4" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左の板はYES：中断されても大丈夫。ジョブの束から緑のスポットインスタンスへ処理の点が流れる。途中で1台が中断されて薄くなり、中断の札が付く。別のインスタンスが引き継ぎ、処理は続行する。札はバッチ・CI/CD・ステートレス、答えはスポットインスタンス（最大90%off）。右の板はNO：中断されると困る。常時稼働で状態を持つサーバーが1台光り続け、次の質問への札が出る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 5 質問③：1年以上使う？ -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">T1 ｜ Step 1 質問③</div>
+    <h1 class="r h1s" style="--d:.3s">質問③：1年以上使う？</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="横向きの利用期間の軸に1年の線が立つ。短期・予測不能の短い棒は1年の手前で終わり、答えはオンデマンド。その下にRIとSavings Plansの札が線で消される。1年以上の長い棒は1年の線を越え、答えはRI or Savings Plans（コミット系）。最後に判定の札：1年未満で終わるなら、コミット系は自動的に全滅">
+      <!-- 軸と1年の線 -->
+      <g class="ap" style="--a:.8s">
+        <line x1="230" y1="240" x2="1128" y2="240" stroke="#5a7090" stroke-width="3"/>
+        <path d="M1146,240 L1128,231 L1128,249 Z" fill="#5a7090"/>
+        <text x="1146" y="270" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">利用期間</text>
+        <text x="230" y="270" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">開始</text>
+      </g>
+      <g class="ap" style="--a:1.2s">
+        <line x1="700" y1="10" x2="700" y2="240" stroke="#ffd27a" stroke-opacity=".7" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <text x="700" y="272" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffd27a">1年</text>
+      </g>
+      <!-- 短期 -->
+      <text class="ap" style="--a:1.8s" x="215" y="58" font-size="22" font-weight="700" text-anchor="end">短期・予測不能</text>
+      <rect class="grx" style="--a:2.2s;animation-duration:1.2s" x="230" y="34" width="200" height="32" rx="16" fill="#ffd27a"/>
+      <g class="pop" style="--a:3.6s"><rect x="446" y="30" width="194" height="40" rx="20" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="3"/>
+        <text x="543" y="58" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffd27a">オンデマンド</text></g>
+      <!-- 長期 -->
+      <text class="ap" style="--a:5.4s" x="215" y="158" font-size="22" font-weight="700" text-anchor="end">長期間（1年以上）</text>
+      <rect class="grx" style="--a:5.8s;animation-duration:2.4s;animation-timing-function:linear" x="230" y="134" width="630" height="32" rx="16" fill="#4da3ff"/>
+      <line class="glw ap" style="--a:7.4s" x1="700" y1="124" x2="700" y2="176" stroke="#ffd27a" stroke-width="3"/>
+      <g class="pop" style="--a:8.6s"><rect x="876" y="116" width="276" height="68" rx="16" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="3"/>
+        <text x="1014" y="146" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9cccff">RI or Savings Plans</text>
+        <text x="1014" y="172" font-size="18" font-weight="700" text-anchor="middle">（コミット系）</text></g>
+      <!-- 1年未満ならコミット系は消える -->
+      <g class="ap" style="--a:12s">
+        <rect x="230" y="80" width="62" height="32" rx="8" fill="#2a1a1f" stroke="#ff5d5d" stroke-width="2"/>
+        <text x="261" y="103" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">RI</text>
+        <rect x="302" y="80" width="160" height="32" rx="8" fill="#2a1a1f" stroke="#ff5d5d" stroke-width="2"/>
+        <text x="382" y="103" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">Savings Plans</text></g>
+      <g class="ap" style="--a:12.6s"><path class="draw" style="--a:12.6s;animation-duration:.5s" pathLength="1" d="M224,96 H468" fill="none" stroke="#ff5d5d" stroke-width="4"/></g>
+      <g class="pop" style="--a:11s"><rect x="256" y="284" width="640" height="56" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="4"/>
+        <text x="576" y="321" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">1年未満で終わるなら、コミット系は自動的に全滅</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:15s"><span>汎用ルール</span>購入オプションの問題は、まず利用期間を確認する。1年未満なら、そこで選択肢が一気に絞れる。</div>
+  </section>
+
+  <!-- 6 コミット系は4つ（2×2） -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">T1 ｜ Step 1 コミット系の選び方</div>
+    <h1 class="r h1s" style="--d:.3s">コミット系は4つ：柔軟さと割引は逆</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 356" height="356" xmlns="http://www.w3.org/2000/svg" aria-label="2×2の表。行はSavings Plans（金額をコミット）とRI（タイプ・リージョンをコミット）、列は柔軟・割引は控えめと、固定・最大約72%off。マスがフローチャートの順に埋まる。Compute Savings PlansはFargate／Lambdaにも効く・リージョンも変えられる、最も柔軟・割引は控えめ。EC2 Instance Savings Plansはファミリーとリージョンは固定、最大約72%off。コンバーティブルRIはファミリーを変える可能性あり、交換可・割引は控えめ。スタンダードRIは構成が完全に固定、最大約72%off">
+      <!-- 見出し -->
+      <g class="ap" style="--a:1s"><rect x="222" y="0" width="459" height="56" rx="12" fill="rgba(46,196,182,.12)" stroke="#2ec4b6" stroke-width="2.5"/>
+        <text x="451.5" y="37" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ff0e4">柔軟・割引は控えめ</text></g>
+      <g class="ap" style="--a:1.4s"><rect x="693" y="0" width="459" height="56" rx="12" fill="rgba(255,210,122,.12)" stroke="#ffd27a" stroke-width="2.5"/>
+        <text x="922.5" y="37" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffd27a">固定・最大約72%off</text></g>
+      <g class="ap" style="--a:1.8s"><rect x="0" y="66" width="210" height="140" rx="12" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/>
+        <text x="105" y="130" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">Savings Plans</text>
+        <text x="105" y="164" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">金額をコミット</text></g>
+      <g class="ap" style="--a:2.2s"><rect x="0" y="216" width="210" height="140" rx="12" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="105" y="270" font-size="30" font-weight="700" text-anchor="middle" style="fill:#4da3ff">RI</text>
+        <text x="105" y="304" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">タイプ・リージョン</text>
+        <text x="105" y="328" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">をコミット</text></g>
+      <!-- 空のマス -->
+      <g class="ap" style="--a:2.4s" fill="#131d2b" stroke="#2c3d55" stroke-width="2" stroke-dasharray="8 6">
+        <rect x="222" y="66" width="459" height="140" rx="12"/><rect x="693" y="66" width="459" height="140" rx="12"/>
+        <rect x="222" y="216" width="459" height="140" rx="12"/><rect x="693" y="216" width="459" height="140" rx="12"/></g>
+      <!-- 行と列を照らしてから、マスを埋める（フローチャートの順） -->
+      <g fill="none" stroke="#ffffff" stroke-width="4">
+        <rect class="aph" style="--a:3s;--z:5.6s" x="0" y="66" width="210" height="140" rx="12"/><rect class="aph" style="--a:3s;--z:5.6s" x="222" y="0" width="459" height="56" rx="12"/>
+        <rect class="aph" style="--a:9s;--z:11.6s" x="0" y="66" width="210" height="140" rx="12"/><rect class="aph" style="--a:9s;--z:11.6s" x="693" y="0" width="459" height="56" rx="12"/>
+        <rect class="aph" style="--a:15s;--z:17.6s" x="0" y="216" width="210" height="140" rx="12"/><rect class="aph" style="--a:15s;--z:17.6s" x="222" y="0" width="459" height="56" rx="12"/>
+        <rect class="aph" style="--a:21s;--z:23.6s" x="0" y="216" width="210" height="140" rx="12"/><rect class="aph" style="--a:21s;--z:23.6s" x="693" y="0" width="459" height="56" rx="12"/>
+      </g>
+      <g class="drop" style="--a:3.6s"><rect x="222" y="66" width="459" height="140" rx="12" fill="rgba(183,140,255,.1)" stroke="#b78cff" stroke-width="2.5"/>
+        <text x="451.5" y="100" font-size="24" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">Compute Savings Plans</text>
+        <text x="451.5" y="128" font-size="20" font-weight="700" text-anchor="middle">Fargate／Lambdaにも効く</text>
+        <text x="451.5" y="154" font-size="20" font-weight="700" text-anchor="middle">リージョンも変えられる</text>
+        <rect x="331.5" y="166" width="240" height="32" rx="16" fill="#131d2b" stroke="#2ec4b6" stroke-width="2"/>
+        <text x="451.5" y="189" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0e4">最も柔軟・割引は控えめ</text></g>
+      <g class="drop" style="--a:9.6s"><rect x="693" y="66" width="459" height="140" rx="12" fill="rgba(183,140,255,.1)" stroke="#b78cff" stroke-width="2.5"/>
+        <text x="922.5" y="100" font-size="24" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">EC2 Instance Savings Plans</text>
+        <text x="922.5" y="134" font-size="20" font-weight="700" text-anchor="middle">ファミリーとリージョンは固定</text>
+        <rect x="837.5" y="166" width="170" height="32" rx="16" fill="#131d2b" stroke="#ffd27a" stroke-width="2"/>
+        <text x="922.5" y="189" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">最大約72%off</text></g>
+      <g class="drop" style="--a:15.6s"><rect x="222" y="216" width="459" height="140" rx="12" fill="rgba(77,163,255,.1)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="451.5" y="250" font-size="24" font-weight="700" text-anchor="middle" style="fill:#9cccff">コンバーティブルRI</text>
+        <text x="451.5" y="284" font-size="20" font-weight="700" text-anchor="middle">ファミリーを変える可能性あり</text>
+        <rect x="336.5" y="316" width="230" height="32" rx="16" fill="#131d2b" stroke="#2ec4b6" stroke-width="2"/>
+        <text x="451.5" y="339" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ff0e4">交換可・割引は控えめ</text></g>
+      <g class="drop" style="--a:21.6s"><rect x="693" y="216" width="459" height="140" rx="12" fill="rgba(77,163,255,.1)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="922.5" y="250" font-size="24" font-weight="700" text-anchor="middle" style="fill:#9cccff">スタンダードRI</text>
+        <text x="922.5" y="284" font-size="20" font-weight="700" text-anchor="middle">構成が完全に固定</text>
+        <rect x="837.5" y="316" width="170" height="32" rx="16" fill="#131d2b" stroke="#ffd27a" stroke-width="2"/>
+        <text x="922.5" y="339" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">最大約72%off</text></g>
+      <!-- 列の見出しをもう一度光らせる：左ほど柔軟、右ほど割引 -->
+      <rect class="glw ap" style="--a:25s" x="222" y="0" width="459" height="56" rx="12" fill="none" stroke="#2ec4b6" stroke-width="3"/>
+      <rect class="glw ap" style="--a:25.6s" x="693" y="0" width="459" height="56" rx="12" fill="none" stroke="#ffd27a" stroke-width="3"/>
+    </svg>
+    <div class="why w14 r" style="--d:27s"><span>汎用ルール</span>要件にない柔軟性を買う選択肢は、コスト効率で落とす。柔軟性は要件にある分だけ買う。</div>
+  </section>
+
+  <!-- 7 スタンダードRIは、さらに2つ決める -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">T1 ｜ Step 1 スタンダードRIの細目</div>
+    <h1 class="r h1s" style="--d:.3s">スタンダードRIは、さらに2つ決める</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 212" height="212" xmlns="http://www.w3.org/2000/svg" aria-label="1段目は支払い。割引最大なら全額前払い（契約時に硬貨の山を一度に払う絵）、初期費用を抑えるなら前払いなし（毎月小さな硬貨を払う絵）。2段目は範囲。通常はリージョンRI（3つのAZのどこでも割引）、起動枠の確保が要るならゾーンRI（1つのAZに予約した席がある絵）">
+      <!-- 1段目：支払い -->
+      <g class="ap" style="--a:1s"><rect x="0" y="0" width="130" height="100" rx="12" fill="#172233" stroke="#ff9900" stroke-width="2"/>
+        <text x="65" y="59" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff9900">支払い</text></g>
+      <g class="ap" style="--a:2s"><rect x="146" y="0" width="496" height="100" rx="12" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/>
+        <line x1="166" y1="86" x2="338" y2="86" stroke="#5a7090" stroke-width="2"/>
+        <g stroke="#5a7090" stroke-width="2"><path d="M172,80 V92 M187,80 V92 M202,80 V92 M217,80 V92 M232,80 V92 M247,80 V92 M262,80 V92 M277,80 V92 M292,80 V92 M307,80 V92 M322,80 V92 M337,80 V92"/></g>
+        <text x="360" y="40" font-size="20" font-weight="700" style="fill:#9fb0c6">割引最大なら</text>
+        <text x="360" y="80" font-size="28" font-weight="700" style="fill:#9cccff">全額前払い</text></g>
+      <g class="pop" style="--a:2.8s" fill="#ffd27a" stroke="#a87a1e" stroke-width="1.5">
+        <rect x="160" y="68" width="26" height="9" rx="4"/><rect x="160" y="58" width="26" height="9" rx="4"/><rect x="160" y="48" width="26" height="9" rx="4"/>
+        <rect x="160" y="38" width="26" height="9" rx="4"/><rect x="160" y="28" width="26" height="9" rx="4"/><rect x="160" y="18" width="26" height="9" rx="4"/></g>
+      <g class="ap" style="--a:5s"><rect x="656" y="0" width="496" height="100" rx="12" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/>
+        <line x1="676" y1="86" x2="848" y2="86" stroke="#5a7090" stroke-width="2"/>
+        <g stroke="#5a7090" stroke-width="2"><path d="M682,80 V92 M697,80 V92 M712,80 V92 M727,80 V92 M742,80 V92 M757,80 V92 M772,80 V92 M787,80 V92 M802,80 V92 M817,80 V92 M832,80 V92 M847,80 V92"/></g>
+        <text x="870" y="40" font-size="20" font-weight="700" style="fill:#9fb0c6">初期費用を抑えるなら</text>
+        <text x="870" y="80" font-size="28" font-weight="700" style="fill:#9cccff">前払いなし</text></g>
+      <g fill="#ffd27a" stroke="#a87a1e" stroke-width="1.5">
+        <circle class="pop" style="--a:5.6s" cx="682" cy="68" r="6"/><circle class="pop" style="--a:5.75s" cx="697" cy="68" r="6"/><circle class="pop" style="--a:5.9s" cx="712" cy="68" r="6"/>
+        <circle class="pop" style="--a:6.05s" cx="727" cy="68" r="6"/><circle class="pop" style="--a:6.2s" cx="742" cy="68" r="6"/><circle class="pop" style="--a:6.35s" cx="757" cy="68" r="6"/>
+        <circle class="pop" style="--a:6.5s" cx="772" cy="68" r="6"/><circle class="pop" style="--a:6.65s" cx="787" cy="68" r="6"/><circle class="pop" style="--a:6.8s" cx="802" cy="68" r="6"/>
+        <circle class="pop" style="--a:6.95s" cx="817" cy="68" r="6"/><circle class="pop" style="--a:7.1s" cx="832" cy="68" r="6"/><circle class="pop" style="--a:7.25s" cx="847" cy="68" r="6"/></g>
+      <!-- 2段目：範囲 -->
+      <g class="ap" style="--a:9s"><rect x="0" y="112" width="130" height="100" rx="12" fill="#172233" stroke="#ff9900" stroke-width="2"/>
+        <text x="65" y="171" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff9900">範囲</text></g>
+      <g class="ap" style="--a:10s"><rect x="146" y="112" width="496" height="100" rx="12" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/>
+        <rect x="160" y="124" width="184" height="76" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="6 5"/>
+        <g fill="rgba(77,163,255,.18)" stroke="#4da3ff" stroke-width="2"><rect x="170" y="134" width="50" height="56" rx="6"/><rect x="227" y="134" width="50" height="56" rx="6"/><rect x="284" y="134" width="50" height="56" rx="6"/></g>
+        <g font-size="18" font-weight="700" text-anchor="middle" style="fill:#9cccff"><text x="195" y="168">AZ</text><text x="252" y="168">AZ</text><text x="309" y="168">AZ</text></g>
+        <text x="360" y="152" font-size="20" font-weight="700" style="fill:#9fb0c6">通常は（どのAZでも割引）</text>
+        <text x="360" y="192" font-size="28" font-weight="700" style="fill:#9cccff">リージョンRI</text></g>
+      <g fill="none" stroke="#9cccff" stroke-width="3"><rect class="glw ap" style="--a:10.8s" x="170" y="134" width="50" height="56" rx="6"/><rect class="glw ap" style="--a:10.8s" x="227" y="134" width="50" height="56" rx="6"/><rect class="glw ap" style="--a:10.8s" x="284" y="134" width="50" height="56" rx="6"/></g>
+      <g class="ap" style="--a:13s"><rect x="656" y="112" width="496" height="100" rx="12" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/>
+        <rect x="670" y="124" width="184" height="76" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="6 5"/>
+        <g fill="#172233" stroke="#3a4e6b" stroke-width="2"><rect x="680" y="134" width="50" height="56" rx="6"/><rect x="794" y="134" width="50" height="56" rx="6"/></g>
+        <g font-size="18" font-weight="700" text-anchor="middle" style="fill:#5a7090"><text x="705" y="168">AZ</text><text x="819" y="168">AZ</text></g>
+        <text x="870" y="152" font-size="20" font-weight="700" style="fill:#9fb0c6">起動枠の確保が要るなら</text>
+        <text x="870" y="192" font-size="28" font-weight="700" style="fill:#9cccff">ゾーンRI</text></g>
+      <g class="pop" style="--a:13.8s"><rect x="737" y="134" width="50" height="56" rx="6" fill="rgba(255,210,122,.2)" stroke="#ffd27a" stroke-width="2.5"/>
+        <path d="M751,140 V160 H773 M751,160 V172 M773,160 V172" fill="none" stroke="#ffd27a" stroke-width="3" stroke-linecap="round"/>
+        <rect x="749" y="157" width="26" height="5" rx="2" fill="#ffd27a"/>
+        <text x="762" y="187" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">予約</text></g>
+    </svg>
+    <div class="lawset">
+      <div class="law wide"><div class="q r" style="--d:16.4s">「構成は変えない」＋「初期費用を許容できる」</div><div class="ka" style="--d:17.4s"></div><div class="an" style="--d:17.8s">スタンダードRI・全額前払い</div></div>
+      <div class="law wide"><div class="q r" style="--d:19.4s">「初期費用を抑えたい」「キャッシュフロー重視」</div><div class="ka" style="--d:20.4s"></div><div class="an vo" style="--d:20.8s">前払いなし</div></div>
+    </div>
+    <div class="why w14 r" style="--d:22.4s"><span>汎用ルール</span>同じ構成でも、問題文が「割引率」と「初期費用」のどちらを優先しているかで答えが変わる。</div>
+  </section>
+
+  <!-- 8 フローチャート全体 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">T1 ｜ Step 1 フローチャート全体</div>
+    <h1 class="r h1s" style="--d:.3s">フローチャート全体</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="左から右へ質問が並ぶ。BYOL／物理占有？の下にDedicated Hosts（ライセンス持ち込み）とDedicated Instances（共有しないだけ）。特になしなら中断OK？へ進み、YESならスポット（最大90%off）。NOなら1年以上？へ進み、NOならオンデマンド（短期・予測不能）。YESなら右の4つ：Compute SP（Fargate／Lambdaにも効く）、EC2 Instance SP（ファミリー・リージョン固定）、コンバーティブルRI（ファミリーを変える可能性）、スタンダードRI（構成が完全に固定）。最後に例として、ライセンス要件なし・常時稼働・1年以上・構成は固定の道を点がたどり、スタンダードRIで止まる">
+      <defs>
+        <marker id="ah8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker>
+      </defs>
+      <!-- 質問① -->
+      <g class="ap" style="--a:1s"><rect x="0" y="0" width="250" height="70" rx="12" fill="#172233" stroke="#dbe6f3" stroke-width="2"/>
+        <text x="125" y="43" font-size="22" font-weight="700" text-anchor="middle">BYOL／物理占有？</text></g>
+      <g class="ap" style="--a:2.2s"><path d="M30,70 V208 M30,124 H48 M30,208 H48" fill="none" stroke="#9fb0c6" stroke-width="3"/></g>
+      <g class="pop" style="--a:2.6s"><rect x="52" y="92" width="258" height="64" rx="12" fill="rgba(255,122,184,.14)" stroke="#ff7ab8" stroke-width="2.5"/>
+        <text x="181" y="119" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">Dedicated Hosts</text>
+        <text x="181" y="145" font-size="18" font-weight="700" text-anchor="middle">ライセンス持ち込み</text></g>
+      <g class="pop" style="--a:3.6s"><rect x="52" y="176" width="258" height="64" rx="12" fill="rgba(255,122,184,.14)" stroke="#ff7ab8" stroke-width="2.5"/>
+        <text x="181" y="203" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">Dedicated Instances</text>
+        <text x="181" y="229" font-size="18" font-weight="700" text-anchor="middle">共有しないだけ</text></g>
+      <!-- 質問② -->
+      <g class="ap" style="--a:5.4s"><path class="draw" style="--a:5.4s;animation-duration:.4s" pathLength="1" d="M252,35 H324" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/></g>
+      <text class="ap" style="--a:5.4s;fill:#9fb0c6" x="288" y="22" font-size="18" font-weight="700" text-anchor="middle">特になし</text>
+      <g class="ap" style="--a:6.2s"><rect x="330" y="0" width="190" height="70" rx="12" fill="#172233" stroke="#dbe6f3" stroke-width="2"/>
+        <text x="425" y="43" font-size="22" font-weight="700" text-anchor="middle">中断OK？</text></g>
+      <g class="ap" style="--a:7.4s"><path class="draw" style="--a:7.4s;animation-duration:.4s" pathLength="1" d="M425,72 V98" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/></g>
+      <text class="ap" style="--a:7.4s;fill:#8ff0c0" x="438" y="93" font-size="18" font-weight="700">YES</text>
+      <g class="pop" style="--a:7.8s"><rect x="340" y="104" width="170" height="64" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="425" y="131" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">スポット</text>
+        <text x="425" y="157" font-size="18" font-weight="700" text-anchor="middle">最大90%off</text></g>
+      <!-- 質問③ -->
+      <g class="ap" style="--a:9.6s"><path class="draw" style="--a:9.6s;animation-duration:.4s" pathLength="1" d="M522,35 H594" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/></g>
+      <text class="ap" style="--a:9.6s;fill:#9fb0c6" x="557" y="22" font-size="18" font-weight="700" text-anchor="middle">NO</text>
+      <g class="ap" style="--a:10.4s"><rect x="600" y="0" width="190" height="70" rx="12" fill="#172233" stroke="#dbe6f3" stroke-width="2"/>
+        <text x="695" y="43" font-size="22" font-weight="700" text-anchor="middle">1年以上？</text></g>
+      <g class="ap" style="--a:11.6s"><path class="draw" style="--a:11.6s;animation-duration:.4s" pathLength="1" d="M695,72 V98" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/></g>
+      <text class="ap" style="--a:11.6s;fill:#ffd27a" x="708" y="93" font-size="18" font-weight="700">NO</text>
+      <g class="pop" style="--a:12s"><rect x="610" y="104" width="170" height="64" rx="12" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/>
+        <text x="695" y="131" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffd27a">オンデマンド</text>
+        <text x="695" y="157" font-size="18" font-weight="700" text-anchor="middle">短期・予測不能</text></g>
+      <!-- コミット系の4つ -->
+      <g class="ap" style="--a:14s"><path d="M792,35 H830 V287" fill="none" stroke="#9fb0c6" stroke-width="3"/>
+        <path d="M830,119 H846 M830,203 H846 M830,287 H846" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/>
+        <path d="M830,35 H846" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah8)"/></g>
+      <text class="ap" style="--a:14s;fill:#9cccff" x="811" y="22" font-size="18" font-weight="700" text-anchor="middle">YES</text>
+      <g class="pop" style="--a:15s"><rect x="850" y="3" width="302" height="64" rx="12" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/>
+        <text x="1001" y="30" font-size="22" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">Compute SP</text>
+        <text x="1001" y="56" font-size="18" font-weight="700" text-anchor="middle">Fargate／Lambdaにも効く</text></g>
+      <g class="pop" style="--a:16.2s"><rect x="850" y="87" width="302" height="64" rx="12" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/>
+        <text x="1001" y="114" font-size="22" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">EC2 Instance SP</text>
+        <text x="1001" y="140" font-size="18" font-weight="700" text-anchor="middle">ファミリー・リージョン固定</text></g>
+      <g class="pop" style="--a:17.4s"><rect x="850" y="171" width="302" height="64" rx="12" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="1001" y="198" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9cccff">コンバーティブルRI</text>
+        <text x="1001" y="224" font-size="18" font-weight="700" text-anchor="middle">ファミリーを変える可能性</text></g>
+      <g class="pop" style="--a:18.6s"><rect x="850" y="255" width="302" height="64" rx="12" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="1001" y="282" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9cccff">スタンダードRI</text>
+        <text x="1001" y="308" font-size="18" font-weight="700" text-anchor="middle">構成が完全に固定</text></g>
+      <!-- 例：1本の道をたどる -->
+      <text class="ap" style="--a:22s" x="0" y="300" font-size="20" font-weight="700"><tspan style="fill:#ff9900">例</tspan>：ライセンス要件なし・常時稼働・1年以上・構成は固定 → <tspan style="fill:#9cccff">スタンダードRI</tspan></text>
+      <g fill="none" stroke="#ff9900" stroke-width="4">
+        <rect class="ap" style="--a:23s" x="0" y="0" width="250" height="70" rx="12"/>
+        <rect class="ap" style="--a:24.3s" x="330" y="0" width="190" height="70" rx="12"/>
+        <rect class="ap" style="--a:25.5s" x="600" y="0" width="190" height="70" rx="12"/>
+        <rect class="glw ap" style="--a:27.3s" x="850" y="255" width="302" height="64" rx="12"/></g>
+      <circle class="dot" r="9" style="fill:#ff9900" data-path="125,35 425,35 695,35 830,35 830,287 850,287 1001,287" data-anim="5s linear 23s infinite"/>
+    </svg>
+    <div class="why w14 r" style="--d:29s"><span>ここがポイント</span>左から順にたどり、答えが出た所で止まる。たどる道はいつも1本だけ。</div>
+  </section>
+
+  <!-- 9 スポットの活用パターン -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">T1 ｜ Step 2 スポットの活用パターン</div>
+    <h1 class="r h1s" style="--d:.3s">スポットの活用パターン</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="3枚のパネルが順に動く。1、スポットフリート：緑のスポットと黄のオンデマンドの箱が並ぶフリートで、スポットが1台中断されて薄くなるが、フリートは稼働を続ける。複数のスポット＋オンデマンドを組み合わせて中断リスクを分散。2、Auto Scalingとの併用：青いベース（オンデマンド／RI）の上に、緑の増分（スポット）が伸び縮みする積み上げ棒。3、中断ハンドリング：2分前通知のベルが鳴り、作業中の処理がチェックポイントへ移って保存される">
+      <!-- パネル1：スポットフリート -->
+      <g class="ap" style="--a:1s"><rect class="pbg" x="0" y="0" width="368" height="340" rx="14"/>
+        <circle cx="30" cy="34" r="17" fill="#3ecf8e"/><text x="30" y="42" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text>
+        <text x="58" y="43" font-size="24" font-weight="700">スポットフリート</text></g>
+      <g class="ap" style="--a:1.4s"><rect x="20" y="62" width="328" height="152" rx="12" fill="none" stroke="#3ecf8e" stroke-opacity=".6" stroke-width="2" stroke-dasharray="7 5"/>
+        <text x="34" y="88" font-size="18" font-weight="700" style="fill:#8ff0c0">フリート</text></g>
+      <g stroke-width="2.5">
+        <rect class="pop" style="--a:1.8s" x="40" y="100" width="84" height="44" rx="6" fill="rgba(62,207,142,.25)" stroke="#3ecf8e"/>
+        <g class="dimk" style="--a:5s"><rect class="pop" style="--a:2s" x="140" y="100" width="84" height="44" rx="6" fill="rgba(62,207,142,.25)" stroke="#3ecf8e"/></g>
+        <rect class="pop" style="--a:2.2s" x="240" y="100" width="84" height="44" rx="6" fill="rgba(255,210,122,.25)" stroke="#ffd27a"/>
+        <rect class="pop" style="--a:2.4s" x="40" y="156" width="84" height="44" rx="6" fill="rgba(62,207,142,.25)" stroke="#3ecf8e"/>
+        <rect class="pop" style="--a:2.6s" x="140" y="156" width="84" height="44" rx="6" fill="rgba(255,210,122,.25)" stroke="#ffd27a"/>
+        <rect class="pop" style="--a:2.8s" x="240" y="156" width="84" height="44" rx="6" fill="rgba(62,207,142,.25)" stroke="#3ecf8e"/>
+      </g>
+      <g class="pop" style="--a:5.2s"><rect x="148" y="108" width="68" height="28" rx="14" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/>
+        <text x="182" y="129" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">中断</text></g>
+      <text class="ap" style="--a:6.6s;fill:#3ecf8e" x="336" y="88" font-size="18" font-weight="700" text-anchor="end">✓ 稼働を続ける</text>
+      <rect class="glw ap" style="--a:6.6s" x="20" y="62" width="328" height="152" rx="12" fill="none" stroke="#3ecf8e" stroke-width="3"/>
+      <g class="ap" style="--a:3.2s" font-size="18" font-weight="700">
+        <rect x="24" y="226" width="16" height="16" rx="3" fill="rgba(62,207,142,.4)" stroke="#3ecf8e" stroke-width="2"/><text x="48" y="241" style="fill:#8ff0c0">スポット</text>
+        <rect x="150" y="226" width="16" height="16" rx="3" fill="rgba(255,210,122,.4)" stroke="#ffd27a" stroke-width="2"/><text x="174" y="241" style="fill:#ffd27a">オンデマンド</text></g>
+      <g class="ap" style="--a:3.6s" font-size="20" font-weight="700"><text x="24" y="282">複数のスポット＋オンデマンドを</text><text x="24" y="310">組み合わせて中断リスクを分散</text></g>
+      <!-- パネル2：Auto Scaling との併用 -->
+      <g class="ap" style="--a:9s"><rect class="pbg" x="392" y="0" width="368" height="340" rx="14"/>
+        <circle cx="422" cy="34" r="17" fill="#3ecf8e"/><text x="422" y="42" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text>
+        <text x="450" y="43" font-size="24" font-weight="700">Auto Scaling との併用</text></g>
+      <g class="ap" style="--a:10s"><rect x="452" y="160" width="120" height="54" rx="4" fill="rgba(77,163,255,.35)" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="592" y="182" font-size="20" font-weight="700" style="fill:#9cccff">ベース</text>
+        <text x="592" y="206" font-size="18" font-weight="700" style="fill:#9cccff">オンデマンド／RI</text></g>
+      <g class="ap" style="--a:11s"><rect x="452" y="70" width="120" height="90" rx="4" fill="none" stroke="#3ecf8e" stroke-opacity=".5" stroke-width="2" stroke-dasharray="6 5"/>
+        <rect class="surge" style="--a:11.4s" x="452" y="70" width="120" height="90" rx="4" fill="rgba(62,207,142,.4)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="592" y="106" font-size="20" font-weight="700" style="fill:#3ecf8e">増分</text>
+        <text x="592" y="130" font-size="18" font-weight="700" style="fill:#8ff0c0">スポット</text></g>
+      <g class="ap" style="--a:12s" font-size="20" font-weight="700"><text x="416" y="282">ベースをオンデマンド／RI、</text><text x="416" y="310">増分をスポットで賄う</text></g>
+      <!-- パネル3：中断ハンドリング -->
+      <g class="ap" style="--a:17s"><rect class="pbg" x="784" y="0" width="368" height="340" rx="14"/>
+        <circle cx="814" cy="34" r="17" fill="#3ecf8e"/><text x="814" y="42" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">3</text>
+        <text x="842" y="43" font-size="24" font-weight="700">中断ハンドリング</text></g>
+      <g class="ap" style="--a:18s"><g class="ring" style="--a:18.2s">
+        <path d="M842,86 C826,86 820,100 820,114 V128 L812,138 H872 L864,128 V114 C864,100 858,86 842,86 Z" fill="#3a2a12" stroke="#ffd27a" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="842" cy="82" r="4" fill="#ffd27a"/><path d="M834,142 A8,8 0 0 0 850,142" fill="none" stroke="#ffd27a" stroke-width="3"/></g>
+        <rect x="886" y="96" width="122" height="36" rx="18" fill="#3a2a12" stroke="#ffd27a" stroke-width="2.5"/>
+        <text x="947" y="121" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">2分前通知</text></g>
+      <g class="ap" style="--a:19.4s"><rect x="1000" y="150" width="136" height="70" rx="10" fill="rgba(62,207,142,.08)" stroke="#3ecf8e" stroke-width="2" stroke-dasharray="6 5"/>
+        <text x="1068" y="244" font-size="18" font-weight="700" text-anchor="middle" style="fill:#8ff0c0">チェックポイント</text>
+        <rect x="800" y="160" width="120" height="50" rx="8" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="5 4"/></g>
+      <g class="ap" style="--a:18.8s"><g class="fly" data-path="0,0 208,0" data-anim="1.4s ease-in-out 20.4s 1" data-fade="stay">
+        <rect x="800" y="160" width="120" height="50" rx="8" fill="#223047" stroke="#dbe6f3" stroke-width="2"/>
+        <text x="860" y="192" font-size="18" font-weight="700" text-anchor="middle">作業中の処理</text></g></g>
+      <text class="pop" style="--a:22.2s;fill:#3ecf8e" x="1068" y="142" font-size="18" font-weight="700" text-anchor="middle">✓ 退避完了</text>
+      <g class="ap" style="--a:22.8s" font-size="20" font-weight="700"><text x="808" y="282">2分前通知を受けて</text><text x="808" y="310">処理を退避・チェックポイント</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:24.6s"><span>試験の鉄則</span>「大規模バッチ処理を最もコスト効率よく」→ スポット（＋フリートで安定化）</div>
+  </section>
+
+  <!-- 10 単価ではなく、稼働時間 × 単価 -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">T1 ｜ 汎用ルール 稼働時間で比べる</div>
+    <h1 class="r h1s" style="--d:.3s">単価ではなく、稼働時間 × 単価</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 250" height="250" xmlns="http://www.w3.org/2000/svg" aria-label="24時間の軸の上に2本の棒。上は実際に動く時間で、例として1日8時間だけ緑に光る。下は常時起動が前提の選択肢（RI・常時オンデマンド）で、24時間ずっと払う棒。動く時間以外は斜線で、使っていない時間にも払うと表示される">
+      <defs>
+        <pattern id="hat10" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)"><rect width="12" height="12" fill="#2a1a1f"/><line x1="0" y1="0" x2="0" y2="12" stroke="#c4545e" stroke-width="5"/></pattern>
+      </defs>
+      <!-- 1本目：実際に動く時間 -->
+      <text class="ap" style="--a:1s" x="236" y="72" font-size="22" font-weight="700" text-anchor="end">実際に動く時間</text>
+      <rect class="ap" style="--a:1s" x="250" y="46" width="880" height="40" rx="8" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/>
+      <rect class="grx" style="--a:2s;animation-duration:1.4s" x="580" y="46" width="293.3" height="40" rx="8" fill="#3ecf8e"/>
+      <text class="ap" style="--a:3.2s;fill:#8ff0c0" x="726.7" y="34" font-size="20" font-weight="700" text-anchor="middle">例：1日8時間だけ</text>
+      <!-- 2本目：常時起動が前提 -->
+      <text class="ap" style="--a:5s" x="236" y="140" font-size="22" font-weight="700" text-anchor="end">常時起動が前提</text>
+      <text class="ap" style="--a:5s;fill:#9fb0c6" x="236" y="164" font-size="18" font-weight="700" text-anchor="end">（RI・常時オンデマンド）</text>
+      <rect class="grx" style="--a:5.6s;animation-duration:2s;animation-timing-function:linear" x="250" y="118" width="880" height="40" rx="8" fill="url(#hat10)" stroke="#ff8a8a" stroke-width="1.5"/>
+      <rect class="ap" style="--a:7.8s" x="580" y="118" width="293.3" height="40" fill="#4da3ff"/>
+      <g class="ap" style="--a:8.8s">
+        <line x1="598" y1="189" x2="415" y2="160" stroke="#ff8a8a" stroke-width="2"/>
+        <line x1="856" y1="189" x2="1001" y2="160" stroke="#ff8a8a" stroke-width="2"/>
+        <rect x="596" y="172" width="262" height="34" rx="17" fill="#2a1a1f" stroke="#ff5d5d" stroke-width="2.5"/>
+        <text x="727" y="196" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">使っていない時間にも払う</text></g>
+      <!-- 時間の軸 -->
+      <g class="ap" style="--a:1s">
+        <line x1="250" y1="222" x2="1130" y2="222" stroke="#5a7090" stroke-width="2"/>
+        <path d="M250,216 V228 M470,216 V228 M690,216 V228 M910,216 V228 M1130,216 V228" stroke="#5a7090" stroke-width="2"/>
+        <g font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6"><text x="250" y="247">0時</text><text x="470" y="247">6時</text><text x="690" y="247">12時</text><text x="910" y="247">18時</text><text x="1112" y="247">24時</text></g>
+      </g>
+    </svg>
+    <div class="lawset">
+      <div class="law wide"><div class="q r" style="--d:11s">「1日◯時間だけ動く」と書かれていたら</div><div class="ka" style="--d:12.2s"></div><div class="an vo" style="--d:12.6s">RI・常時オンデマンドは落とす<small>常時起動が前提＝稼働率の観点で不利</small></div></div>
+    </div>
+    <div class="why w14 r" style="--d:15s"><span>汎用ルール</span>単価だけでなく「稼働時間 × 単価」で比べる。使わない時間まで払う選択肢は、それだけで落ちる。</div>
+  </section>
+
+  <!-- 11 引っかけパターン（飛ぶカード） -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">T1 ｜ 試験の鉄則 引っかけパターン</div>
+    <h1 class="r h1s" style="--d:.3s">引っかけパターン</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="左に問題文の言葉のカードが5枚、右に答えの箱が5つ違う順に並ぶ。カードが1枚ずつ飛んで、答えの横に置かれる。大規模バッチ・中断OKはスポット。常時稼働・1年以上・構成固定はスタンダードRI。Fargate／Lambdaにも効かせたいはCompute Savings Plans。短期・予測不能はオンデマンド。ライセンス持ち込み（ソケット／コア単位）はDedicated Hosts。最後は5組の対応が並ぶ">
+      <!-- 置き場所と答えの箱 -->
+      <g class="ap" style="--a:.8s">
+        <g fill="none" stroke="#2c3d55" stroke-width="2" stroke-dasharray="7 5"><rect x="330" y="0" width="310" height="64" rx="10"/><rect x="330" y="70" width="310" height="64" rx="10"/><rect x="330" y="140" width="310" height="64" rx="10"/><rect x="330" y="210" width="310" height="64" rx="10"/><rect x="330" y="280" width="310" height="64" rx="10"/></g>
+        <g fill="#131d2b" stroke="#2c3d55" stroke-width="2"><rect x="696" y="0" width="456" height="64" rx="12"/><rect x="696" y="70" width="456" height="64" rx="12"/><rect x="696" y="140" width="456" height="64" rx="12"/><rect x="696" y="210" width="456" height="64" rx="12"/><rect x="696" y="280" width="456" height="64" rx="12"/></g>
+        <g font-size="26" font-weight="700" text-anchor="middle" style="fill:#5a7090"><text x="924" y="41">スタンダードRI</text><text x="924" y="111">スポット</text><text x="924" y="181">Compute Savings Plans</text><text x="924" y="251">Dedicated Hosts</text><text x="924" y="321">オンデマンド</text></g>
+      </g>
+      <!-- 答えが決まったら色が付く -->
+      <g class="ap" style="--a:5.3s"><path d="M646,102 H684" stroke="#3ecf8e" stroke-width="4"/><polygon points="682,94 696,102 682,110" style="fill:#3ecf8e"/>
+        <rect x="696" y="70" width="456" height="64" rx="12" fill="rgba(62,207,142,.16)" stroke="#3ecf8e" stroke-width="3"/><text x="924" y="111" font-size="26" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">スポット</text></g>
+      <g class="ap" style="--a:9.3s"><path d="M646,32 H684" stroke="#4da3ff" stroke-width="4"/><polygon points="682,24 696,32 682,40" style="fill:#4da3ff"/>
+        <rect x="696" y="0" width="456" height="64" rx="12" fill="rgba(77,163,255,.16)" stroke="#4da3ff" stroke-width="3"/><text x="924" y="41" font-size="26" font-weight="700" text-anchor="middle" style="fill:#9cccff">スタンダードRI</text></g>
+      <g class="ap" style="--a:13.3s"><path d="M646,172 H684" stroke="#b78cff" stroke-width="4"/><polygon points="682,164 696,172 682,180" style="fill:#b78cff"/>
+        <rect x="696" y="140" width="456" height="64" rx="12" fill="rgba(183,140,255,.16)" stroke="#b78cff" stroke-width="3"/><text x="924" y="181" font-size="26" font-weight="700" text-anchor="middle" style="fill:#d9c4ff">Compute Savings Plans</text></g>
+      <g class="ap" style="--a:17.3s"><path d="M646,312 H684" stroke="#ffd27a" stroke-width="4"/><polygon points="682,304 696,312 682,320" style="fill:#ffd27a"/>
+        <rect x="696" y="280" width="456" height="64" rx="12" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/><text x="924" y="321" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ffd27a">オンデマンド</text></g>
+      <g class="ap" style="--a:21.3s"><path d="M646,242 H684" stroke="#ff7ab8" stroke-width="4"/><polygon points="682,234 696,242 682,250" style="fill:#ff7ab8"/>
+        <rect x="696" y="210" width="456" height="64" rx="12" fill="rgba(255,122,184,.16)" stroke="#ff7ab8" stroke-width="3"/><text x="924" y="251" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">Dedicated Hosts</text></g>
+      <rect class="glw ap" style="--a:5.3s" x="696" y="70" width="456" height="64" rx="12" fill="none" stroke="#3ecf8e" stroke-width="3"/>
+      <rect class="glw ap" style="--a:9.3s" x="696" y="0" width="456" height="64" rx="12" fill="none" stroke="#4da3ff" stroke-width="3"/>
+      <rect class="glw ap" style="--a:13.3s" x="696" y="140" width="456" height="64" rx="12" fill="none" stroke="#b78cff" stroke-width="3"/>
+      <rect class="glw ap" style="--a:17.3s" x="696" y="280" width="456" height="64" rx="12" fill="none" stroke="#ffd27a" stroke-width="3"/>
+      <rect class="glw ap" style="--a:21.3s" x="696" y="210" width="456" height="64" rx="12" fill="none" stroke="#ff7ab8" stroke-width="3"/>
+      <!-- 問題文のカード（空いた行だけを通って、答えの横へ） -->
+      <g class="ap" style="--a:1.4s"><g class="fly" data-path="0,0 330,0 330,70" data-anim="1.8s ease-in-out 3.4s 1" data-fade="stay">
+        <rect x="0" y="0" width="310" height="64" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/>
+        <text x="155" y="40" font-size="21" font-weight="700" text-anchor="middle">大規模バッチ・中断OK</text></g></g>
+      <g class="ap" style="--a:1.6s"><g class="fly" data-path="0,0 0,-70 330,-70" data-anim="1.8s ease-in-out 7.4s 1" data-fade="stay">
+        <rect x="0" y="70" width="310" height="64" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/>
+        <text x="155" y="110" font-size="21" font-weight="700" text-anchor="middle">常時稼働・1年以上・構成固定</text></g></g>
+      <g class="ap" style="--a:1.8s"><g class="fly" data-path="0,0 330,0" data-anim="1.8s ease-in-out 11.4s 1" data-fade="stay">
+        <rect x="0" y="140" width="310" height="64" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/>
+        <text x="155" y="167" font-size="21" font-weight="700" text-anchor="middle">Fargate／Lambdaにも</text>
+        <text x="155" y="193" font-size="21" font-weight="700" text-anchor="middle">効かせたい</text></g></g>
+      <g class="ap" style="--a:2s"><g class="fly" data-path="0,0 330,0 330,70" data-anim="1.8s ease-in-out 15.4s 1" data-fade="stay">
+        <rect x="0" y="210" width="310" height="64" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/>
+        <text x="155" y="250" font-size="21" font-weight="700" text-anchor="middle">短期・予測不能</text></g></g>
+      <g class="ap" style="--a:2.2s"><g class="fly" data-path="0,0 0,-70 330,-70" data-anim="1.8s ease-in-out 19.4s 1" data-fade="stay">
+        <rect x="0" y="280" width="310" height="64" rx="10" fill="#172233" stroke="#dbe6f3" stroke-width="1.5"/>
+        <text x="155" y="307" font-size="21" font-weight="700" text-anchor="middle">ライセンス持ち込み</text>
+        <text x="155" y="333" font-size="21" font-weight="700" text-anchor="middle">（ソケット／コア単位）</text></g></g>
+    </svg>
+    <div class="why w14 r" style="--d:23.4s"><span>ここがポイント</span>どの言葉も、フローチャートのどこで止まるかを指している。言葉を見たら、止まる場所を思い出す。</div>
+  </section>
+
+  <!-- 12 まとめと次 -->
+  <section class="slide" data-dur="16">
+    <div class="kicker r">T1 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">3つの質問で、1つに絞る</h1>
+    <div class="sum14">
+      <div class="sm r" style="--d:1s;--c:#ffd27a"><i>1</i>まず利用期間。1年未満ならコミット系は消える<small>質問③</small></div>
+      <div class="sm r" style="--d:2.8s;--c:#3ecf8e"><i>2</i>中断OKならスポット、常時稼働で長期ならRI・Savings Plans<small>質問②・③</small></div>
+      <div class="sm r" style="--d:4.6s;--c:#ff7ab8"><i>3</i>要件にない柔軟性は買わない。ライセンスならDedicated Hosts<small>コミット系・質問①</small></div>
+    </div>
+    <div class="nexts">
+      <div class="nx"><div class="base r" style="--d:7.6s"><small>いま：T1</small>コンピューティングの購入最適化</div><div class="arr" style="--d:8.1s"></div><div class="topic r" style="--d:8.5s"><b>次</b>T2 ストレージのコスト最適化</div></div>
+    </div>
+    <p class="srcline r" style="--d:9.6s">対応：SAA_Domain4_CostOptimization.md T1</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（T1 購入最適化）の部品 ---------- */
+  /* 画面座標（z=0 の面）→ 論理座標。Iso(0,0,1,zs) 専用。板を画面の横一列に並べるのに使う */
+  function LG(c){ var a=c[0]/C30, b=2*c[1]; return [(a+b)/2,(b-a)/2]; }
+  function plateAt(o,par,c,w,hue,t,edge){ var q=LG(c); bx(o,par,{x:q[0]-w/2,y:q[1]-w/2,z:0,w:w,d:w,h:8},{col:plateCol(hue,t),edge:edge}); return q; }
+  var SPC=solidCol('#2fae78'), SPE='#c9f5df';                      /* スポットインスタンス（緑） */
+  var SVC=solidCol('#7f93b0'), SVE='#dbe6f3';                      /* 常時稼働のサーバー */
+  var JBC=solidCol('#c3cedb'), JBE='#ffffff';                      /* ジョブの束（白い札） */
+  var STC=solidCol('#e0a640'), STE='#ffe3a8';                      /* 状態（サーバーが持つデータ） */
+
+  /* ---------- スライド4：中断OK（1台が中断されても別のインスタンスが引き継ぐ）と 中断NG（常時稼働・状態を持つ） ---------- */
+  var T4={l:.6,ba:1.4,jb:1.7,bb:2,run:2.6,tg:3.6,cut:7.6,take:9.4,go:10.4,ans:12.4,r:15,srv:15.8,st:17,nx:19.4};
+  function buildSpot(svg){
+    var o=new Iso(0,0,1,1.6), T=T4, id=svg.id, g, Z=8, W=180, CL=[-205,0], CR=[205,0], BW=52, BH=38;
+    /* 左：中断されても大丈夫 */
+    g=lv(svg,'pl',T.l); var qL=plateAt(o,g,CL,W,GR,.14,'#7fe0b5');
+    g=lv(svg,'t1',T.l); text(g,[CL[0],-252],'YES：中断されても大丈夫',{fs:26,bold:true,anchor:'middle',fill:GR});
+    var A=[qL[0]-74,qL[1]-74], B=[qL[0]+18,qL[1]-74], J=[qL[0]-74,qL[1]+18];
+    /* スポットA（奥）→ ジョブの束（左手前）→ スポットB（右手前）の順に描く（奥から手前へ） */
+    g=lv(svg,'ba',T.ba,GR); var gA=mk('g',{'class':'cutA'},g);
+    o.box(gA,{x:A[0],y:A[1],z:Z,w:BW,d:BW,h:BH,col:SPC,edge:SPE,hl:true});
+    text(gA,add(o.p(A[0]+BW/2,A[1]+BW/2,Z+BH),0,7),'スポット',{fs:20,bold:true,anchor:'middle',fill:'#0f1722'});
+    g=lv(svg,'jb',T.jb); [0,12,24].forEach(function(z){ o.box(g,{x:J[0]+3,y:J[1]+3,z:Z+z,w:46,d:46,h:8,col:JBC,edge:JBE}); });
+    text(g,add(o.p(J[0]+26,J[1]+26,Z),0,62),'ジョブ',{fs:20,bold:true,anchor:'middle',fill:'#dbe6f3'});
+    g=lv(svg,'bb',T.bb,GR);
+    o.box(g,{x:B[0],y:B[1],z:Z,w:BW,d:BW,h:BH,col:SPC,edge:SPE,hl:true});
+    text(g,add(o.p(B[0]+BW/2,B[1]+BW/2,Z+BH),0,7),'スポット',{fs:20,bold:true,anchor:'middle',fill:'#0f1722'});
+    /* 処理の点：最初はA、Aが中断されたらBへ */
+    var gd=lv(svg,'dq',T.run), jt=[J[0]+26,J[1]+26,Z+32], at=[A[0]+BW/2,A[1]+BW/2,Z+BH], bt=[B[0]+BW/2,B[1]+BW/2,Z+BH];
+    var pa=sp(o,arc(jt,at,40)), pb=sp(o,arc(jt,bt,12)), n=Math.floor((T.cut-T.run)/1.2);
+    dot(svg,gd,pa,{dur:1.2,del:T.run,n:n,col:GR,r:7});
+    dot(svg,gd,pb,{dur:1.2,del:T.take,col:GR,r:7});
+    svg.appendChild(gd);   /* 点は箱より手前に描く */
+    /* 中断：Aが薄くなり、札が残る */
+    dyn.push('.slide.active #'+id+' .cutA{animation:cutDim .8s '+T.cut+'s forwards}');
+    g=lv(svg,'ct',T.cut,RD); pill(g,add(o.p(at[0],at[1],at[2]),0,-42),'中断',{fs:22,stroke:RD,fill:'#ff8a8a',bg:'#3a1f27',hl:true});
+    g=lv(svg,'tk',T.take,GR); pill(g,[CL[0],-206],'別のインスタンスが引き継ぐ',{fs:22,stroke:GR,fill:GR,bg:'#173a35',hl:true});
+    g=lv(svg,'go',T.go,GR); pill(g,add(o.p(bt[0],bt[1],bt[2]),24,-42),'続行',{fs:22,stroke:GR,fill:GR,bg:'#173a35',hl:true});
+    g=lv(svg,'tg',T.tg,GR); pill(g,[CL[0],142],'バッチ・CI/CD・ステートレス',{fs:22,stroke:GR,fill:'#8ff0c0',bg:'#173a35'});
+    g=lv(svg,'an',T.ans,GR); pill(g,[CL[0],194],'スポットインスタンス（最大90%off）',{fs:24,stroke:GR,fill:'#0f1722',bg:GR,hl:true});
+    /* 右：中断されると困る（常時稼働・状態を持つ） */
+    g=lv(svg,'pr',T.r); var qR=plateAt(o,g,CR,W,RD,.1,'#ff9a9a');
+    text(g,[CR[0],-252],'NO：中断されると困る',{fs:26,bold:true,anchor:'middle',fill:'#ff8a8a'});
+    g=lv(svg,'sv',T.srv,BL); o.box(g,{x:qR[0]-48,y:qR[1]-48,z:Z,w:96,d:96,h:62,col:SVC,edge:SVE,cls:'lit',ew:2.5});
+    for(var i=0;i<3;i++){ var c=o.p(qR[0]-48+26+i*22,qR[1]+48,Z+34); var ld=mk('circle',{cx:f1(c[0]),cy:f1(c[1]),r:5,fill:'#ffe08a','class':'blink'},g); ld.style.animationDelay=(i*.4)+'s'; }
+    dyn.push('.slide.active #'+id+' .lit .ol{animation:pulse 1.6s ease-in-out infinite}');
+    g=lv(svg,'st',T.st,'#ffd27a'); [0,13,26].forEach(function(z){ o.box(g,{x:qR[0]-28,y:qR[1]-28,z:Z+62+z,w:56,d:56,h:9,col:STC,edge:STE,hl:true}); });
+    pill(g,[CR[0]+112,-160],'状態',{fs:22,stroke:'#ffd27a',fill:'#ffd27a',bg:'#2a2412'});
+    pill(g,[CR[0],142],'常時稼働・状態を持つ',{fs:22,stroke:'#ff8a8a',fill:'#ff8a8a',bg:'#2a1a1f'});
+    g=lv(svg,'nx',T.nx,OR); pill(g,[CR[0],194],'次の質問へ →',{fs:24,stroke:OR,fill:'#ffc266',bg:'#3a2a12',hl:true});
+  }
+
+  var g4=document.getElementById('g4');
+  buildSpot(g4); fitView([g4],8);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
