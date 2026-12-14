@@ -242,6 +242,13 @@
   #ctl button:hover{border-color:var(--accent)}
   #count{margin-left:auto;color:var(--sub);font-size:17px}
   #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
 </style>
 </head>
 <body>
@@ -658,8 +665,10 @@
     <button id="next" title="次へ（→）">▶</button>
     <button id="restart" title="最初から（R）">最初から</button>
     <button id="speed" title="速さを切り替え">速さ ふつう</button>
-    <span id="hint">スペース：一時停止　← →：前後</span>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
     <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
   </div>
 </div>
 
@@ -851,6 +860,9 @@
       playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
   var i=0, elapsed=0, playing=true, last=performance.now();
   var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
 
   slides.forEach(function(_,k){
     var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
@@ -877,7 +889,7 @@
   }
   function dur(){ return +slides[i].dataset.dur||12 }
   function show(n){
-    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0;
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
     slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
     count.textContent=(i+1)+' / '+slides.length;
     rate();
@@ -895,15 +907,16 @@
     playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
   }
   function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
     if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
     setPlaying(!playing);
   }
   function tick(now){
     var dt=(now-last)/1000; last=now;
-    if(playing && dt<1){
+    if(playing && dt<1 && !waiting){
       elapsed+=dt*speeds[sp].v;
       if(elapsed>=dur()){
-        if(i<slides.length-1) show(i+1);
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
         else { elapsed=dur(); setPlaying(false); }
       }
       paint();
@@ -917,6 +930,15 @@
   document.getElementById('restart').onclick=restart;
   playBtn.onclick=toggle;
   speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
   addEventListener('keydown',function(e){
     if(e.key===' '){e.preventDefault();toggle()}
     else if(e.key==='ArrowRight') show(i+1);
