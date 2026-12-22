@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>リンクとアーカイブ・圧縮：inode・ln・tar・gzip・zip（LinuC 1.02 T6・T7）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（1.02 T6・T7 リンクとアーカイブ・圧縮）の部品 =====
+     色：名前＝黄、inode＝青、中身＝緑、シンボリックリンク（メモ）＝紫 */
+  code,.fsv .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  code{color:#ffc266;white-space:nowrap}
+  .fsv .mn{white-space:pre}
+  /* 端末：コマンドを1文字ずつ打つ */
+  .fsv .ty{clip-path:inset(-20% 100% -20% 0)}
+  .slide.active .fsv .ty{animation:ty var(--td) steps(var(--n)) var(--a) both}
+  @keyframes ty{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% 0 -20% 0)}}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .8s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw .9s ease-out var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  /* 3・4. 左：名前 → inode → 中身の図、右：等角図 */
+  .duo{display:flex;gap:24px}
+  .duo .isob{flex:1;min-width:0;height:330px}
+  /* 7. 比較表 */
+  table.t7{font-size:23px;table-layout:fixed}
+  table.t7 td,table.t7 th{padding:7px 16px;vertical-align:middle;height:70px}
+  table.t7 th{height:52px;font-size:26px}
+  table.t7 th:first-child,table.t7 td:first-child{width:236px}
+  table.t7 td:first-child{font-size:21px;color:var(--sub)}
+  table.t7 th:nth-child(2){color:var(--blue);box-shadow:inset 0 5px 0 var(--blue)} table.t7 th:nth-child(3){color:var(--purple);box-shadow:inset 0 5px 0 var(--purple)}
+  table.t7 td:nth-child(2){background:rgba(77,163,255,.07)} table.t7 td:nth-child(3){background:rgba(183,140,255,.07)}
+  table.t7 td+td{font-weight:700} table.t7 td div{display:flex;align-items:center;gap:12px}
+  .ok7,.ng7{font-style:normal;flex:none;width:34px;height:34px;line-height:34px;border-radius:50%;text-align:center;font-size:22px;background:rgba(62,207,142,.18);color:var(--green)}
+  .ng7{background:rgba(255,93,93,.18);color:#ff8a8a}
+  /* 14. 区切り */
+  .dv{display:flex;gap:12px;margin-top:44px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  /* 22. カードが飛んで入る */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1 ｜ 1.02 T6・T7</div>
+    <h1 class="r" style="--d:.3s">リンクとアーカイブ・圧縮</h1>
+    <p class="r" style="--d:.9s">名前と実体は別のもの。まとめると小さくするも別の作業</p>
+    <div class="chips">
+      <div class="r" style="--d:1.6s">inode</div><div class="r" style="--d:1.9s">ハードリンク</div><div class="r" style="--d:2.2s">シンボリックリンク</div><div class="r" style="--d:2.5s">ln -s</div><div class="r" style="--d:2.8s">tar</div><div class="r" style="--d:3.1s">gzip／bzip2／xz</div><div class="r" style="--d:3.4s">zip</div>
+    </div>
+    <p class="src r" style="--d:4.4s">対応：LinuC_101_1.02_ファイル操作とパーミッション.md T6・T7</p>
+  </section>
+
+  <!-- 2 名前と中身＋属性 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.02 T6 ｜ Step 1 inode とは</div>
+    <h1 class="r h1s" style="--d:.3s">ファイルは「名前」と「中身＋属性」に分かれている</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="3つの列。ディレクトリの表にmemo.txt→1234、矢印の先にinode 1234の管理票（権限、所有者、サイズ・更新日時）、その先にディスク上の中身 original data。inodeの中にファイル名は入っていない"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a2y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.20s"><text x="0.0" y="18.0" font-size="20" font-weight="700" style="fill:#ffd27a">ディレクトリ（名前 → inode番号）</text></g><g class="ap" style="--a:7.20s"><text x="452.0" y="18.0" font-size="20" font-weight="700" style="fill:#4da3ff">inode（管理票）</text></g><g class="ap" style="--a:13.20s"><text x="840.0" y="18.0" font-size="20" font-weight="700" style="fill:#3ecf8e">ディスク上の中身</text></g><g class="ap" style="--a:1.20s"><rect x="0.0" y="28.0" width="360.0" height="176.0" rx="12" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g><g class="drop" style="--a:2.40s"><rect x="16.0" y="94.0" width="328.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4" y="124.0" font-size="24" style="fill:#ffd27a">memo.txt</text><text x="274.3" y="124.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="278.3 292.2 306.2 320.1" y="124.0" font-size="24" style="fill:#dbe6f3">1234</text></g><g class="ap" style="--a:5.60s"><path class="draw" style="--a:5.60s;animation-duration:0.60s" pathLength="1" d="M352,116 H444" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a2y)"/></g><g class="pop" style="--a:6.80s"><rect x="452.0" y="28.0" width="290.0" height="176.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="466.0 480.5 495.0 509.5 524.0 538.5 553.0 567.5 582.0 596.5" y="60.0" font-size="25" style="fill:#4da3ff">inode 1234</text><text x="466.0" y="102.0" font-size="22" font-weight="700">権限</text><text class="mn" xml:space="preserve" x="520.0 532.8 545.5 558.3 571.0 583.8 596.6 609.3 622.1" y="102.0" font-size="22" style="fill:#dbe6f3">rw-r--r--</text><text x="466.0" y="144.0" font-size="22" font-weight="700">所有者</text><text class="mn" xml:space="preserve" x="542.0 554.8 567.5 580.3" y="144.0" font-size="22" style="fill:#dbe6f3">user</text><text x="466.0" y="186.0" font-size="22" font-weight="700">サイズ・更新日時</text></g><g class="ap" style="--a:11.60s"><path class="draw" style="--a:11.60s;animation-duration:0.60s" pathLength="1" d="M742,116 H832" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a2b)"/></g><g class="pop" style="--a:12.80s"><rect x="840.0" y="66.0" width="312.0" height="100.0" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><path d="M1133.0,67.0 v18 h18" fill="none" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="882.9 898.0 913.1 928.1 943.2 958.3 973.4 988.5 1003.5 1018.6 1033.7 1048.8 1063.9 1078.9 1094.0" y="125.1" font-size="26" style="fill:#dbe6f3">"original data"</text></g><circle class="dot" r="7" style="fill:#ffd27a" data-path="352,116 448,116" data-anim="1.60s linear 15.00s infinite"/><circle class="dot" r="7" style="fill:#4da3ff" data-path="742,116 836,116" data-anim="1.60s linear 16.00s infinite"/><g class="ap" style="--a:16.00s"><rect x="0" y="220" width="560" height="110" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,255 v-22 a12,12 0 0 1 12,-12 h534 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="238" r="6" fill="#ff5d5d"/><circle cx="40" cy="238" r="6" fill="#ffd27a"/><circle cx="60" cy="238" r="6" fill="#3ecf8e"/><text x="80.0" y="245.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="544.0" y="245.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例。値は環境ごとに異なる</text></g><g class="ap" style="--a:16.70s"><text class="mn" xml:space="preserve" x="20.0" y="282.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8" y="282.0" font-size="24" style="fill:#dbe6f3;--a:17.00s;--td:0.70s;--n:14">ls -i memo.txt</text><g class="ap" style="--a:20.00s"><rect x="16.0" y="291.9" width="103.4" height="30.2" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:18.60s"><text class="mn" xml:space="preserve" x="20.0 33.9 47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8" y="314.0" font-size="24" style="fill:#dbe6f3">1310721 memo.txt</text></g><g class="ap" style="--a:20.40s"><text x="268.0" y="314.0" font-size="22" font-weight="700" style="fill:#ff9900">← 先頭が inode番号</text></g><g class="ap" style="--a:24.00s"><rect x="584.0" y="220.0" width="568.0" height="110.0" rx="12" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="604.0" y="264.0" font-size="24" font-weight="700" style="fill:#ffd27a">inode の中に「ファイル名」は入っていない</text><text x="604.0" y="304.0" font-size="24" font-weight="700">名前はディレクトリ側が持っている</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span>ディレクトリの正体は、<b class="o">「ファイル名 → inode番号」の対応表</b>。</div>
+  </section>
+
+  <!-- 3 ハードリンク -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.02 T6 ｜ Step 1 ハードリンク</div>
+    <h1 class="r h1s" style="--d:.3s">ハードリンク＝同じ inode に、もう1つの名前</h1>
+    <div class="duo"><svg class="fsv r" style="--d:.5s;width:668px;flex:none" viewBox="0 0 668 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="ファイル名Aの札からinode 1234へ矢印。ファイル名Bの札が加わり、同じinode 1234へ矢印が伸び、リンク数が1から2になる"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><text x="0.0" y="18.0" font-size="20" font-weight="700" style="fill:#ffd27a">ディレクトリ</text></g><g class="ap" style="--a:1.20s"><text x="280.0" y="18.0" font-size="20" font-weight="700" style="fill:#4da3ff">inode（管理票）</text></g><g class="ap" style="--a:1.50s"><text x="528.0" y="18.0" font-size="20" font-weight="700" style="fill:#3ecf8e">中身</text></g><g class="ap" style="--a:0.90s"><rect x="0.0" y="28.0" width="236.0" height="222.0" rx="12" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g><g class="ap" style="--a:1.20s"><rect x="12.0" y="50.0" width="212.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text x="24.0" y="80.0" font-size="20" font-weight="700" style="fill:#ffd27a">ファイル名A</text><text x="163.6" y="80.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="167.6 179.2 190.8 202.4" y="80.0" font-size="20" style="fill:#dbe6f3">1234</text></g><g class="ap" style="--a:1.60s"><rect x="280.0" y="28.0" width="204.0" height="222.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="294.0 307.3 320.7 334.0 347.4 360.7 374.0 387.4 400.7 414.1" y="60.0" font-size="23" style="fill:#4da3ff">inode 1234</text><text x="294.0" y="96.0" font-size="20" font-weight="700">権限・所有者</text><text x="294.0" y="132.0" font-size="20" font-weight="700">サイズ・更新日時</text></g><g class="ap" style="--a:1.60s"><text x="294.0" y="216.0" font-size="22" font-weight="700" style="fill:#ff9900">リンク数</text></g><g class="ap" style="--a:1.60s"><g class="hd2" style="--a:9.40s"><text class="mn" xml:space="preserve" x="429.6" y="220.0" font-size="36" style="fill:#dbe6f3">1</text></g></g><g class="pop" style="--a:9.80s"><text class="mn" xml:space="preserve" x="428.4" y="220.0" font-size="40" style="fill:#ff9900">2</text></g><rect class="ap glw" style="--a:9.8s" x="288" y="182" width="188" height="54" rx="8" fill="none" stroke="#ff9900" stroke-width="2.5"/><g class="ap" style="--a:2.00s"><rect x="528.0" y="92.0" width="140.0" height="84.0" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><path d="M649.0,93.0 v18 h18" fill="none" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="545.8 557.4 569.0 580.6 592.2 603.8 615.4 627.0 638.6" y="128.6" font-size="20" style="fill:#dbe6f3">"original</text><text class="mn" xml:space="preserve" x="569.0 580.6 592.2 603.8 615.4" y="153.4" font-size="20" style="fill:#dbe6f3">data"</text></g><g class="ap" style="--a:2.40s"><path class="draw" style="--a:2.40s;animation-duration:0.60s" pathLength="1" d="M224,72 H274" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a3y)"/></g><g class="ap" style="--a:2.80s"><path class="draw" style="--a:2.80s;animation-duration:0.60s" pathLength="1" d="M484,134 H522" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a3b)"/></g><g class="drop" style="--a:6.00s"><rect x="12.0" y="130.0" width="212.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text x="24.0" y="160.0" font-size="20" font-weight="700" style="fill:#ffd27a">ファイル名B</text><text x="163.6" y="160.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="167.6 179.2 190.8 202.4" y="160.0" font-size="20" style="fill:#dbe6f3">1234</text></g><g class="ap" style="--a:7.60s"><path class="draw" style="--a:7.60s;animation-duration:0.60s" pathLength="1" d="M224,152 H274" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a3y)"/></g><g class="ap" style="--a:11.00s"><text x="118" y="222" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">どちらも 1234</text></g><circle class="dot" r="7" style="fill:#ffd27a" data-path="224,72 278,72" data-anim="1.60s linear 12.00s infinite"/><circle class="dot" r="7" style="fill:#ffd27a" data-path="224,152 278,152" data-anim="1.60s linear 12.80s infinite"/><circle class="dot" r="7" style="fill:#4da3ff" data-path="484,134 526,134" data-anim="1.60s linear 13.60s infinite"/><g class="ap" style="--a:14.00s"><rect x="0.0" y="266.0" width="668.0" height="62.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="334.0" y="305.0" font-size="26" font-weight="700" text-anchor="middle">どちらも同じ実体を指す。優劣なし</text></g></svg><div class="r isob" style="--d:.8s"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="1つの建物に表札が2つついている。どちらの表札から入っても同じ建物にたどり着く"></svg></div></div><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>同じ建物に表札が2つ。<b class="o">どちらから入っても、同じ実体にたどり着く</b>。</div>
+  </section>
+
+  <!-- 4 シンボリックリンク -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.02 T6 ｜ Step 1 シンボリックリンク</div>
+    <h1 class="r h1s" style="--d:.3s">シンボリックリンク＝行き先を書いたメモ</h1>
+    <div class="duo"><svg class="fsv r" style="--d:.5s;width:668px;flex:none" viewBox="0 0 668 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="ファイル名Cは自分の小さなinode 1235を持ち、その中身はファイル名Aの場所を書いたメモ。メモからファイル名A、inode 1234、中身へとたどる"><defs><marker id="a4s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a4o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a4p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a4y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><text x="0.0" y="18.0" font-size="20" font-weight="700" style="fill:#ffd27a">ディレクトリ</text></g><g class="ap" style="--a:1.20s"><text x="280.0" y="18.0" font-size="20" font-weight="700" style="fill:#4da3ff">inode（管理票）</text></g><g class="ap" style="--a:1.50s"><text x="528.0" y="18.0" font-size="20" font-weight="700" style="fill:#3ecf8e">中身</text></g><g class="ap" style="--a:0.90s"><rect x="0.0" y="28.0" width="236.0" height="240.0" rx="12" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g><g class="ap" style="--a:1.20s"><rect x="12.0" y="50.0" width="212.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text x="24.0" y="80.0" font-size="20" font-weight="700" style="fill:#ffd27a">ファイル名A</text><text x="163.6" y="80.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="167.6 179.2 190.8 202.4" y="80.0" font-size="20" style="fill:#dbe6f3">1234</text></g><g class="ap" style="--a:1.60s"><rect x="280.0" y="28.0" width="204.0" height="112.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="294.0 307.3 320.7 334.0 347.4 360.7 374.0 387.4 400.7 414.1" y="60.0" font-size="23" style="fill:#4da3ff">inode 1234</text><text x="294.0" y="92.0" font-size="20" font-weight="700">権限・所有者</text><text x="294.0" y="124.0" font-size="20" font-weight="700">サイズ・更新日時</text></g><g class="ap" style="--a:2.00s"><rect x="528.0" y="36.0" width="140.0" height="74.0" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><path d="M649.0,37.0 v18 h18" fill="none" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="545.8 557.4 569.0 580.6 592.2 603.8 615.4 627.0 638.6" y="67.6" font-size="20" style="fill:#dbe6f3">"original</text><text class="mn" xml:space="preserve" x="569.0 580.6 592.2 603.8 615.4" y="92.4" font-size="20" style="fill:#dbe6f3">data"</text></g><g class="ap" style="--a:2.40s"><path class="draw" style="--a:2.40s;animation-duration:0.60s" pathLength="1" d="M224,72 H274" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a4y)"/></g><g class="ap" style="--a:2.80s"><path class="draw" style="--a:2.80s;animation-duration:0.60s" pathLength="1" d="M484,72 H522" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a4b)"/></g><g class="drop" style="--a:6.00s"><rect x="12.0" y="194.0" width="212.0" height="44.0" rx="8" fill="#241f38" stroke="#b78cff" stroke-width="2.5"/><text x="24.0" y="224.0" font-size="20" font-weight="700" style="fill:#b78cff">ファイル名C</text><text x="163.6" y="224.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="167.6 179.2 190.8 202.4" y="224.0" font-size="20" style="fill:#dbe6f3">1235</text></g><g class="ap" style="--a:7.40s"><path class="draw" style="--a:7.40s;animation-duration:0.60s" pathLength="1" d="M224,216 H274" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a4p)"/></g><g class="pop" style="--a:8.20s"><rect x="280.0" y="182.0" width="204.0" height="72.0" rx="10" fill="#241f38" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="294.0 307.3 320.7 334.0 347.4 360.7 374.0 387.4 400.7 414.1" y="212.0" font-size="23" style="fill:#b78cff">inode 1235</text><text x="294.0" y="240.0" font-size="19" font-weight="700">別の小さなファイル</text></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.60s" pathLength="1" d="M484,216 H522" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a4p)"/></g><g class="pop" style="--a:10.80s"><rect x="528.0" y="182.0" width="140.0" height="72.0" rx="4" fill="#f3ecff" stroke="#b78cff" stroke-width="2.5"/><text x="598.0" y="212.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#2a1f4a">ファイル名A</text><text x="598.0" y="240.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#2a1f4a">の場所</text></g><g class="ap" style="--a:14.00s"><path class="draw" style="--a:14.00s;animation-duration:1.40s" pathLength="1" d="M598,182 V161 H118 V100" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a4p)"/></g><g class="ap" style="--a:8.00s"><text x="118.0" y="258.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">番号は例</text></g><circle class="dot" r="8" style="fill:#ffffff" data-path="224,216 526,216 598,216 598,161 118,161 118,94 118,72 526,72 600,72" data-anim="6.50s linear 17.00s infinite"/><g class="ap" style="--a:18.00s"><rect x="0.0" y="280.0" width="668.0" height="48.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text x="334.0" y="312.0" font-size="24" font-weight="700" text-anchor="middle">C → メモ → A → Aの inode → 中身 とたどる</text></g></svg><div class="r isob" style="--d:.8s"><svg id="g4" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左は空き地で、隣の家の住所を書いたメモの看板が立つ。メモは右の家を指している"></svg></div></div><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>持っているのは中身ではなく、<b class="o">実体のある場所（住所）を書いたメモ</b>だけ。</div>
+  </section>
+
+  <!-- 5 rm は名前を外す -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.02 T6 ｜ Step 1 rm の正体</div>
+    <h1 class="r h1s" style="--d:.3s">rm は、名前を1つ外すだけ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="original.txtとhard.txtの2つの名前がinode 1234を指す。rmで1つ外すとリンク数が2から1になり中身は残る。もう1つも外すと0になり、中身が解放される"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><text x="0.0" y="18.0" font-size="20" font-weight="700" style="fill:#ffd27a">ディレクトリ（名前 → inode番号）</text></g><g class="ap" style="--a:1.10s"><text x="452.0" y="18.0" font-size="20" font-weight="700" style="fill:#4da3ff">inode（管理票）</text></g><g class="ap" style="--a:1.30s"><text x="840.0" y="18.0" font-size="20" font-weight="700" style="fill:#3ecf8e">ディスク上の中身</text></g><g class="ap" style="--a:0.90s"><rect x="0.0" y="28.0" width="360.0" height="180.0" rx="12" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g><g class="ap" style="--a:7.80s"><rect x="16.0" y="50.0" width="328.0" height="44.0" rx="8" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4 139.4 153.3 167.2 181.1" y="80.0" font-size="24" style="fill:#8496ad">original.txt</text><path d="M24.0,73.0 h175.0" stroke="#ff5d5d" stroke-width="3"/></g><g class="ap" style="--a:1.20s"><g class="hd2" style="--a:7.40s"><rect x="16.0" y="50.0" width="328.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4 139.4 153.3 167.2 181.1" y="80.0" font-size="24" style="fill:#ffd27a">original.txt</text><text x="274.3" y="80.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="278.3 292.2 306.2 320.1" y="80.0" font-size="24" style="fill:#dbe6f3">1234</text></g></g><g class="ap" style="--a:2.00s"><g class="hd2" style="--a:7.40s"><g class="ap" style="--a:2.00s"><path class="draw" style="--a:2.00s;animation-duration:0.60s" pathLength="1" d="M352,72 H444" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a5y)"/></g></g></g><g class="ap" style="--a:16.80s"><rect x="16.0" y="122.0" width="328.0" height="44.0" rx="8" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4" y="152.0" font-size="24" style="fill:#8496ad">hard.txt</text><path d="M24.0,145.0 h119.4" stroke="#ff5d5d" stroke-width="3"/></g><g class="ap" style="--a:1.50s"><g class="hd2" style="--a:16.40s"><rect x="16.0" y="122.0" width="328.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4" y="152.0" font-size="24" style="fill:#ffd27a">hard.txt</text><text x="274.3" y="152.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="278.3 292.2 306.2 320.1" y="152.0" font-size="24" style="fill:#dbe6f3">1234</text></g></g><g class="ap" style="--a:2.00s"><g class="hd2" style="--a:16.40s"><g class="ap" style="--a:2.30s"><path class="draw" style="--a:2.30s;animation-duration:0.60s" pathLength="1" d="M352,144 H444" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a5y)"/></g></g></g><g class="ap" style="--a:1.60s"><rect x="452.0" y="28.0" width="290.0" height="180.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="466.0 480.5 495.0 509.5 524.0 538.5 553.0 567.5 582.0 596.5" y="60.0" font-size="25" style="fill:#4da3ff">inode 1234</text><text x="466.0" y="94.0" font-size="22" font-weight="700">権限・所有者</text><text x="466.0" y="128.0" font-size="22" font-weight="700">サイズ・更新日時</text></g><g class="ap" style="--a:1.60s"><rect x="464.0" y="148.0" width="266.0" height="50.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:1.60s"><text x="480.0" y="182.0" font-size="24" font-weight="700" style="fill:#ff9900">リンク数</text></g><g class="ap" style="--a:1.60s"><g class="hd2" style="--a:8.00s"><text class="mn" xml:space="preserve" x="649.6" y="185.0" font-size="36" style="fill:#dbe6f3">2</text></g></g><g class="ap" style="--a:8.40s"><g class="hd2" style="--a:17.00s"><text class="mn" xml:space="preserve" x="649.6" y="185.0" font-size="36" style="fill:#dbe6f3">1</text></g></g><g class="pop" style="--a:17.40s"><text class="mn" xml:space="preserve" x="649.0" y="185.0" font-size="38" style="fill:#ff5d5d">0</text></g><g class="ap" style="--a:20.60s"><rect x="840.0" y="66.0" width="312.0" height="104.0" rx="8" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text x="996.0" y="126.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">解放された</text></g><g class="ap" style="--a:1.80s"><g class="hd2" style="--a:19.00s"><g class="ap" style="--a:2.40s"><path class="draw" style="--a:2.40s;animation-duration:0.60s" pathLength="1" d="M742,118 H832" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a5b)"/></g><rect x="840.0" y="66.0" width="312.0" height="104.0" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><path d="M1133.0,67.0 v18 h18" fill="none" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="882.9 898.0 913.1 928.1 943.2 958.3 973.4 988.5 1003.5 1018.6 1033.7 1048.8 1063.9 1078.9 1094.0" y="127.1" font-size="26" style="fill:#dbe6f3">"original data"</text></g></g><g class="ap" style="--a:6.40s"><rect x="0.0" y="224.0" width="568.0" height="104.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="20.0" y="262.0" font-size="24" font-weight="700" style="fill:#3ecf8e">① 1つ目の名前を rm</text></g><g class="ap" style="--a:8.40s"><text x="20.0" y="306.0" font-size="24" font-weight="700">リンク数</text><text class="mn" xml:space="preserve" x="128.0" y="307.0" font-size="28" style="fill:#ff9900">2</text><text x="156.0" y="306.0" font-size="24" font-weight="700" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="190.0" y="307.0" font-size="28" style="fill:#ff9900">1</text><text x="236.0" y="306.0" font-size="24" font-weight="700" style="fill:#3ecf8e">中身は残る</text></g><g class="ap" style="--a:15.40s"><rect x="584.0" y="224.0" width="568.0" height="104.0" rx="12" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="604.0" y="262.0" font-size="24" font-weight="700" style="fill:#ff8a8a">② 2つ目の名前も rm</text></g><g class="ap" style="--a:17.40s"><text x="604.0" y="306.0" font-size="24" font-weight="700">リンク数</text><text class="mn" xml:space="preserve" x="712.0" y="307.0" font-size="28" style="fill:#ff9900">1</text><text x="740.0" y="306.0" font-size="24" font-weight="700" style="fill:#9fb0c6">→</text><text class="mn" xml:space="preserve" x="774.0" y="307.0" font-size="28" style="fill:#ff9900">0</text><text x="820.0" y="306.0" font-size="24" font-weight="700" style="fill:#ff8a8a">ここで中身が解放される</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span><b class="o">リンク数が0になった瞬間に、初めてディスク上の中身が解放される</b>。</div>
+  </section>
+
+  <!-- 6 元ファイルを消すと -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.02 T6 ｜ Step 2 元ファイル削除後</div>
+    <h1 class="r h1s" style="--d:.3s">元ファイルを消すとどうなるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="ハードリンクは、original.txtを消してもhard.txtから中身に届き影響なし。シンボリックリンクは、sym.txtのメモが指すoriginal.txtがもう無く、リンク切れになる"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="564.0" height="330.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:0.80s"><text x="20.0" y="36.0" font-size="26" font-weight="700" style="fill:#4da3ff">ハードリンク</text></g><g class="ap" style="--a:0.80s"><rect x="588.0" y="0.0" width="564.0" height="330.0" rx="14" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:0.80s"><text x="608.0" y="36.0" font-size="26" font-weight="700" style="fill:#b78cff">シンボリックリンク</text></g><g class="ap" style="--a:7.00s"><rect x="14.0" y="60.0" width="190.0" height="44.0" rx="8" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text class="mn" xml:space="preserve" x="26.0 38.8 51.5 64.3 77.0 89.8 102.6 115.3 128.1 140.8 153.6 166.4" y="90.0" font-size="22" style="fill:#8496ad">original.txt</text><path d="M22.0,83.0 h161.1" stroke="#ff5d5d" stroke-width="3"/></g><g class="ap" style="--a:1.20s"><g class="hd2" style="--a:6.60s"><rect x="14.0" y="60.0" width="190.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="26.0 38.8 51.5 64.3 77.0 89.8 102.6 115.3 128.1 140.8 153.6 166.4" y="90.0" font-size="22" style="fill:#ffd27a">original.txt</text></g></g><g class="ap" style="--a:1.80s"><g class="hd2" style="--a:6.60s"><g class="ap" style="--a:1.80s"><path class="draw" style="--a:1.80s;animation-duration:0.60s" pathLength="1" d="M206,82 L258,112" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a6y)"/></g></g></g><g class="ap" style="--a:1.40s"><rect x="14.0" y="154.0" width="190.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="26.0 38.8 51.5 64.3 77.0 89.8 102.6 115.3" y="184.0" font-size="22" style="fill:#ffd27a">hard.txt</text></g><g class="ap" style="--a:2.00s"><path class="draw" style="--a:2.00s;animation-duration:0.60s" pathLength="1" d="M206,176 L258,144" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a6y)"/></g><g class="ap" style="--a:1.60s"><rect x="264.0" y="92.0" width="126.0" height="72.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="295.1 307.9 320.6 333.4 346.1" y="122.0" font-size="22" style="fill:#4da3ff">inode</text><text class="mn" xml:space="preserve" x="301.5 314.2 327.0 339.8" y="150.0" font-size="22" style="fill:#dbe6f3">1234</text></g><g class="ap" style="--a:2.20s"><path class="draw" style="--a:2.20s;animation-duration:0.60s" pathLength="1" d="M390,128 H428" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a6b)"/></g><g class="ap" style="--a:1.80s"><rect x="434.0" y="86.0" width="116.0" height="84.0" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><path d="M531.0,87.0 v18 h18" fill="none" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="439.8 451.4 463.0 474.6 486.2 497.8 509.4 521.0 532.6" y="122.6" font-size="20" style="fill:#dbe6f3">"original</text><text class="mn" xml:space="preserve" x="463.0 474.6 486.2 497.8 509.4" y="147.4" font-size="20" style="fill:#dbe6f3">data"</text></g><circle class="dot" r="7" style="fill:#3ecf8e" data-path="206,176 262,142" data-anim="1.60s linear 9.00s infinite"/><circle class="dot" r="7" style="fill:#3ecf8e" data-path="390,128 434,128" data-anim="1.60s linear 9.80s infinite"/><g class="ap" style="--a:9.60s"><rect x="14.0" y="228.0" width="536.0" height="88.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="34.0" y="262.0" font-size="28" font-weight="700" style="fill:#3ecf8e">✓ 影響なし</text><text x="34.0" y="300.0" font-size="24" font-weight="700">実体が残っているため使える</text></g><g class="ap" style="--a:16.00s"><rect x="602.0" y="60.0" width="190.0" height="44.0" rx="8" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text class="mn" xml:space="preserve" x="614.0 626.8 639.5 652.3 665.0 677.8 690.6 703.3 716.1 728.8 741.6 754.4" y="90.0" font-size="22" style="fill:#8496ad">original.txt</text><path d="M610.0,83.0 h161.1" stroke="#ff5d5d" stroke-width="3"/></g><g class="ap" style="--a:1.20s"><g class="hd2" style="--a:15.60s"><rect x="602.0" y="60.0" width="190.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="614.0 626.8 639.5 652.3 665.0 677.8 690.6 703.3 716.1 728.8 741.6 754.4" y="90.0" font-size="22" style="fill:#ffd27a">original.txt</text></g></g><g class="ap" style="--a:1.60s"><g class="hd2" style="--a:16.60s"><g class="ap" style="--a:1.80s"><path class="draw" style="--a:1.80s;animation-duration:0.60s" pathLength="1" d="M794,82 H846" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a6y)"/></g><rect x="852.0" y="48.0" width="126.0" height="68.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="883.1 895.9 908.6 921.4 934.1" y="76.0" font-size="22" style="fill:#4da3ff">inode</text><text class="mn" xml:space="preserve" x="889.5 902.2 915.0 927.8" y="104.0" font-size="22" style="fill:#dbe6f3">1234</text><g class="ap" style="--a:2.20s"><path class="draw" style="--a:2.20s;animation-duration:0.60s" pathLength="1" d="M978,82 H1016" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a6b)"/></g><rect x="1022.0" y="44.0" width="116.0" height="76.0" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><path d="M1119.0,45.0 v18 h18" fill="none" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="1027.8 1039.4 1051.0 1062.6 1074.2 1085.8 1097.4 1109.0 1120.6" y="76.6" font-size="20" style="fill:#dbe6f3">"original</text><text class="mn" xml:space="preserve" x="1051.0 1062.6 1074.2 1085.8 1097.4" y="101.4" font-size="20" style="fill:#dbe6f3">data"</text></g></g><g class="ap" style="--a:17.60s"><rect x="852.0" y="48.0" width="286.0" height="68.0" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text x="995.0" y="90.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8496ad">もう届かない</text></g><g class="ap" style="--a:1.40s"><rect x="602.0" y="160.0" width="190.0" height="44.0" rx="8" fill="#241f38" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="614.0 626.8 639.5 652.3 665.0 677.8 690.6" y="190.0" font-size="22" style="fill:#b78cff">sym.txt</text></g><g class="ap" style="--a:2.00s"><path class="draw" style="--a:2.00s;animation-duration:0.60s" pathLength="1" d="M794,182 H846" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a6p)"/></g><g class="ap" style="--a:1.80s"><rect x="852.0" y="154.0" width="286.0" height="56.0" rx="4" fill="#f3ecff" stroke="#b78cff" stroke-width="2.5"/><text x="866.0" y="190.0" font-size="20" font-weight="700" style="fill:#5b3fa0">メモ</text><text class="mn" xml:space="preserve" x="918.0 931.9 945.8 959.8 973.7 987.6 1001.5 1015.4 1029.4 1043.3 1057.2 1071.1" y="190.0" font-size="24" style="fill:#2a1f4a">original.txt</text></g><g class="ap" style="--a:2.60s"><g class="hd2" style="--a:16.80s"><g class="ap" style="--a:2.60s"><path class="draw" style="--a:2.60s;animation-duration:1.00s" pathLength="1" d="M995,154 V134 H697 V110" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a6p)"/></g></g></g><g class="ap" style="--a:17.20s"><path class="draw" style="--a:17.20s;animation-duration:0.80s" pathLength="1" d="M995,154 V134 H697 V110" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a6r)"/></g><g class="pop" style="--a:18.20s"><circle cx="697" cy="134" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="697.0" y="142.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">✕</text></g><g class="ap" style="--a:19.20s"><rect x="602.0" y="228.0" width="536.0" height="88.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="622.0" y="262.0" font-size="28" font-weight="700" style="fill:#ff8a8a">✕ リンク切れ</text><text x="622.0" y="300.0" font-size="24" font-weight="700">メモの行き先の名前が、もう存在しない</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>試験の鉄則</span>「<b class="o">元ファイルを消しても大丈夫か</b>」が最頻出の切り口。この違いを即答できるようにする。</div>
+  </section>
+
+  <!-- 7 比較表 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.02 T6 ｜ Step 2 特徴の比較</div>
+    <h1 class="r h1s" style="--d:.3s">ハードリンクとシンボリックリンクの比較</h1>
+    <table class="t7"><tr class="r" style="--d:.8s"><th></th><th>ハードリンク</th><th>シンボリックリンク</th></tr><tr class="r" style="--d:2.4s"><td>指す対象</td><td><div>実体（inode）そのもの</div></td><td><div>実体があるパス（住所）</div></td></tr><tr class="r" style="--d:6.8s"><td>元ファイル<br>削除後</td><td><div><i class="ok7">✓</i><span>影響なし<br>（実体が残っているため使える）</span></div></td><td><div><i class="ng7">✕</i><span>リンク切れになる<br>（中身にアクセス不可）</span></div></td></tr><tr class="r" style="--d:11.2s"><td>ディレクトリに<br>使えるか</td><td><div><i class="ng7">✕</i>基本的に不可</div></td><td><div><i class="ok7">✓</i>可能</div></td></tr><tr class="r" style="--d:15.6s"><td>別のファイルシステム<br>をまたげるか</td><td><div><i class="ng7">✕</i>またげない（同じディスク内のみ）</div></td><td><div><i class="ok7">✓</i>またげる</div></td></tr></table><div class="why w14 r ln1" style="--d:21.0s"><span>ここがポイント</span>「inode番号を直接指す名前」か「パスを書いたメモ」か。<b class="o">この違いが、制限の理由になる</b>。</div>
+  </section>
+
+  <!-- 8 またげない理由 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.02 T6 ｜ Step 2 理由1</div>
+    <h1 class="r h1s" style="--d:.3s;font-size:35px">なぜまたげない？：inode番号はファイルシステムの中だけの通し番号</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="ルートのファイルシステムのinode 1234は会議メモ、/mnt/dataのinode 1234は写真データ。inode 1234とだけ書かれたハードリンクはどちらか決められない。シンボリックリンクのパス /mnt/data/photo.jpg は別のディスクへまたいで届く"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a8y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="400.0" height="330.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><g transform="translate(18,14)" fill="#22314a" stroke="#4da3ff" stroke-width="2.5"><path d="M0,7 v20 a18,7 0 0 0 36,0 v-20"/><ellipse cx="18" cy="7" rx="18" ry="7"/></g><text x="66.0" y="40.0" font-size="21" font-weight="700" style="fill:#4da3ff">/（ルートのファイルシステム）</text></g><g class="ap" style="--a:2.00s"><rect x="20.0" y="66.0" width="360.0" height="60.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="36.0 49.9 63.8 77.8 91.7 105.6 119.5 133.4 147.4 161.3" y="104.0" font-size="24" style="fill:#4da3ff">inode 1234</text><text x="186.0" y="104.0" font-size="24" font-weight="700">＝ 会議メモ</text></g><g class="ap" style="--a:0.80s"><rect x="752.0" y="0.0" width="400.0" height="330.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><g transform="translate(770,14)" fill="#22314a" stroke="#3ecf8e" stroke-width="2.5"><path d="M0,7 v20 a18,7 0 0 0 36,0 v-20"/><ellipse cx="18" cy="7" rx="18" ry="7"/></g><text x="818.0" y="40.0" font-size="21" font-weight="700" style="fill:#3ecf8e">/mnt/data（別のディスク）</text></g><g class="ap" style="--a:3.60s"><rect x="772.0" y="66.0" width="360.0" height="60.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="788.0 801.9 815.8 829.8 843.7 857.6 871.5 885.4 899.4 913.3" y="104.0" font-size="24" style="fill:#4da3ff">inode 1234</text><text x="938.0" y="104.0" font-size="24" font-weight="700">＝ 写真データ</text></g><g class="drop" style="--a:6.60s"><rect x="476.0" y="68.0" width="200.0" height="56.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="500.6 515.7 530.8 545.8 560.9 576.0 591.1 606.2 621.2 636.3" y="105.0" font-size="26" style="fill:#ffd27a">inode 1234</text></g><g class="ap" style="--a:6.60s"><text x="576.0" y="54.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">ハードリンクの札</text></g><g class="ap" style="--a:8.40s"><path d="M472,96 H392" fill="none" stroke="#ffd27a" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#a8y)"/></g><g class="ap" style="--a:8.40s"><path d="M680,96 H760" fill="none" stroke="#ffd27a" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#a8y)"/></g><g class="pop" style="--a:9.00s"><text x="434.0" y="82.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">？</text><text x="718.0" y="82.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">？</text></g><g class="ap" style="--a:11.40s"><text x="576.0" y="158.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">✕ どちらの1234か決められない</text></g><g class="ap" style="--a:17.00s"><path d="M416,186 H736" stroke="#2c3d55" stroke-width="2" stroke-dasharray="6 6"/></g><g class="ap" style="--a:17.00s"><text x="20.0" y="184.0" font-size="20" font-weight="700" style="fill:#b78cff">シンボリックリンク（メモ）</text></g><g class="pop" style="--a:17.60s"><rect x="20.0" y="198.0" width="360.0" height="58.0" rx="4" fill="#f3ecff" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="56.7 71.8 86.9 102.0 117.1 132.1 147.2 162.3 177.4 192.5 207.5 222.6 237.7 252.8 267.9 282.9 298.0 313.1 328.2" y="236.0" font-size="26" style="fill:#2a1f4a">/mnt/data/photo.jpg</text></g><g class="ap" style="--a:18.60s"><rect x="772.0" y="206.0" width="360.0" height="44.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="784.0 797.9 811.8 825.8 839.7 853.6 867.5 881.4 895.4" y="236.0" font-size="24" style="fill:#ffd27a">photo.jpg</text></g><g class="ap" style="--a:22.40s"><path class="draw" style="--a:22.40s;animation-duration:0.60s" pathLength="1" d="M952,204 V134" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a8g)"/></g><g class="ap" style="--a:20.00s"><path class="draw" style="--a:20.00s;animation-duration:1.40s" pathLength="1" d="M384,228 H764" fill="none" stroke="#b78cff" stroke-width="3.5" marker-end="url(#a8p)"/></g><circle class="dot" r="8" style="fill:#b78cff" data-path="384,228 764,228" data-anim="2.20s linear 23.00s infinite"/><g class="ap" style="--a:20.60s"><text x="576.0" y="214.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#b78cff">パスで指す</text></g><g class="ap" style="--a:23.00s"><text x="576.0" y="262.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓ ルート(/)から一意に決まる</text></g><g class="ap" style="--a:5.00s"><text x="200.0" y="152.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">同じ番号でも中身は無関係</text></g><g class="ap" style="--a:18.40s"><text x="200.0" y="302.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#b78cff">持っているのは「パスの文字列」</text></g><g class="ap" style="--a:24.00s"><text x="952.0" y="302.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">別のディスクのファイルも指せる</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span>「inode 1234」だけでは<b class="o">どのファイルシステムの1234か</b>分からない。だからハードリンクはまたげない。</div>
+  </section>
+
+  <!-- 9 輪ができる -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.02 T6 ｜ Step 2 理由2</div>
+    <h1 class="r h1s" style="--d:.3s">なぜディレクトリに使えない？：輪ができる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="/aの中の/a/bが、ハードリンクで/aに戻る輪になる。たどると/a/b/b/b/bと無限に続き、findやduが終わらない。シンボリックリンクはたどる側が判別して打ち切れる"><defs><marker id="a9s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a9o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a9b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a9p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a9r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a9y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="400.0" height="330.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:1.20s"><rect x="30.0" y="40.0" width="120.0" height="52.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="73.8 90.0" y="75.0" font-size="28" style="fill:#4da3ff">/a</text></g><g class="ap" style="--a:2.00s"><path class="draw" style="--a:2.00s;animation-duration:0.60s" pathLength="1" d="M90,92 V212" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a9s)"/></g><g class="ap" style="--a:2.40s"><rect x="30.0" y="220.0" width="120.0" height="52.0" rx="10" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="57.5 73.8 90.0 106.2" y="255.0" font-size="28" style="fill:#ffd27a">/a/b</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:1.20s" pathLength="1" d="M150,246 C236,246 236,66 158,66" fill="none" stroke="#ff5d5d" stroke-width="3.5" marker-end="url(#a9r)"/></g><g class="ap" style="--a:5.60s"><text x="232.0" y="150.0" font-size="20" font-weight="700" style="fill:#ff8a8a">ハードリンクで</text></g><g class="ap" style="--a:5.60s"><text x="232.0" y="180.0" font-size="20" font-weight="700" style="fill:#ff8a8a">上へ戻る</text></g><circle class="dot" r="8" style="fill:#ffffff" data-path="90,92 90,220 90,246 150,246 190,226 209,190 214,156 209,122 190,86 150,66 90,66 90,92" data-anim="2.60s linear 7.00s infinite"/><g class="ap" style="--a:7.00s"><text x="200.0" y="312.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">輪（ループ）ができる</text></g><g class="ap" style="--a:8.00s"><rect x="416.0" y="0.0" width="736.0" height="192.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:8.00s"><text x="436.0" y="38.0" font-size="22" font-weight="700">find や du のように再帰的にたどると…</text></g><text class="mn ty" xml:space="preserve" x="436.0 458.0 480.1 502.1 524.2 546.2 568.2 590.3 612.3 634.4 656.4 678.4 700.5 722.5" y="92.0" font-size="38" style="fill:#ffd27a;--a:9.00s;--td:5.00s;--n:14">/a/b/b/b/b/...</text><g class="ap" style="--a:13.40s"><text x="436.0" y="132.0" font-size="22" font-weight="700">無限にたどれてしまい、コマンドが終わらなくなる</text></g><g class="ap" style="--a:15.40s"><text x="436.0" y="172.0" font-size="24" font-weight="700" style="fill:#ff8a8a">✕ root であっても通常は許可されない</text></g><g class="ap" style="--a:19.00s"><rect x="416.0" y="206.0" width="736.0" height="124.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:19.00s"><text x="436.0" y="242.0" font-size="24" font-weight="700" style="fill:#b78cff">シンボリックリンクなら</text></g><g class="ap" style="--a:19.40s"><rect x="1010.0" y="216.0" width="124.0" height="44.0" rx="4" fill="#f3ecff" stroke="#b78cff" stroke-width="2.5"/><text x="1024.0" y="246.0" font-size="20" font-weight="700" style="fill:#5b3fa0">メモ</text><text class="mn" xml:space="preserve" x="1078.0 1091.9" y="246.0" font-size="24" style="fill:#2a1f4a">/a</text></g><g class="ap" style="--a:20.00s"><path d="M760,238 H978" stroke="#9fb0c6" stroke-width="3" stroke-dasharray="7 6"/><path d="M990,214 V262" stroke="#3ecf8e" stroke-width="7" stroke-linecap="round"/></g><circle class="dot" r="7" style="fill:#ffffff" data-path="760,238 974,238" data-anim="2.40s linear 20.60s infinite"/><g class="ap" style="--a:21.40s"><text x="436.0" y="280.0" font-size="22" font-weight="700">たどる側がリンクだと判別して打ち切れる</text></g><g class="ap" style="--a:23.00s"><text x="436.0" y="316.0" font-size="24" font-weight="700" style="fill:#3ecf8e">✓ ディレクトリにも作成できる</text></g></svg><div class="why w14 r" style="--d:25.4s"><span>ここがポイント</span>ハードリンクの2つの制限は、どちらも<b class="o">「inodeを直接指しているから」</b>で説明できる。</div>
+  </section>
+
+  <!-- 10 ln と ln -s -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">1.02 T6 ｜ Step 3 lnコマンド</div>
+    <h1 class="r h1s" style="--d:.3s">ln と ln -s</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 326" height="326" xmlns="http://www.w3.org/2000/svg" aria-label="ln original.txt hard.txt はハードリンク、ln -s original.txt sym.txt はシンボリックリンク。引数は元ファイル、新しいリンク名の順"><defs><marker id="a10s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a10o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a10b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a10g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a10p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a10r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a10y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="192" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:10.00s"><rect x="116.6" y="56.7" width="242.6" height="42.8" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:12.00s"><rect x="373.0" y="56.7" width="163.8" height="42.8" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:10.00s"><rect x="175.8" y="126.7" width="242.6" height="42.8" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:12.00s"><rect x="432.1" y="126.7" width="144.0" height="42.8" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:7.60s"><rect x="116.6" y="126.7" width="45.4" height="42.8" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:1.30s"><text class="mn" xml:space="preserve" x="22.0" y="88.0" font-size="34" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="61.4 81.2 100.9 120.6 140.3 160.0 179.8 199.5 219.2 238.9 258.6 278.4 298.1 317.8 337.5 357.2 377.0 396.7 416.4 436.1 455.8 475.6 495.3 515.0" y="88.0" font-size="34" style="fill:#dbe6f3;--a:1.60s;--td:1.20s;--n:24">ln original.txt hard.txt</text><g class="ap" style="--a:4.90s"><text class="mn" xml:space="preserve" x="22.0" y="158.0" font-size="34" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="61.4 81.2 100.9 120.6 140.3 160.0 179.8 199.5 219.2 238.9 258.6 278.4 298.1 317.8 337.5 357.2 377.0 396.7 416.4 436.1 455.8 475.6 495.3 515.0 534.7 554.4" y="158.0" font-size="34" style="fill:#dbe6f3;--a:5.20s;--td:1.30s;--n:26">ln -s original.txt sym.txt</text><g class="pop" style="--a:3.40s"><rect x="624.0" y="57.0" width="390.0" height="40.0" rx="20" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="819.0" y="85.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#4da3ff">ハードリンク（オプションなし）</text></g><g class="pop" style="--a:7.60s"><rect x="624.0" y="127.0" width="481.2" height="40.0" rx="20" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="864.6" y="155.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">シンボリックリンク（-s = symbolic）</text></g><g class="ap" style="--a:9.40s"><rect x="0.0" y="208.0" width="1152.0" height="118.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/></g><g class="ap" style="--a:9.40s"><text x="24.0" y="276.0" font-size="24" font-weight="700" style="fill:#9fb0c6">書く順番</text></g><g class="pop" style="--a:10.00s"><rect x="170.0" y="226.0" width="340.0" height="82.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="340.0" y="260.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff9900">元ファイル</text><text class="mn" xml:space="preserve" x="263.4 276.2 289.0 301.7 314.5 327.2 340.0 352.8 365.5 378.3 391.0 403.8" y="294.0" font-size="22" style="fill:#dbe6f3">original.txt</text></g><g class="ap" style="--a:11.20s"><path class="draw" style="--a:11.20s;animation-duration:0.60s" pathLength="1" d="M526,267 H612" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a10s)"/></g><g class="pop" style="--a:12.00s"><rect x="628.0" y="226.0" width="400.0" height="82.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="828.0" y="260.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">新しいリンク名</text><text x="828.0" y="294.0" font-size="22" font-weight="700" text-anchor="middle">hard.txt／sym.txt</text></g></svg><div class="why w14 r" style="--d:17.0s"><span>ここがポイント</span><code>-s</code> を付けるとシンボリックリンク。<b class="o">何も付けなければハードリンク</b>。</div>
+  </section>
+
+  <!-- 11 ls -l で見分ける -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.02 T6 ｜ Step 4 ls -l</div>
+    <h1 class="r h1s" style="--d:.3s">ls -l で見分ける</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 364" height="364" xmlns="http://www.w3.org/2000/svg" aria-label="ls -l の出力3行。1文字目のl、2列目のリンク数2・2・1、サイズ14と12、矢印の右のoriginal.txtを順に囲んで説明する"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="196" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:7.00s"><rect x="18.0" y="154.2" width="22.2" height="35.3" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:14.00s"><rect x="196.6" y="82.2" width="22.2" height="35.3" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:14.00s"><rect x="196.6" y="118.2" width="22.2" height="35.3" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:14.00s"><rect x="196.6" y="154.2" width="22.2" height="35.3" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:21.00s"><rect x="407.8" y="82.2" width="38.5" height="35.3" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:21.00s"><rect x="407.8" y="118.2" width="38.5" height="35.3" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:21.00s"><rect x="407.8" y="154.2" width="38.5" height="35.3" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:29.00s"><rect x="813.8" y="154.2" width="249.6" height="35.3" rx="6" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="22.0" y="70.0" font-size="28" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 509.2 525.4 541.7 557.9 574.2 590.4 606.6" y="70.0" font-size="28" style="fill:#dbe6f3;--a:1.40s;--td:1.75s;--n:35">ls -l original.txt hard.txt sym.txt</text><g class="ap" style="--a:3.60s"><text class="mn" xml:space="preserve" x="22.0 38.2 54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 525.4 541.7 557.9 574.2 590.4 606.6 622.9 639.1 655.4 671.6 687.8 704.1 720.3 736.6 752.8 769.0 785.3 801.5" y="108.0" font-size="28" style="fill:#dbe6f3">-rw-r--r-- 2 user staff 14  8月  8 11:00 hard.txt</text></g><g class="ap" style="--a:4.10s"><text class="mn" xml:space="preserve" x="22.0 38.2 54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 525.4 541.7 557.9 574.2 590.4 606.6 622.9 639.1 655.4 671.6 687.8 704.1 720.3 736.6 752.8 769.0 785.3 801.5 817.8 834.0 850.2 866.5" y="144.0" font-size="28" style="fill:#dbe6f3">-rw-r--r-- 2 user staff 14  8月  8 11:00 original.txt</text></g><g class="ap" style="--a:4.60s"><text class="mn" xml:space="preserve" x="22.0 38.2 54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 525.4 541.7 557.9 574.2 590.4 606.6 622.9 639.1 655.4 671.6 687.8 704.1 720.3 736.6 752.8 769.0 785.3 801.5 817.8 834.0 850.2 866.5 882.7 899.0 915.2 931.4 947.7 963.9 980.2 996.4 1012.6 1028.9 1045.1" y="180.0" font-size="28" style="fill:#dbe6f3">lrwxrwxrwx 1 user staff 12  8月  8 11:00 sym.txt -&gt; original.txt</text></g><g class="ap" style="--a:7.40s"><rect x="0.0" y="210.0" width="568.0" height="72.0" rx="10" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="16.0" y="256.0" font-size="28" style="fill:#b78cff">l</text><text x="150.0" y="240.0" font-size="22" font-weight="700" style="fill:#b78cff">1文字目が l</text><text x="150.0" y="270.0" font-size="20" font-weight="700">link ＝ シンボリックリンク</text></g><g class="ap" style="--a:14.40s"><rect x="584.0" y="210.0" width="568.0" height="72.0" rx="10" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="600.0" y="256.0" font-size="28" font-weight="700" style="fill:#ff9900">2・2・1</text><text x="734.0" y="240.0" font-size="22" font-weight="700" style="fill:#ff9900">2列目はリンク数</text><text x="734.0" y="270.0" font-size="20" font-weight="700">名前が2つになったので 2</text></g><g class="ap" style="--a:21.40s"><rect x="0.0" y="290.0" width="568.0" height="72.0" rx="10" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="16.0" y="336.0" font-size="28" font-weight="700" style="fill:#3ecf8e">14と12</text><text x="150.0" y="320.0" font-size="22" font-weight="700" style="fill:#3ecf8e">サイズ（バイト）</text><text x="150.0" y="350.0" font-size="20" font-weight="700">12 ＝ "original.txt" の12文字のパス</text></g><g class="ap" style="--a:29.40s"><rect x="584.0" y="290.0" width="568.0" height="72.0" rx="10" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="600.0 616.2" y="336.0" font-size="28" style="fill:#4da3ff">-&gt;</text><text x="734.0" y="320.0" font-size="22" font-weight="700" style="fill:#4da3ff">矢印の右がリンクの行き先</text><text x="734.0" y="350.0" font-size="20" font-weight="700">ここでは original.txt</text></g></svg><div class="why w14 r ln1" style="--d:34.0s"><span>ここがポイント</span>シンボリックリンクは、<b class="o">l と矢印で一目で区別できる</b>。</div>
+  </section>
+
+  <!-- 12 ls -i -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">1.02 T6 ｜ Step 4 ls -i</div>
+    <h1 class="r h1s" style="--d:.3s">ls -i で inode番号を比べる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 308" height="308" xmlns="http://www.w3.org/2000/svg" aria-label="ls -i の出力。hard.txtとoriginal.txtは同じ1310721、sym.txtは1310722で別のファイル"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="236" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:5.40s"><rect x="18.0" y="94.6" width="135.9" height="40.3" rx="6" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:5.40s"><rect x="18.0" y="138.6" width="135.9" height="40.3" rx="6" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:11.40s"><rect x="18.0" y="182.6" width="135.9" height="40.3" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="22.0" y="78.0" font-size="32" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="59.1 77.7 96.2 114.8 133.4 151.9 170.5 189.0 207.6 226.2 244.7 263.3 281.8 300.4 319.0 337.5 356.1 374.6 393.2 411.8 430.3 448.9 467.4 486.0 504.6 523.1 541.7 560.2 578.8 597.4 615.9 634.5 653.0 671.6 690.2" y="78.0" font-size="32" style="fill:#dbe6f3;--a:1.40s;--td:1.75s;--n:35">ls -i original.txt hard.txt sym.txt</text><g class="ap" style="--a:3.40s"><text class="mn" xml:space="preserve" x="22.0 40.6 59.1 77.7 96.2 114.8 133.4 151.9 170.5 189.0 207.6 226.2 244.7 263.3 281.8 300.4" y="124.0" font-size="32" style="fill:#dbe6f3">1310721 hard.txt</text></g><g class="ap" style="--a:3.80s"><text class="mn" xml:space="preserve" x="22.0 40.6 59.1 77.7 96.2 114.8 133.4 151.9 170.5 189.0 207.6 226.2 244.7 263.3 281.8 300.4 319.0 337.5 356.1 374.6" y="168.0" font-size="32" style="fill:#dbe6f3">1310721 original.txt</text></g><g class="ap" style="--a:4.20s"><text class="mn" xml:space="preserve" x="22.0 40.6 59.1 77.7 96.2 114.8 133.4 151.9 170.5 189.0 207.6 226.2 244.7 263.3 281.8" y="212.0" font-size="32" style="fill:#dbe6f3">1310722 sym.txt</text></g><g class="ap" style="--a:6.40s"><path class="draw" style="--a:6.40s;animation-duration:0.60s" pathLength="1" d="M430,102 h16 V176 h-16" fill="none" stroke="#4da3ff" stroke-width="3"/></g><g class="pop" style="--a:7.20s"><rect x="464.0" y="106.0" width="430.0" height="66.0" rx="12" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text x="679.0" y="148.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#4da3ff">同じ番号 ＝ 同じ実体</text></g><g class="ap" style="--a:12.20s"><path d="M340,202 H456" fill="none" stroke="#b78cff" stroke-width="3" stroke-dasharray="7 6"/></g><g class="pop" style="--a:12.60s"><rect x="464.0" y="182.0" width="430.0" height="44.0" rx="12" fill="#241f38" stroke="#b78cff" stroke-width="2.5"/><text x="679.0" y="213.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#b78cff">別の番号 ＝ 別のファイル</text></g><g class="ap" style="--a:15.40s"><rect x="0.0" y="252.0" width="1152.0" height="56.0" rx="10" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="20.0 33.9 47.8 61.8 75.7 89.6 103.5" y="289.0" font-size="24" style="fill:#b78cff">sym.txt</text><text x="136.0" y="288.0" font-size="24" font-weight="700">は、パスを書き留めた独立した小さなファイル</text></g></svg><div class="why w14 r" style="--d:18.6s"><span>ここがポイント</span>ハードリンクは<b class="o">元ファイルと同じ inode番号</b>になる。</div>
+  </section>
+
+  <!-- 13 消して確かめる -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.02 T6 ｜ Step 4 rm して確認</div>
+    <h1 class="r h1s" style="--d:.3s">消して確かめる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="rm original.txt のあと、hard.txtのリンク数は1に減り、catで読める。sym.txtは行き先が無く、catはエラーになる"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="330" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:8.60s"><rect x="171.1" y="113.9" width="19.9" height="30.2" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:12.40s"><rect x="700.1" y="148.9" width="214.8" height="30.2" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="22.0" y="66.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0 203.0 216.9 230.8 244.7" y="66.0" font-size="24" style="fill:#dbe6f3;--a:1.40s;--td:0.75s;--n:15">rm original.txt</text><g class="ap" style="--a:4.10s"><text class="mn" xml:space="preserve" x="22.0" y="101.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0 203.0 216.9 230.8 244.7 258.6 272.6 286.5 300.4 314.3 328.2 342.2" y="101.0" font-size="24" style="fill:#dbe6f3;--a:4.40s;--td:1.10s;--n:22">ls -l hard.txt sym.txt</text><g class="ap" style="--a:6.40s"><text class="mn" xml:space="preserve" x="22.0 35.9 49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0 203.0 216.9 230.8 244.7 258.6 272.6 286.5 300.4 314.3 328.2 342.2 356.1 370.0 383.9 397.8 411.8 425.7 453.5 467.4 481.4 495.3 509.2 523.1 537.0 551.0 564.9 578.8 592.7 606.6 620.6 634.5 648.4 662.3 676.2 690.2" y="136.0" font-size="24" style="fill:#dbe6f3">-rw-r--r-- 1 user staff 14  8月  8 11:00 hard.txt</text></g><g class="ap" style="--a:6.90s"><text class="mn" xml:space="preserve" x="22.0 35.9 49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0 203.0 216.9 230.8 244.7 258.6 272.6 286.5 300.4 314.3 328.2 342.2 356.1 370.0 383.9 397.8 411.8 425.7 453.5 467.4 481.4 495.3 509.2 523.1 537.0 551.0 564.9 578.8 592.7 606.6 620.6 634.5 648.4 662.3 676.2 690.2 704.1 718.0 731.9 745.8 759.8 773.7 787.6 801.5 815.4 829.4 843.3 857.2 871.1 885.0 899.0" y="171.0" font-size="24" style="fill:#dbe6f3">lrwxrwxrwx 1 user staff 12  8月  8 11:00 sym.txt -&gt; original.txt</text></g><g class="pop" style="--a:9.00s"><rect x="752.6" y="113.0" width="383.4" height="30.0" rx="15" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="944.3" y="134.8" font-size="19" font-weight="700" text-anchor="middle" style="fill:#ff9900">リンク数が 2 → 1（名前が1つ外れた）</text></g><g class="pop" style="--a:12.80s"><rect x="992.0" y="148.0" width="144.0" height="30.0" rx="15" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="1064.0" y="169.8" font-size="19" font-weight="700" text-anchor="middle" style="fill:#b78cff">行き先が無い</text></g><g class="ap" style="--a:15.70s"><text class="mn" xml:space="preserve" x="22.0" y="206.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0 203.0" y="206.0" font-size="24" style="fill:#dbe6f3;--a:16.00s;--td:0.60s;--n:12">cat hard.txt</text><g class="ap" style="--a:17.60s"><text class="mn" xml:space="preserve" x="22.0 35.9 49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0" y="241.0" font-size="24" style="fill:#3ecf8e">original data</text></g><g class="pop" style="--a:18.60s"><rect x="330.0" y="215.0" width="322.0" height="36.0" rx="18" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="491.0" y="240.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓ 実体が残っているので読める</text></g><g class="ap" style="--a:20.70s"><text class="mn" xml:space="preserve" x="22.0" y="276.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0" y="276.0" font-size="24" style="fill:#dbe6f3;--a:21.00s;--td:0.55s;--n:11">cat sym.txt</text><g class="ap" style="--a:22.60s"><text class="mn" xml:space="preserve" x="22.0 35.9 49.8 63.8 77.7 91.6 105.5 119.4 133.4 147.3 161.2 175.1 189.0 203.0 216.9 244.7 272.6 300.4 328.2 356.1 383.9 411.8 439.6 467.4 495.3 523.1 551.0 578.8 606.6 634.5 662.3 690.2 718.0 745.8 773.7 801.5" y="311.0" font-size="24" style="fill:#ff8a8a">cat: sym.txt: そのようなファイルやディレクトリはありません</text></g><g class="pop" style="--a:23.60s"><rect x="874.0" y="252.0" width="262.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="1005.0" y="277.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">✕ リンク切れで読めない</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span>リンク数が「1」で残るのが、<b class="o">「削除＝名前を1つ外すこと」</b>の証拠。</div>
+  </section>
+
+  <!-- 14 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">LinuC レベル1 ｜ 1.02</div>
+    <h1 class="r" style="--d:.3s;font-size:64px">T7 アーカイブと圧縮</h1>
+    <p class="r" style="--d:.9s">「まとめる」と「小さくする」は別の作業</p>
+    <div class="dv r" style="--d:1.6s"><div>T6 リンク</div><div class="on">T7 アーカイブと圧縮</div></div>
+  </section>
+
+  <!-- 15 まとめると小さくする（等角図） -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.02 T7 ｜ Step 1 2つの作業</div>
+        <h1 class="r" style="--d:.3s">まとめる（tar）と、<br>小さくする（gzip など）</h1>
+        <ul class="terms">
+          <li class="rb r" style="--d:5s"><b class="o">アーカイブ（まとめる）</b><em>複数のファイルを1つにまとめる。容量は基本的に変わらない</em></li>
+          <li class="ok r" style="--d:14s"><b class="g">圧縮（小さくする）</b><em>データの容量を小さくする。代表は gzip・bzip2・xz・zip</em></li>
+        </ul>
+        <div class="why r" style="--d:27s"><span>ここがポイント</span>Linuxでは<b class="o">「tarでまとめてから圧縮する」</b>が伝統的な組み合わせ。</div>
+      </div>
+      <div class="slot"><svg id="g15" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左のバラバラの4つのファイルが、tarで1つの箱にまとまる。箱の大きさは変わらない。次にgzipなどで圧縮され、右の小さな箱になる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 16 tar のオプション -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.02 T7 ｜ Step 2 基本オプション</div>
+    <h1 class="r h1s" style="--d:.3s">tar のオプション</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 332" height="332" xmlns="http://www.w3.org/2000/svg" aria-label="c 新規作成、x 展開、t 中身の一覧、v 処理内容を表示、f 対象ファイル名を指定、C 作業場所を指定の6枚のカードと、tar cvf・xvf・tvf の3つのコマンド"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="184.0" height="154.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="78.7" y="46.0" font-size="46" style="fill:#ff9900">c</text><text x="92.0" y="78.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">create</text><text x="92.0" y="110.0" font-size="21" font-weight="700" text-anchor="middle">新規作成</text></g><g class="pop" style="--a:3.20s"><rect x="193.6" y="0.0" width="184.0" height="154.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="272.3" y="46.0" font-size="46" style="fill:#3ecf8e">x</text><text x="285.6" y="78.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">extract</text><text x="285.6" y="110.0" font-size="21" font-weight="700" text-anchor="middle">展開・取り出し</text></g><g class="pop" style="--a:5.40s"><rect x="387.2" y="0.0" width="184.0" height="154.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="465.9" y="46.0" font-size="46" style="fill:#4da3ff">t</text><text x="479.2" y="78.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">list</text><text x="479.2" y="110.0" font-size="21" font-weight="700" text-anchor="middle">中身の一覧表示</text></g><g class="pop" style="--a:7.60s"><rect x="580.8" y="0.0" width="184.0" height="154.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="659.5" y="46.0" font-size="46" style="fill:#9fb0c6">v</text><text x="672.8" y="78.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">verbose</text><text x="672.8" y="110.0" font-size="21" font-weight="700" text-anchor="middle">処理内容を</text><text x="672.8" y="138.0" font-size="21" font-weight="700" text-anchor="middle">表示</text></g><g class="pop" style="--a:9.80s"><rect x="774.4" y="0.0" width="184.0" height="154.0" rx="12" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="853.1" y="46.0" font-size="46" style="fill:#ffd27a">f</text><text x="866.4" y="78.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">file</text><text x="866.4" y="110.0" font-size="21" font-weight="700" text-anchor="middle">対象ファイル名</text><text x="866.4" y="138.0" font-size="21" font-weight="700" text-anchor="middle">を指定</text></g><g class="pop" style="--a:12.00s"><rect x="968.0" y="0.0" width="184.0" height="154.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="1046.7" y="46.0" font-size="46" style="fill:#b78cff">C</text><text x="1060.0" y="78.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">change directory</text><text x="1060.0" y="110.0" font-size="21" font-weight="700" text-anchor="middle">作業場所を</text><text x="1060.0" y="138.0" font-size="21" font-weight="700" text-anchor="middle">指定</text></g><g class="ap" style="--a:14.40s"><rect x="0" y="168" width="1152" height="164" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,203 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="186" r="6" fill="#ff5d5d"/><circle cx="40" cy="186" r="6" fill="#ffd27a"/><circle cx="60" cy="186" r="6" fill="#3ecf8e"/><text x="80.0" y="193.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="193.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">tar ＝ tape archive（元々テープ装置用）</text></g><g class="ap" style="--a:17.00s"><rect x="109.5" y="212.0" width="21.1" height="33.0" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:15.10s"><text class="mn" xml:space="preserve" x="22.0" y="236.0" font-size="26" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="52.2 67.2 82.3 97.4 112.5 127.6 142.6 157.7 172.8 187.9 203.0 218.0 233.1 248.2 263.3 278.4 293.4 308.5 323.6 338.7 353.8 368.8 383.9 399.0" y="236.0" font-size="26" style="fill:#dbe6f3;--a:15.40s;--td:1.20s;--n:24">tar cvf archive.tar dir/</text><g class="ap" style="--a:17.20s"><text x="500.0" y="235.0" font-size="24" font-weight="700" style="fill:#ff9900">← dir をまとめる（無圧縮）</text></g><g class="ap" style="--a:20.60s"><rect x="109.5" y="252.0" width="21.1" height="33.0" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:18.70s"><text class="mn" xml:space="preserve" x="22.0" y="276.0" font-size="26" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="52.2 67.2 82.3 97.4 112.5 127.6 142.6 157.7 172.8 187.9 203.0 218.0 233.1 248.2 263.3 278.4 293.4 308.5 323.6" y="276.0" font-size="26" style="fill:#dbe6f3;--a:19.00s;--td:0.95s;--n:19">tar xvf archive.tar</text><g class="ap" style="--a:20.80s"><text x="500.0" y="275.0" font-size="24" font-weight="700" style="fill:#3ecf8e">← archive.tar を展開する</text></g><g class="ap" style="--a:24.20s"><rect x="109.5" y="292.0" width="21.1" height="33.0" rx="6" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:22.30s"><text class="mn" xml:space="preserve" x="22.0" y="316.0" font-size="26" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="52.2 67.2 82.3 97.4 112.5 127.6 142.6 157.7 172.8 187.9 203.0 218.0 233.1 248.2 263.3 278.4 293.4 308.5 323.6" y="316.0" font-size="26" style="fill:#dbe6f3;--a:22.60s;--td:0.95s;--n:19">tar tvf archive.tar</text><g class="ap" style="--a:24.40s"><text x="500.0" y="315.0" font-size="24" font-weight="700" style="fill:#4da3ff">← 中身を一覧表示（展開はしない）</text></g></svg><div class="why w14 r" style="--d:27.4s"><span>ここがポイント</span>まず <b class="o">c（作る）・x（取り出す）・t（見るだけ）</b> を区別する。<code>f</code> は対象ファイル名を指定する基本セット。</div>
+  </section>
+
+  <!-- 17 -C -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.02 T7 ｜ Step 2 -C オプション</div>
+    <h1 class="r h1s" style="--d:.3s">-C：tar の実行中だけ cd したことにする</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 328" height="328" xmlns="http://www.w3.org/2000/svg" aria-label="-Cを付けないとアーカイブの中身にpractice/が付く。-C ~/practice を付けるとarchive_test/a.txtの形になる。展開時に-C /tmpを付けると/tmpへ展開する"><defs><marker id="a17s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a17o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a17b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a17g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a17p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a17r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a17y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="560.0" height="108.0" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><g class="ap" style="--a:0.80s"><text x="20.0" y="34.0" font-size="20" font-weight="700" style="fill:#9fb0c6">cd ~ してから</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="20.0" y="76.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 275.2 288.0 300.7 313.5 326.2 339.0 351.8 364.5 377.3 390.0 402.8 415.6 428.3 441.1 453.8 466.6" y="76.0" font-size="22" style="fill:#dbe6f3;--a:1.40s;--td:1.70s;--n:34">tar cf a.tar practice/archive_test</text><g class="ap" style="--a:4.00s"><rect x="208.4" y="55.0" width="118.8" height="30.0" rx="5" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.60s" pathLength="1" d="M568,54 H622" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:3.80s"><rect x="632.0" y="0.0" width="520.0" height="108.0" rx="12" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:3.80s"><text x="648.0" y="30.0" font-size="18" font-weight="700" style="fill:#9fb0c6">アーカイブの中身</text></g><g class="pop" style="--a:4.20s"><rect x="648.0" y="50.0" width="132.8" height="40.0" rx="7" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="657.0 669.8 682.5 695.3 708.0 720.8 733.6 746.3 759.1" y="77.0" font-size="22" style="fill:#ff8a8a">practice/</text></g><g class="pop" style="--a:4.60s"><rect x="784.8" y="50.0" width="183.9" height="40.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="793.8 806.6 819.4 832.1 844.9 857.6 870.4 883.2 895.9 908.7 921.4 934.2 947.0" y="77.0" font-size="22" style="fill:#dbe6f3">archive_test/</text></g><g class="pop" style="--a:5.00s"><rect x="972.7" y="50.0" width="81.8" height="40.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="981.7 994.5 1007.2 1020.0 1032.8" y="77.0" font-size="22" style="fill:#dbe6f3">a.txt</text></g><g class="ap" style="--a:6.40s"><text x="1136.0" y="31.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#ff8a8a">余計な practice/ が付く</text></g><g class="ap" style="--a:10.00s"><rect x="0.0" y="120.0" width="560.0" height="108.0" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><g class="ap" style="--a:10.00s"><text x="20.0" y="154.0" font-size="20" font-weight="700" style="fill:#9fb0c6">-C を使う</text></g><g class="ap" style="--a:10.30s"><text class="mn" xml:space="preserve" x="20.0" y="196.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 275.2 288.0 300.7 313.5 326.2 339.0 351.8 364.5 377.3 390.0 402.8 415.6 428.3 441.1 453.8 466.6 479.4 492.1 504.9 517.6 530.4" y="196.0" font-size="22" style="fill:#dbe6f3;--a:10.60s;--td:1.80s;--n:39">tar cf a.tar -C ~/practice archive_test</text><g class="ap" style="--a:13.00s"><rect x="208.4" y="175.0" width="171.9" height="30.0" rx="5" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:13.40s"><path class="draw" style="--a:13.40s;animation-duration:0.60s" pathLength="1" d="M568,174 H622" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:13.80s"><rect x="632.0" y="120.0" width="520.0" height="108.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:13.80s"><text x="648.0" y="150.0" font-size="18" font-weight="700" style="fill:#9fb0c6">アーカイブの中身</text></g><g class="pop" style="--a:14.20s"><rect x="648.0" y="170.0" width="183.9" height="40.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="657.0 669.8 682.5 695.3 708.0 720.8 733.6 746.3 759.1 771.8 784.6 797.4 810.1" y="197.0" font-size="22" style="fill:#dbe6f3">archive_test/</text></g><g class="pop" style="--a:14.60s"><rect x="835.9" y="170.0" width="81.8" height="40.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="844.9 857.6 870.4 883.2 895.9" y="197.0" font-size="22" style="fill:#dbe6f3">a.txt</text></g><g class="ap" style="--a:16.00s"><text x="1136.0" y="151.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#3ecf8e">欲しい形になる</text></g><g class="ap" style="--a:20.00s"><rect x="0.0" y="240.0" width="560.0" height="86.0" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><g class="ap" style="--a:20.30s"><text class="mn" xml:space="preserve" x="20.0" y="292.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 275.2 288.0 300.7 313.5 326.2 339.0 351.8 364.5 377.3" y="292.0" font-size="22" style="fill:#dbe6f3;--a:20.60s;--td:1.35s;--n:27">tar xvf archive.tar -C /tmp</text><g class="ap" style="--a:22.00s"><rect x="297.7" y="268.0" width="95.3" height="30.0" rx="5" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:22.40s"><path class="draw" style="--a:22.40s;animation-duration:0.60s" pathLength="1" d="M568,283 H622" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:22.80s"><rect x="632.0" y="240.0" width="520.0" height="86.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:22.80s"><text class="mn" xml:space="preserve" x="652.0 667.1 682.2 697.2" y="276.0" font-size="26" style="fill:#b78cff">/tmp</text></g><g class="ap" style="--a:22.80s"><text x="722.0" y="275.0" font-size="24" font-weight="700">へ展開する</text></g><g class="ap" style="--a:23.60s"><text x="652.0" y="310.0" font-size="20" font-weight="700" style="fill:#9fb0c6">cd しなくてよい</text></g></svg><div class="why w14 r" style="--d:27.0s"><span>ここがポイント</span><code>-C</code> は作業場所の指定。圧縮形式を指定する大文字の <code>J</code>（xz）とは<b class="o">別物</b>。</div>
+  </section>
+
+  <!-- 18 圧縮形式 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.02 T7 ｜ Step 3 圧縮方式</div>
+    <h1 class="r h1s" style="--d:.3s">圧縮形式とオプション1文字</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 328" height="328" xmlns="http://www.w3.org/2000/svg" aria-label="gzipはz、bzip2はj、xzは大文字のJ。圧縮率はgzip、bzip2、xzの順に高くなり、速さは逆の順になる"><g class="ap" style="--a:1.00s"><text x="0.0" y="22.0" font-size="20" font-weight="700" style="fill:#9fb0c6">圧縮形式</text><text x="196.0" y="22.0" font-size="20" font-weight="700" style="fill:#9fb0c6">1文字</text><text x="300.0" y="22.0" font-size="20" font-weight="700" style="fill:#9fb0c6">tarとの組み合わせ</text><text x="742.0" y="22.0" font-size="20" font-weight="700" style="fill:#ff9900">圧縮率（目安）</text><text x="960.0" y="22.0" font-size="20" font-weight="700" style="fill:#4da3ff">速さ（目安）</text></g><g class="ap" style="--a:1.60s"><rect x="0.0" y="36.0" width="1152.0" height="90.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:1.60s"><text class="mn" xml:space="preserve" x="20.0 38.6 57.1 75.7" y="78.0" font-size="32" style="fill:#3ecf8e">gzip</text><text class="mn" xml:space="preserve" x="20.0 32.8 45.5" y="110.0" font-size="22" style="fill:#9fb0c6">.gz</text></g><g class="pop" style="--a:2.40s"><rect x="196.0" y="48.0" width="66.0" height="66.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="216.2" y="94.0" font-size="44" style="fill:#3ecf8e">z</text></g><g class="ap" style="--a:4.20s"><rect x="367.6" y="68.0" width="17.9" height="31.0" rx="5" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><text class="mn ty" xml:space="preserve" x="300.0 313.9 327.8 341.8 355.7 369.6 383.5 397.4 411.4 425.3 439.2 453.1 467.0 481.0 494.9 508.8 522.7 536.6 550.6 564.5 578.4 592.3 606.2 620.2 634.1 648.0 661.9" y="92.0" font-size="24" style="fill:#dbe6f3;--a:2.80s;--td:1.30s;--n:27">tar czf archive.tar.gz dir/</text><g class="ap" style="--a:1.60s"><rect x="742" y="68" width="176" height="26" rx="13" fill="#22314a"/></g><rect class="grx" style="--a:5.0s" x="742" y="68" width="79" height="26" rx="13" fill="#ff9900"/><g class="ap" style="--a:1.60s"><rect x="960" y="68" width="176" height="26" rx="13" fill="#22314a"/></g><rect class="grx" style="--a:5.8s" x="960" y="68" width="167" height="26" rx="13" fill="#4da3ff"/><g class="ap" style="--a:8.20s"><rect x="0.0" y="136.0" width="1152.0" height="90.0" rx="12" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/></g><g class="ap" style="--a:8.20s"><text class="mn" xml:space="preserve" x="20.0 38.6 57.1 75.7 94.2" y="178.0" font-size="32" style="fill:#ffd27a">bzip2</text><text class="mn" xml:space="preserve" x="20.0 32.8 45.5 58.3" y="210.0" font-size="22" style="fill:#9fb0c6">.bz2</text></g><g class="pop" style="--a:9.00s"><rect x="196.0" y="148.0" width="66.0" height="66.0" rx="10" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="216.2" y="194.0" font-size="44" style="fill:#ffd27a">j</text></g><g class="ap" style="--a:10.80s"><rect x="367.6" y="168.0" width="17.9" height="31.0" rx="5" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/></g><text class="mn ty" xml:space="preserve" x="300.0 313.9 327.8 341.8 355.7 369.6 383.5 397.4 411.4 425.3 439.2 453.1 467.0 481.0 494.9 508.8 522.7 536.6 550.6 564.5 578.4 592.3 606.2 620.2 634.1 648.0 661.9 675.8" y="192.0" font-size="24" style="fill:#dbe6f3;--a:9.40s;--td:1.30s;--n:28">tar cjf archive.tar.bz2 dir/</text><g class="ap" style="--a:8.20s"><rect x="742" y="168" width="176" height="26" rx="13" fill="#22314a"/></g><rect class="grx" style="--a:11.6s" x="742" y="168" width="123" height="26" rx="13" fill="#ff9900"/><g class="ap" style="--a:8.20s"><rect x="960" y="168" width="176" height="26" rx="13" fill="#22314a"/></g><rect class="grx" style="--a:12.4s" x="960" y="168" width="106" height="26" rx="13" fill="#4da3ff"/><g class="ap" style="--a:14.80s"><rect x="0.0" y="236.0" width="1152.0" height="90.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:14.80s"><text class="mn" xml:space="preserve" x="20.0 38.6" y="278.0" font-size="32" style="fill:#b78cff">xz</text><text class="mn" xml:space="preserve" x="20.0 32.8 45.5" y="310.0" font-size="22" style="fill:#9fb0c6">.xz</text></g><g class="pop" style="--a:15.60s"><rect x="196.0" y="248.0" width="66.0" height="66.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="216.2" y="294.0" font-size="44" style="fill:#b78cff">J</text></g><g class="ap" style="--a:17.40s"><rect x="367.6" y="252.0" width="17.9" height="31.0" rx="5" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><text class="mn ty" xml:space="preserve" x="300.0 313.9 327.8 341.8 355.7 369.6 383.5 397.4 411.4 425.3 439.2 453.1 467.0 481.0 494.9 508.8 522.7 536.6 550.6 564.5 578.4 592.3 606.2 620.2 634.1 648.0 661.9" y="276.0" font-size="24" style="fill:#dbe6f3;--a:16.00s;--td:1.30s;--n:27">tar cJf archive.tar.xz dir/</text><g class="ap" style="--a:17.80s"><text x="300.0" y="310.0" font-size="22" font-weight="700" style="fill:#b78cff">xz だけ大文字の J</text></g><g class="ap" style="--a:14.80s"><rect x="742" y="268" width="176" height="26" rx="13" fill="#22314a"/></g><rect class="grx" style="--a:18.2s" x="742" y="268" width="167" height="26" rx="13" fill="#ff9900"/><g class="ap" style="--a:14.80s"><rect x="960" y="268" width="176" height="26" rx="13" fill="#22314a"/></g><rect class="grx" style="--a:19.0s" x="960" y="268" width="53" height="26" rx="13" fill="#4da3ff"/></svg><div class="why w14 r" style="--d:25.6s"><span>試験の鉄則</span>オプション1文字と圧縮形式の対応が頻出。<b class="o">xz だけ大文字の J</b> がひっかけになりやすい。</div>
+  </section>
+
+  <!-- 19 zip と unzip -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">1.02 T7 ｜ Step 4 zip／unzip</div>
+    <h1 class="r h1s" style="--d:.3s">zip と unzip</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="zip -r archive.zip dir/ でzip化、unzip archive.zip で展開。他のOSとやり取りするならzip、Linux同士の運用ならtarとgzip系"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="144" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="22.0" y="82.0" font-size="30" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="56.8 74.2 91.6 109.0 126.4 143.8 161.2 178.6 196.0 213.4 230.8 248.2 265.6 283.0 300.4 317.8 335.2 352.6 370.0 387.4 404.8 422.2 439.6" y="82.0" font-size="30" style="fill:#dbe6f3;--a:1.40s;--td:1.15s;--n:23">zip -r archive.zip dir/</text><g class="ap" style="--a:4.70s"><text class="mn" xml:space="preserve" x="22.0" y="126.0" font-size="30" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="56.8 74.2 91.6 109.0 126.4 143.8 161.2 178.6 196.0 213.4 230.8 248.2 265.6 283.0 300.4 317.8 335.2" y="126.0" font-size="30" style="fill:#dbe6f3;--a:5.00s;--td:0.85s;--n:17">unzip archive.zip</text><g class="ap" style="--a:3.20s"><text x="520.0" y="81.0" font-size="24" font-weight="700" style="fill:#ff9900">← ディレクトリごと圧縮してzip化</text></g><g class="ap" style="--a:6.60s"><text x="520.0" y="125.0" font-size="24" font-weight="700" style="fill:#3ecf8e">← 展開</text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="160.0" width="564.0" height="168.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="20.0" y="198.0" font-size="24" font-weight="700">他のOSとやり取りする</text><g transform="translate(20,226)"><rect width="92" height="58" rx="6" fill="#22314a" stroke="#9fb0c6" stroke-width="2.5"/><path d="M34,58 v10 M58,58 v10 M22,69 h48" stroke="#9fb0c6" stroke-width="3"/><text x="46.0" y="37.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">Linux</text></g><path class="mch" d="M118,254 H168" stroke="#ff9900" stroke-width="3" fill="none"/><g transform="translate(176,226)"><rect width="92" height="58" rx="6" fill="#22314a" stroke="#ff9900" stroke-width="2.5"/><path d="M34,58 v10 M58,58 v10 M22,69 h48" stroke="#ff9900" stroke-width="3"/><text x="46.0" y="37.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">他のOS</text></g></g><g class="pop" style="--a:10.60s"><text x="294.0" y="264.0" font-size="30" font-weight="700" style="fill:#ff9900">→ zip</text></g><g class="ap" style="--a:11.20s"><text x="294.0" y="302.0" font-size="20" font-weight="700">Windowsでも標準的に扱える</text></g><g class="ap" style="--a:14.00s"><rect x="588.0" y="160.0" width="564.0" height="168.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="608.0" y="198.0" font-size="24" font-weight="700">Linux同士の運用</text><g transform="translate(608,226)"><rect width="92" height="58" rx="6" fill="#22314a" stroke="#9fb0c6" stroke-width="2.5"/><path d="M34,58 v10 M58,58 v10 M22,69 h48" stroke="#9fb0c6" stroke-width="3"/><text x="46.0" y="37.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">Linux</text></g><path class="mch" d="M706,254 H756" stroke="#4da3ff" stroke-width="3" fill="none"/><g transform="translate(764,226)"><rect width="92" height="58" rx="6" fill="#22314a" stroke="#9fb0c6" stroke-width="2.5"/><path d="M34,58 v10 M58,58 v10 M22,69 h48" stroke="#9fb0c6" stroke-width="3"/><text x="46.0" y="37.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">Linux</text></g></g><g class="pop" style="--a:15.60s"><text x="882.0" y="264.0" font-size="30" font-weight="700" style="fill:#4da3ff">→ tar + gzip 系</text></g><g class="ap" style="--a:16.20s"><text x="882.0" y="302.0" font-size="20" font-weight="700">まとめてから圧縮する</text></g></svg><div class="why w14 r" style="--d:19.0s"><span>ここがポイント</span>zip は「まとめる」と「圧縮する」を<b class="o">1つのコマンドで</b>行う形式。</div>
+  </section>
+
+  <!-- 20 試す：tar -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.02 T7 ｜ Step 5 実際に試す</div>
+    <h1 class="r h1s" style="--d:.3s">実際に試す：tar</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 368" height="368" xmlns="http://www.w3.org/2000/svg" aria-label="tar czvf で圧縮して3行の処理結果、tar tvf で一覧を3行、tar xzf に-C /tmpを付けて展開し、ls でa.txtとb.txtを確認する"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="368" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">出力は例</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="22.0" y="62.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0 302.7 315.5 328.2 341.0 353.8 366.5 379.3 392.0 404.8 417.6 430.3 443.1 455.8 468.6 481.4 494.1 506.9 519.6 532.4 545.2 557.9 570.7 583.4 596.2 609.0 621.7 634.5 647.2 660.0 672.8" y="62.0" font-size="22" style="fill:#dbe6f3;--a:1.40s;--td:1.80s;--n:50">tar czvf archive.tar.gz -C ~/practice archive_test</text><g class="ap" style="--a:3.60s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1" y="91.6" font-size="22" style="fill:#dbe6f3">archive_test/</text></g><g class="ap" style="--a:4.00s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9" y="121.2" font-size="22" style="fill:#dbe6f3">archive_test/a.txt</text></g><g class="ap" style="--a:4.40s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9" y="150.8" font-size="22" style="fill:#dbe6f3">archive_test/b.txt</text></g><g class="ap" style="--a:11.70s"><text class="mn" xml:space="preserve" x="22.0" y="180.4" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0 302.7 315.5" y="180.4" font-size="22" style="fill:#dbe6f3;--a:12.00s;--td:1.10s;--n:22">tar tvf archive.tar.gz</text><g class="ap" style="--a:13.60s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0 302.7 315.5 328.2 341.0 353.8 366.5 379.3 392.0 404.8 417.6 430.3 443.1 455.8 468.6 481.4 494.1 506.9 519.6 532.4 545.2 557.9 570.7 583.4 596.2 609.0 621.7 634.5 647.2 660.0 672.8 685.5 698.3 711.0" y="210.0" font-size="22" style="fill:#dbe6f3">drwxr-xr-x user/staff  0 2026-08-08 11:20 archive_test/</text></g><g class="ap" style="--a:14.00s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0 302.7 315.5 328.2 341.0 353.8 366.5 379.3 392.0 404.8 417.6 430.3 443.1 455.8 468.6 481.4 494.1 506.9 519.6 532.4 545.2 557.9 570.7 583.4 596.2 609.0 621.7 634.5 647.2 660.0 672.8 685.5 698.3 711.0 723.8 736.6 749.3 762.1 774.8" y="239.6" font-size="22" style="fill:#dbe6f3">-rw-r--r-- user/staff  0 2026-08-08 11:20 archive_test/a.txt</text></g><g class="ap" style="--a:14.40s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0 302.7 315.5 328.2 341.0 353.8 366.5 379.3 392.0 404.8 417.6 430.3 443.1 455.8 468.6 481.4 494.1 506.9 519.6 532.4 545.2 557.9 570.7 583.4 596.2 609.0 621.7 634.5 647.2 660.0 672.8 685.5 698.3 711.0 723.8 736.6 749.3 762.1 774.8" y="269.2" font-size="22" style="fill:#dbe6f3">-rw-r--r-- user/staff  0 2026-08-08 11:20 archive_test/b.txt</text></g><g class="ap" style="--a:21.70s"><text class="mn" xml:space="preserve" x="22.0" y="298.8" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0 302.7 315.5 328.2 341.0 353.8 366.5 379.3 392.0 404.8 417.6" y="298.8" font-size="22" style="fill:#dbe6f3;--a:22.00s;--td:1.50s;--n:30">tar xzf archive.tar.gz -C /tmp</text><g class="ap" style="--a:24.70s"><text class="mn" xml:space="preserve" x="22.0" y="328.4" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4 175.1 187.9 200.6 213.4 226.2 238.9 251.7 264.4 277.2 290.0" y="328.4" font-size="22" style="fill:#dbe6f3;--a:25.00s;--td:1.00s;--n:20">ls /tmp/archive_test</text><g class="ap" style="--a:26.60s"><text class="mn" xml:space="preserve" x="22.0 34.8 47.5 60.3 73.0 85.8 98.6 111.3 124.1 136.8 149.6 162.4" y="358.0" font-size="22" style="fill:#dbe6f3">a.txt  b.txt</text></g><g class="ap" style="--a:6.00s"><path class="draw" style="--a:6.00s;animation-duration:0.60s" pathLength="1" d="M806,76.6 h12 V153.8 h-12" fill="none" stroke="#3ecf8e" stroke-width="3"/></g><g class="pop" style="--a:6.60s"><rect x="832.0" y="79.2" width="306.0" height="72.0" rx="10" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="985.0" y="108.2" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">先頭に practice/ が</text><text x="985.0" y="138.2" font-size="20" font-weight="700" text-anchor="middle">付かない形で記録される</text></g><g class="ap" style="--a:16.00s"><path class="draw" style="--a:16.00s;animation-duration:0.60s" pathLength="1" d="M806,195.0 h12 V272.2 h-12" fill="none" stroke="#4da3ff" stroke-width="3"/></g><g class="pop" style="--a:16.60s"><rect x="832.0" y="197.6" width="306.0" height="72.0" rx="10" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="985.0" y="226.6" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">t は中身を見るだけ</text><text x="985.0" y="256.6" font-size="20" font-weight="700" text-anchor="middle">何も展開されない</text></g><g class="ap" style="--a:28.40s"><path class="draw" style="--a:28.40s;animation-duration:0.60s" pathLength="1" d="M806,283.8 h12 V361.0 h-12" fill="none" stroke="#b78cff" stroke-width="3"/></g><g class="pop" style="--a:29.00s"><rect x="832.0" y="286.4" width="306.0" height="72.0" rx="10" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="985.0" y="315.4" font-size="22" font-weight="700" text-anchor="middle" style="fill:#b78cff">/tmp へ展開</text><text x="985.0" y="345.4" font-size="20" font-weight="700" text-anchor="middle">今いる場所を汚さない</text></g></svg><div class="why w14 r ln1" style="--d:33.0s"><span>ここがポイント</span><code>-C</code> は、<b class="o">まとめるときも展開するときも</b>使える。</div>
+  </section>
+
+  <!-- 21 試す：zip -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.02 T7 ｜ Step 5 絶対パスに注意</div>
+    <h1 class="r h1s" style="--d:.3s">実際に試す：zip は絶対パスに注意</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 328" height="328" xmlns="http://www.w3.org/2000/svg" aria-label="zip -r archive.zip ~/practice/archive_test の出力では、home/user/practice/という深い階層ごと記録される。tarの-Cならarchive_test/から始まる"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="158" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">出力は例</text></g><g class="ap" style="--a:6.40s"><rect x="180.4" y="82.2" width="314.6" height="35.3" rx="6" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:6.40s"><rect x="180.4" y="120.2" width="314.6" height="35.3" rx="6" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="22.0" y="70.0" font-size="28" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 509.2 525.4 541.7 557.9 574.2 590.4 606.6 622.9 639.1 655.4 671.6 687.8 704.1 720.3" y="70.0" font-size="28" style="fill:#dbe6f3;--a:1.40s;--td:1.80s;--n:42">zip -r archive.zip ~/practice/archive_test</text><g class="ap" style="--a:4.00s"><text class="mn" xml:space="preserve" x="22.0 38.2 54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 509.2 525.4 541.7 557.9 574.2 590.4 606.6 622.9 639.1 655.4 671.6 687.8 704.1 720.3 736.6 752.8 769.0 785.3 801.5 817.8 834.0 850.2 866.5 882.7" y="108.0" font-size="28" style="fill:#dbe6f3">  adding: home/user/practice/archive_test/ (stored 0%)</text></g><g class="ap" style="--a:4.60s"><text class="mn" xml:space="preserve" x="22.0 38.2 54.5 70.7 87.0 103.2 119.4 135.7 151.9 168.2 184.4 200.6 216.9 233.1 249.4 265.6 281.8 298.1 314.3 330.6 346.8 363.0 379.3 395.5 411.8 428.0 444.2 460.5 476.7 493.0 509.2 525.4 541.7 557.9 574.2 590.4 606.6 622.9 639.1 655.4 671.6 687.8 704.1 720.3 736.6 752.8 769.0 785.3 801.5 817.8 834.0 850.2 866.5 882.7 899.0 915.2 931.4 947.7 963.9" y="146.0" font-size="28" style="fill:#dbe6f3">  adding: home/user/practice/archive_test/a.txt (stored 0%)</text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="174.0" width="568.0" height="154.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:9.00s"><text x="20.0" y="210.0" font-size="24" font-weight="700" style="fill:#ff8a8a">zip に絶対パスを指定</text></g><g class="pop" style="--a:9.80s"><rect x="20.0" y="228.0" width="72.0" height="40.0" rx="7" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="27.0 38.6 50.2 61.8 73.4" y="255.0" font-size="20" style="fill:#ff8a8a">home/</text></g><g class="pop" style="--a:10.20s"><rect x="96.0" y="228.0" width="72.0" height="40.0" rx="7" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="103.0 114.6 126.2 137.8 149.4" y="255.0" font-size="20" style="fill:#ff8a8a">user/</text></g><g class="pop" style="--a:10.60s"><rect x="172.0" y="228.0" width="118.4" height="40.0" rx="7" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="179.0 190.6 202.2 213.8 225.4 237.0 248.6 260.2 271.8" y="255.0" font-size="20" style="fill:#ff8a8a">practice/</text></g><g class="pop" style="--a:11.00s"><rect x="294.4" y="228.0" width="164.8" height="40.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="301.4 313.0 324.6 336.2 347.8 359.4 371.0 382.6 394.2 405.8 417.4 429.0 440.6" y="255.0" font-size="20" style="fill:#dbe6f3">archive_test/</text></g><g class="pop" style="--a:11.40s"><rect x="463.2" y="228.0" width="72.0" height="40.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="470.2 481.8 493.4 505.0 516.6" y="255.0" font-size="20" style="fill:#dbe6f3">a.txt</text></g><g class="ap" style="--a:12.40s"><text x="20.0" y="304.0" font-size="22" font-weight="700">深い階層ごと記録される</text></g><g class="ap" style="--a:16.00s"><rect x="584.0" y="174.0" width="568.0" height="154.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:16.00s"><text x="604.0" y="210.0" font-size="24" font-weight="700" style="fill:#3ecf8e">tar に</text></g><g class="ap" style="--a:16.00s"><text class="mn" xml:space="preserve" x="684.0 697.9 711.8 725.8 739.7 753.6 767.5 781.4 795.4 809.3 823.2 837.1 851.0" y="211.0" font-size="24" style="fill:#3ecf8e">-C ~/practice</text></g><g class="pop" style="--a:16.80s"><rect x="604.0" y="228.0" width="164.8" height="40.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="611.0 622.6 634.2 645.8 657.4 669.0 680.6 692.2 703.8 715.4 727.0 738.6 750.2" y="255.0" font-size="20" style="fill:#dbe6f3">archive_test/</text></g><g class="pop" style="--a:17.20s"><rect x="772.8" y="228.0" width="72.0" height="40.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="779.8 791.4 803.0 814.6 826.2" y="255.0" font-size="20" style="fill:#dbe6f3">a.txt</text></g><g class="ap" style="--a:18.40s"><text x="604.0" y="304.0" font-size="22" font-weight="700">まとめたいディレクトリだけが根っこになる</text></g></svg><div class="why w14 r" style="--d:22.0s"><span>ここがポイント</span>tar の <code>-C</code> は、<b class="o">深い階層ごと入ってしまうのを避ける</b>ためのオプション。</div>
+  </section>
+
+  <!-- 22 どれ？ -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.02 T6・T7 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 332" height="332" xmlns="http://www.w3.org/2000/svg" aria-label="7つの説明に、ハードリンク、シンボリックリンク、J、z、tar tvf のカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a22s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a22o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a22b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a22g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a22p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a22r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a22y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="29.0" font-size="23" font-weight="700">元ファイルを消しても読める</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="0.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.50s" pathLength="1" d="M468,20.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:4.00s;--dx:312px;--dy:144px"><rect x="540.0" y="0.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text x="690.0" y="29.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#4da3ff">ハードリンク</text></g></g><g class="ap" style="--a:27.00s"><text x="862.0" y="28.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← 実体を共有している</text></g><g class="ap" style="--a:1.20s"><rect x="0.0" y="48.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="77.0" font-size="23" font-weight="700">元ファイルを消すとリンク切れ</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="48.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:6.60s"><path class="draw" style="--a:6.60s;animation-duration:0.50s" pathLength="1" d="M468,68.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.15s"><g class="ff" style="--a:7.20s;--dx:312px;--dy:192px"><rect x="540.0" y="48.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text x="690.0" y="77.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">シンボリックリンク</text></g></g><g class="ap" style="--a:27.20s"><text x="862.0" y="76.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← 行き先不明のメモ</text></g><g class="ap" style="--a:1.40s"><rect x="0.0" y="96.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="125.0" font-size="23" font-weight="700">ディレクトリにも作れる</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="96.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:9.80s"><path class="draw" style="--a:9.80s;animation-duration:0.50s" pathLength="1" d="M468,116.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.30s"><g class="ff" style="--a:10.40s;--dx:312px;--dy:-96px"><rect x="540.0" y="96.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text x="690.0" y="125.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#b78cff">シンボリックリンク</text></g></g><g class="ap" style="--a:27.40s"><text x="862.0" y="124.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← たどる側が打ち切れる</text></g><g class="ap" style="--a:1.60s"><rect x="0.0" y="144.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="173.0" font-size="23" font-weight="700">別のファイルシステムをまたげない</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="144.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:13.00s"><path class="draw" style="--a:13.00s;animation-duration:0.50s" pathLength="1" d="M468,164.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.45s"><g class="ff" style="--a:13.60s;--dx:312px;--dy:144px"><rect x="540.0" y="144.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text x="690.0" y="173.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#4da3ff">ハードリンク</text></g></g><g class="ap" style="--a:27.60s"><text x="862.0" y="172.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← inodeを直接指す</text></g><g class="ap" style="--a:1.80s"><rect x="0.0" y="192.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="221.0" font-size="23" font-weight="700">tar で xz 圧縮</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="192.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:16.20s"><path class="draw" style="--a:16.20s;animation-duration:0.50s" pathLength="1" d="M468,212.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.60s"><g class="ff" style="--a:16.80s;--dx:312px;--dy:-144px"><rect x="540.0" y="192.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="682.5" y="221.0" font-size="26" style="fill:#ff9900">J</text></g></g><g class="ap" style="--a:27.80s"><text x="862.0" y="220.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← xz だけ大文字</text></g><g class="ap" style="--a:2.00s"><rect x="0.0" y="240.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="269.0" font-size="23" font-weight="700">tar で gzip 圧縮</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="240.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:19.40s"><path class="draw" style="--a:19.40s;animation-duration:0.50s" pathLength="1" d="M468,260.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.75s"><g class="ff" style="--a:20.00s;--dx:312px;--dy:-48px"><rect x="540.0" y="240.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="682.5" y="269.0" font-size="26" style="fill:#ff9900">z</text></g></g><g class="ap" style="--a:28.00s"><text x="862.0" y="268.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← 例：tar czf</text></g><g class="ap" style="--a:2.20s"><rect x="0.0" y="288.0" width="460.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="317.0" font-size="23" font-weight="700">中身の一覧だけ見る</text></g><g class="ap" style="--a:1.40s"><rect x="540.0" y="288.0" width="300.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.60s"><path class="draw" style="--a:22.60s;animation-duration:0.50s" pathLength="1" d="M468,308.5 H530" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a22s)"/></g><g class="ap" style="--a:2.90s"><g class="ff" style="--a:23.20s;--dx:312px;--dy:-192px"><rect x="540.0" y="288.0" width="300.0" height="41.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="637.2 652.3 667.4 682.5 697.5 712.6 727.7" y="317.0" font-size="26" style="fill:#3ecf8e">tar tvf</text></g></g><g class="ap" style="--a:28.20s"><text x="862.0" y="316.0" font-size="20" font-weight="700" style="fill:#9fb0c6">← 展開はしない</text></g></svg><div class="why w14 r" style="--d:29.6s"><span>ここがポイント</span>リンクは「inodeを直接指すか、パスのメモか」、tar は「オプションの1文字」で決まる。</div>
+  </section>
+
+  <!-- 23 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">1.02 T6・T7 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">名前と実体、まとめると小さくする</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#ffd27a"><i>1</i><span>ファイル名は inode に付けた名前。<code>rm</code> は名前を1つ外すだけ</span></div><div class="sm r" style="--d:3.2s;--c:#4da3ff"><i>2</i><span>ハードリンクは同じ inode（元を消しても読める・またげない・ディレクトリ不可）</span></div><div class="sm r" style="--d:5.4s;--c:#b78cff"><i>3</i><span>シンボリックリンクはパスのメモ（元を消すとリンク切れ）。作成は <code>ln -s</code></span></div><div class="sm r" style="--d:7.6s;--c:#ff9900"><i>4</i><span>tar：<code>c</code> 作成・<code>x</code> 展開・<code>t</code> 一覧・<code>f</code> ファイル・<code>-C</code> 作業場所</span></div><div class="sm r" style="--d:9.8s;--c:#3ecf8e"><i>5</i><span>圧縮は <code>z</code>＝gzip、<code>j</code>＝bzip2、<code>J</code>＝xz。他OSとは zip</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：1.02 T6・T7</small>リンクとアーカイブ・圧縮</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>1.03 GNUとUnixコマンド</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：LinuC_101_1.02_ファイル操作とパーミッション.md T6・T7</p>
+  </section>
+
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- 等角図の部品：壁の面に貼る四角（表札・窓・扉） ---------- */
+  function faceL(o,par,Y,x0,x1,z0,z1,f,s){ return mk('polygon',{points:o.pts([[x0,Y,z0],[x1,Y,z0],[x1,Y,z1],[x0,Y,z1]]),fill:f,stroke:s||'none','stroke-width':2},par); }
+  function faceR(o,par,X,y0,y1,z0,z1,f,s){ return mk('polygon',{points:o.pts([[X,y0,z0],[X,y1,z0],[X,y1,z1],[X,y0,z1]]),fill:f,stroke:s||'none','stroke-width':2},par); }
+  var YL='#ffd27a';
+  function house(o,g,x,y,z,w,h,col,edge){
+    o.box(g,{x:x,y:y,z:z,w:w,d:w,h:h,col:solidCol(col),edge:edge,hl:true});
+    faceL(o,g,y+w,x+w*.4,x+w*.6,z,z+h*.42,'#2a3850'); faceR(o,g,x+w,y+w*.4,y+w*.6,z,z+h*.42,'#1c2a3f');
+    [[.14,.3],[.7,.86]].forEach(function(q){ faceL(o,g,y+w,x+w*q[0],x+w*q[1],z+h*.62,z+h*.84,'#ffe9b8'); faceR(o,g,x+w,y+w*q[0],y+w*q[1],z+h*.62,z+h*.84,'#e8cf98'); });
+  }
+  /* ---------- スライド3：1つの建物に、表札が2つ ---------- */
+  function build3(svg){
+    var o=new Iso(0,0,1,1), g, W=250, w=130, h=104, a=-w/2, e=w/2;
+    g=lv(svg,'pl',.6); o.box(g,{x:-W/2,y:-W/2,z:0,w:W,d:W,h:10,col:plateCol(GR,.12),edge:'#5a9c80'});
+    house(o,lv(svg,'hs',1.2,GR),a,a,10,w,h,'#2fae78','#c9f5df');
+    g=lv(svg,'t0',2); pill(g,add(o.p(0,0,10+h),0,-6),'同じ建物（実体）',{fs:20,stroke:GR,fill:GR});
+    function sign(L,t,s){ var g=lv(svg,'s'+s,t,YL), q=L?faceL(o,g,e+1,a+w*.64,a+w*.92,43,64,YL,'#0f1722'):faceR(o,g,e+1,a+w*.08,a+w*.36,43,64,YL,'#0f1722');
+      var c=L?o.p(a+w*.78,e,44):o.p(e,a+w*.22,44), p=L?[-150,96]:[150,96]; 
+      leader(g,c,add(p,0,-18),YL); pill(g,p,'表札 '+s,{fs:20,stroke:YL,fill:YL,hl:true}); }
+    sign(true,3,'A'); sign(false,7,'B');
+    var d=lv(svg,'dq',9), z=14;
+    dot(svg,d,[o.p(0,W/2+20,z),o.p(0,e+4,z)],{dur:2,del:12,r:7,col:YL}); dot(svg,d,[o.p(W/2+20,0,z),o.p(e+4,0,z)],{dur:2,del:13,r:7,col:YL});
+  }
+  /* ---------- スライド4：空き地のメモが、隣の家を指す ---------- */
+  function build4(svg){
+    var o=new Iso(0,0,1,1), g, W=150, hx=28, hy=-108, lx=-28, ly=108, w=84, h=70;
+    g=lv(svg,'p1',.6); o.box(g,{x:hx-W/2,y:hy-W/2,z:0,w:W,d:W,h:10,col:plateCol(GR,.14),edge:'#5a9c80'});
+    house(o,lv(svg,'hs',1.2,GR),hx-w/2,hy-w/2,10,w,h,'#2fae78','#c9f5df');
+    g=lv(svg,'t0',2); pill(g,add(o.p(hx,hy,10+h),0,-64),'隣の家（実体）',{fs:20,stroke:GR,fill:GR});
+    g=lv(svg,'p2',5); o.box(g,{x:lx-W/2,y:ly-W/2,z:0,w:W,d:W,h:10,col:plateCol('#9fb0c6',.1),edge:'#7f8fa3'});
+    var b=o.p(lx,ly,10), t=add(b,0,-40);
+    g=lv(svg,'mm',9,PU); mk('line',{x1:f1(b[0]),y1:f1(b[1]),x2:f1(t[0]),y2:f1(t[1]),stroke:'#c9b18a','stroke-width':7},g);
+    mk('rect',{'class':'hl',x:f1(t[0]-74),y:f1(t[1]-66),width:148,height:70,rx:4,fill:'#f3ecff',stroke:PU,'stroke-width':3},g);
+    text(g,add(t,0,-38),'隣の家の住所',{fs:20,bold:true,anchor:'middle',fill:'#2a1f4a'}); text(g,add(t,0,-10),'を書いたメモ',{fs:20,bold:true,anchor:'middle',fill:'#2a1f4a'});
+    g=lv(svg,'t1',6); pill(g,add(b,0,46),'空き地',{fs:20,stroke:SUB,fill:'#dbe6f3'});
+    var A=add(t,78,-30), B=add(o.p(hx-w/2,hy+w/2,10+h*.62),-10,0), P=[A,[(A[0]+B[0])/2,(A[1]+B[1])/2-6],B];
+    g=lv(svg,'ar',13); var l=pl(g,P,PU,3.5,'drw'); l.setAttribute('pathLength','1');
+    mk('path',{d:'M'+f1(B[0]+8)+','+f1(B[1]+2)+' l-14,-10 l0,18 z',fill:PU},g);
+    dot(svg,lv(svg,'dq',15),P,{dur:2,del:17,r:7,col:PU});
+  }
+  /* ---------- スライド15：バラバラのファイル → 1つの箱 → 小さな箱 ---------- */
+  function build15(svg){
+    var o=new Iso(0,0,1,1), g, ST=150, W=128, B=44, BH=46, id=svg.id, k;
+    function c(k){ return [(k-1)*ST,-(k-1)*ST]; }
+    function files(par,k){ var q=c(k); [[0,0],[1,0],[0,1],[1,1]].forEach(function(r,i){ var x=q[0]-B-3+r[0]*(B+6), y=q[1]-B-3+r[1]*(B+6);
+      o.box(par,{x:x,y:y,z:10,w:B,d:B,h:BH,col:solidCol(['#4da3ff','#7bbcff','#4da3ff','#3d82d6'][i]),edge:'#cfe6ff'});
+      faceL(o,par,y+B,x+8,x+B-8,34,39,'#ffffff'); faceL(o,par,y+B,x+8,x+B-16,24,29,'#ffffff'); }); }
+    function pack(par,k,s,h,col,e,z){ var q=c(k); z=z||10; o.box(par,{x:q[0]-s/2,y:q[1]-s/2,z:z,w:s,d:s,h:h,col:solidCol(col),edge:e,hl:true});
+      mk('polygon',{points:o.pts([[q[0]-s*.09,q[1]-s/2,z+h],[q[0]+s*.09,q[1]-s/2,z+h],[q[0]+s*.09,q[1]+s/2,z+h],[q[0]-s*.09,q[1]+s/2,z+h]]),fill:'#fff1d9'},par);
+      faceL(o,par,q[1]+s/2,q[0]-s*.09,q[0]+s*.09,z,z+h,'#e6d3b0'); }
+    for(k=0;k<3;k++){ g=lv(svg,'p'+k,[.6,5,13][k]); var q=c(k); o.box(g,{x:q[0]-W/2,y:q[1]-W/2,z:0,w:W,d:W,h:10,col:plateCol([BL,OR,GR][k],.14),edge:['#9cccff','#ffd699','#8ff0c0'][k]}); }
+    g=lv(svg,'f0',1.2); files(g,0);
+    var dx=2*ST*C30, s1=o.p(c(2)[0],c(2)[1],10);
+    var m1=mk('g',{'class':'m1'},svg); files(m1,0);
+    g=lv(svg,'b1',8.6,OR); pack(g,1,94,BH,OR,'#ffd699');
+    var m2=mk('g',{'class':'m2'},svg); pack(m2,1,94,BH,OR,'#ffd699');
+    g=lv(svg,'gh',18.6); var q2=c(2), u=47;   /* もとの大きさの点線 */
+    [[[q2[0]-u,q2[1]+u,10],[q2[0]-u,q2[1]+u,10+BH],[q2[0]-u,q2[1]-u,10+BH],[q2[0]+u,q2[1]-u,10+BH],[q2[0]+u,q2[1]-u,10],[q2[0]+u,q2[1]+u,10],[q2[0]-u,q2[1]+u,10]],[[q2[0]-u,q2[1]+u,10+BH],[q2[0]+u,q2[1]+u,10+BH],[q2[0]+u,q2[1]-u,10+BH]],[[q2[0]+u,q2[1]+u,10],[q2[0]+u,q2[1]+u,10+BH]]].forEach(function(L){ pl(g,sp(o,L),'#9fb0c6',2,'','6 6'); });
+    g=lv(svg,'b2',18.8,GR); pack(g,2,50,26,GR,'#c9f5df');
+    /* 矢印と作業の名前 */
+    [[0,'まとめる：tar',OR,6],[1,'圧縮：gzip・bzip2・xz',GR,15]].forEach(function(r){ var A=add(o.p(c(r[0])[0],c(r[0])[1],10+BH),24,-62), E=add(o.p(c(r[0]+1)[0],c(r[0]+1)[1],10+BH),-24,-62), i, P=[];
+      for(i=0;i<=12;i++) P.push([A[0]+(E[0]-A[0])*i/12,A[1]-4*34*(i/12)*(1-i/12)]);
+      var h=lv(svg,'a'+r[0],r[3]), l=pl(h,P,r[2],3.5,'drw'); l.setAttribute('pathLength','1'); mk('path',{d:'M'+f1(E[0]+7)+','+f1(E[1]+8)+' l-16,-5 l11,-11 z',fill:r[2]},h);
+      pill(h,[(A[0]+E[0])/2,A[1]-64],r[1],{fs:21,stroke:r[2],fill:r[2]}); dot(svg,lv(svg,'d'+r[0],r[3]+1),P,{dur:2.4,del:r[3]+1.4,r:7,col:r[2]}); });
+    /* 下の説明 */
+    [['バラバラのファイル','','#9cccff',1.4],['1つの箱（.tar）','容量は基本的に同じ',OR,9.4],['小さくなった箱','点線＝もとの大きさ',GR,19.4]].forEach(function(r,k){ var p=add(o.p(c(k)[0],c(k)[1],0),0,W*.5+30), h=lv(svg,'l'+k,r[3]);
+      text(h,p,r[0],{fs:22,bold:true,anchor:'middle',fill:r[2]}); if(r[1]) text(h,add(p,0,28),r[1],{fs:20,bold:true,anchor:'middle'}); });
+    g=lv(svg,'zp',23); var Z=mk('rect',{x:-340,y:170,width:680,height:56,rx:12,fill:'#131d2b',stroke:YL,'stroke-width':2.5},g);
+    text(g,[0,206],'zip は「まとめる」と「圧縮する」を1つのコマンドで行う',{fs:23,bold:true,anchor:'middle',fill:YL});
+    dyn.push('.iso .m1,.iso .m2{opacity:0}','@keyframes m15a{0%{opacity:0;transform:none}5%,80%{opacity:1}100%{opacity:0;transform:translate('+f1(dx)+'px,0)}}',
+      '@keyframes m15b{0%{opacity:0;transform:none}5%{opacity:1}55%{opacity:1;transform:translate('+f1(dx)+'px,0)}92%{opacity:1}100%{opacity:0;transform:translate('+f1(s1[0])+'px,'+f1(s1[1])+'px) scale(.55) translate('+f1(-s1[0]+dx)+'px,'+f1(-s1[1])+'px)}}',
+      '.slide.active #'+id+' .m1{animation:m15a 2s ease-in-out 7s both}','.slide.active #'+id+' .m2{animation:m15b 3.2s ease-in-out 16s both}');
+  }
+  var g3=document.getElementById('g3'), g4=document.getElementById('g4'), g15=document.getElementById('g15');
+  build3(g3); fitView([g3],6); build4(g4); fitView([g4],6); build15(g15); fitView([g15],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
