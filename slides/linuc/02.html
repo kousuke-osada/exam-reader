@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>仮想マシンとコンテナ（LinuC 1.01 T2・T3）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（LinuC 1.01 T2・T3）の部品 ===== */
+  /* 色：メモリ・アプリ＝青、ディスク＝紫、仮想マシン＝緑、ハイパーバイザー＝オレンジ、ホストOS・パッケージ＝黄、コンテナ＝ピンク、Type1＝ティール、Type2＝コーラル */
+  :root{--t1:#2ec4b6; --t2:#ff7f66; --ct:#ff7ab8}
+  b.t1{color:var(--t1)} b.t2{color:var(--t2)} b.ct{color:var(--ct)} b.pk{color:#ffd27a}
+  ul.terms li.t1{border-left-color:var(--t1)} ul.terms li.t2{border-left-color:var(--t2)} ul.terms li.ct{border-left-color:var(--ct)}
+  /* 動く部品を、動く前後もずっと見せておく（data-fade="stay"） */
+  @keyframes stay{from,to{opacity:1}}
+  /* 下から上へ伸びる壁 */
+  .fsv .gup{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 100%}
+  .slide.active .fsv .gup{animation:gup 2.4s ease-in-out var(--a) both}
+  @keyframes gup{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  /* 比較表（列の色は --c1・--c2） */
+  table.t8{font-size:26px}
+  table.t8 td,table.t8 th{padding:11px 18px;vertical-align:middle;text-align:center;font-weight:700}
+  table.t8 th{font-size:26px}
+  table.t8 th:nth-child(2){color:var(--c1);box-shadow:inset 0 5px 0 var(--c1)}
+  table.t8 th:nth-child(3){color:var(--c2);box-shadow:inset 0 5px 0 var(--c2)}
+  table.t8 td:first-child,table.t8 th:first-child{color:var(--sub);width:190px;text-align:left;font-size:24px}
+  table.t8 td:nth-child(2),table.t8 th:nth-child(2){background:var(--b1);width:481px}
+  table.t8 td:nth-child(3),table.t8 th:nth-child(3){background:var(--b2)}
+  table.t8.w td:first-child,table.t8.w th:first-child{width:214px}
+  table.t8.w td:nth-child(2),table.t8.w th:nth-child(2){width:410px}
+  .hlf,.hlc,.hlp,.hlg,.hlx{border-radius:4px;padding:0 3px}
+  .slide.active .hlf{animation:hlf .6s var(--h) forwards} @keyframes hlf{to{background:rgba(46,196,182,.25);color:#8ff0e4}}
+  .slide.active .hlc{animation:hlc .6s var(--h) forwards} @keyframes hlc{to{background:rgba(255,127,102,.25);color:#ffb3a3}}
+  .slide.active .hlp{animation:hlp .6s var(--h) forwards} @keyframes hlp{to{background:rgba(255,122,184,.25);color:#ffb3d6}}
+  .slide.active .hlg{animation:hlg .6s var(--h) forwards} @keyframes hlg{to{background:rgba(62,207,142,.25);color:#8ff0c0}}
+  .slide.active .hlx{animation:hlx .6s var(--h) forwards} @keyframes hlx{to{background:rgba(255,93,93,.25);color:#ffb0b0}}
+  /* 5行のまとめ */
+  .s5{gap:10px} .s5 .sm{padding:7px 18px} .s5 .sm i{width:36px;height:36px}
+  .n5 .nx .base{width:290px} .n5 .nx .arr{width:60px} .n5 .nx .topic{font-size:23px}
+
+  /* 左端を起点に伸びる棒（x が 0 でない位置でも使える） */
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw .9s ease-out var(--a) both}
+  /* その場でぽんと出る（中心から） */
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  /* 動く点：周期の 0〜45% で進み、残りは消えている */
+  @keyframes oc45{0%{opacity:0}4%,42%{opacity:1}46%,100%{opacity:0}}
+  @keyframes bob{50%{transform:translateY(-8px)}}
+  .slide.active .iso .blink{animation:blk 1.2s ease-in-out infinite}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1 ｜ 1.01 T2・T3</div>
+    <h1 class="r" style="--d:.3s">仮想マシンとコンテナ</h1>
+    <p class="r" style="--d:.9s">OSを丸ごと動かすか、共有するか</p>
+    <div class="chips">
+      <div class="r" style="--d:1.6s">仮想マシン（VM）</div><div class="r" style="--d:1.9s">ハイパーバイザー型（Type1）</div>
+      <div class="r" style="--d:2.2s">ホスト型（Type2）</div><div class="r" style="--d:2.5s">コンテナ</div>
+      <div class="r" style="--d:2.8s">Docker</div><div class="r" style="--d:3.1s">パッケージ（apt/dnf）</div>
+    </div>
+    <p class="src r" style="--d:3.6s">対応：LinuC_101_1.01_インストールと仮想化.md T2・T3</p>
+  </section>
+
+  <!-- 2 仮想マシンとは（等角図） -->
+  <section class="slide" data-dur="32">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.01 T2 ｜ Step 1 仮想マシンとは</div>
+        <h1 class="r" style="--d:.3s">仮想マシン：1台の中に仮想のPC</h1>
+        <ul class="terms">
+          <li class="ok r" style="--d:4s"><b class="g">仮想マシン（VM）</b><em>1台の物理PCの中に、ソフトで「仮想のPC」を作る技術</em></li>
+          <li class="rb r" style="--d:19s"><b class="o">OSは1台ずつ別々</b><em>Windowsの隣でUbuntuやRocky Linuxも動く</em></li>
+        </ul>
+        <div class="why r" style="--d:26s"><span>ここがポイント</span>物理PCは1台のまま。その中に、OSの違うPCを何台も作れる。</div>
+      </div>
+      <div class="slot"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="1枚の物理PCの板の上に、仮想マシンA（Windows）、仮想マシンB（Ubuntu）、仮想マシンC（Rocky Linux）の箱が1つずつせり上がる。1台のマシンで複数のOSを同時に動かせる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 メモリの貸し借り -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.01 T2 ｜ Step 1 メモリ（机）</div>
+    <h1 class="r h1s" style="--d:.3s">部品は増えない。分けてもらう</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="上の段は起動中。物理PCのメモリ16GBの棒から4GBが切り出されて仮想マシンへ移り、物理PC側に残るのは12GB。下の段は停止したとき。仮想マシンから4GBが物理PCへ返ってくる">
+      <defs>
+        <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker>
+        <marker id="ah3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker>
+      </defs>
+      <!-- 上段：起動中 -->
+      <g class="ap" style="--a:1s"><rect class="pbg" x="0" y="0" width="752" height="156" rx="14"/>
+        <text x="24" y="35" font-size="22" font-weight="700">物理PC　<tspan style="fill:#7dbcff">メモリ 16GB（例）</tspan></text>
+        <rect x="552" y="52" width="176" height="52" rx="6" fill="none" stroke="#5a7090" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <text x="640" y="85" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">貸出中</text>
+        <rect x="24" y="52" width="528" height="52" rx="6" fill="#2f6fb5" stroke="#cfe6ff" stroke-width="2"/></g>
+      <g class="ap" style="--a:3.4s"><rect x="850" y="0" width="302" height="156" rx="14" fill="rgba(62,207,142,.1)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="1001" y="35" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">仮想マシン（起動中）</text></g>
+      <g class="ap" style="--a:5s"><path class="draw" style="--a:5s;animation-duration:.6s" pathLength="1" d="M762,86 H838" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#ah3)"/>
+        <text x="800" y="68" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff9900">貸す</text></g>
+      <g class="ap" style="--a:1s"><g class="fly" data-path="0,0 361,0" data-anim="2s ease-in-out 5.6s 1" data-fade="stay">
+        <rect x="552" y="52" width="176" height="52" rx="6" fill="#4da3ff" stroke="#ffffff" stroke-width="2"/>
+        <text x="640" y="86" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">4GB</text></g></g>
+      <g class="pop" style="--a:8.4s"><text x="288" y="86" font-size="26" font-weight="700" text-anchor="middle">12GB</text></g>
+      <text class="ap" style="--a:8.4s" x="24" y="138" font-size="22" font-weight="700">物理PC側に残るのは<tspan style="fill:#ffc266"> 12GB</tspan></text>
+      <text class="ap" style="--a:10.6s;fill:#ffc266" x="1001" y="138" font-size="20" font-weight="700" text-anchor="middle">起動している間だけ借り続ける</text>
+      <!-- 下段：停止 -->
+      <g class="ap" style="--a:14s"><rect class="pbg" x="0" y="174" width="752" height="156" rx="14"/>
+        <text x="24" y="209" font-size="22" font-weight="700">物理PC　<tspan style="fill:#7dbcff">メモリ 16GB（例）</tspan></text>
+        <rect x="552" y="226" width="176" height="52" rx="6" fill="none" stroke="#5a7090" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <rect x="24" y="226" width="528" height="52" rx="6" fill="#2f6fb5" stroke="#cfe6ff" stroke-width="2"/>
+        <text x="288" y="260" font-size="26" font-weight="700" text-anchor="middle">12GB</text>
+        <rect x="850" y="174" width="302" height="156" rx="14" fill="#131d2b" stroke="#5a7090" stroke-width="2.5" stroke-dasharray="8 6"/>
+        <rect x="913" y="226" width="176" height="52" rx="6" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/></g>
+      <g class="aph" style="--a:14s;--z:15.6s"><text x="1001" y="209" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">仮想マシン（起動中）</text></g>
+      <text class="ap" style="--a:16s;fill:#9fb0c6" x="1001" y="209" font-size="22" font-weight="700" text-anchor="middle">仮想マシン（停止）</text>
+      <g class="ap" style="--a:17s"><path class="draw" style="--a:17s;animation-duration:.6s" pathLength="1" d="M840,260 H764" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#ah3g)"/>
+        <text x="801" y="242" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">返す</text></g>
+      <g class="ap" style="--a:14s"><g class="fly" data-path="361,0 0,0" data-anim="2s ease-in-out 17.6s 1" data-fade="stay">
+        <rect x="552" y="226" width="176" height="52" rx="6" fill="#4da3ff" stroke="#ffffff" stroke-width="2"/>
+        <text x="640" y="260" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">4GB</text></g></g>
+      <text class="ap" style="--a:20s;fill:#3ecf8e" x="24" y="312" font-size="22" font-weight="700">止めれば返ってくる</text>
+    </svg>
+    <div class="why w14 r" style="--d:23s"><span>ここがポイント</span>新しく部品が増えるわけではない。物理PCの机（メモリ）を、起動中だけ分けてもらっている。</div>
+  </section>
+
+  <!-- 4 ディスクは1個のファイル -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.01 T2 ｜ Step 1 ディスク（本棚）</div>
+    <h1 class="r h1s" style="--d:.3s">ディスクは、1個の大きなファイル</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="左は物理PCのSSD 500GB。その中に ubuntu.vdi という1個の大きなファイルがある。矢印の先、右の仮想マシンの中からは、同じものが50GBのディスク /dev/sda に見え、ルートとswapに分けられる。可変サイズなら、使った分だけファイルが大きくなる">
+      <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker>
+        <marker id="ah4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+      <!-- 左：物理PC の SSD -->
+      <g class="ap" style="--a:1s"><rect class="pbg" x="0" y="0" width="440" height="256" rx="14"/>
+        <text x="24" y="36" font-size="22" font-weight="700">物理PCの<tspan style="fill:#d9c4ff">SSD 500GB（例）</tspan></text>
+        <rect x="24" y="54" width="392" height="184" rx="14" fill="rgba(183,140,255,.1)" stroke="#b78cff" stroke-width="2.5"/></g>
+      <g class="drop" style="--a:3s">
+        <path d="M48,70 H98 L122,94 V162 H48 Z" fill="#eef3f9" stroke="#b78cff" stroke-width="3" stroke-linejoin="round"/><path d="M98,70 V94 H122" fill="none" stroke="#b78cff" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M60,112 H110 M60,128 H110 M60,144 H94" stroke="#9a7fd0" stroke-width="4"/>
+        <text x="142" y="110" font-size="28" font-weight="700" style="fill:#ffc266;font-family:Consolas,monospace">ubuntu.vdi</text>
+        <text x="142" y="146" font-size="22" font-weight="700">1個の大きなファイル</text></g>
+      <!-- ファイルの大きさの棒 -->
+      <g class="ap" style="--a:19.4s"><text x="48" y="194" font-size="18" font-weight="700" style="fill:#9fb0c6">ファイルの大きさ（最初は数GB）</text>
+        <rect x="48" y="204" width="344" height="20" rx="10" fill="#0f1722" stroke="#5a7090" stroke-width="1.5"/>
+        <rect x="48" y="204" width="28" height="20" rx="10" fill="#ff9900"/></g>
+      <rect class="grx" style="--a:22s;animation-duration:4s" x="48" y="204" width="92" height="20" rx="10" fill="#ff9900"/>
+      <!-- 見え方 -->
+      <g class="ap" style="--a:6.4s"><path class="draw" style="--a:6.4s;animation-duration:.8s" pathLength="1" d="M452,128 H628" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#ah4)"/>
+        <text x="540" y="82" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">仮想マシンの</text>
+        <text x="540" y="108" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">中から見ると</text></g>
+      <circle class="dot" r="8" style="fill:#ff9900" data-path="452,128 628,128" data-anim="1.6s linear 7.4s infinite"/>
+      <!-- 右：仮想マシンの中 -->
+      <g class="ap" style="--a:7.6s"><rect x="640" y="0" width="512" height="256" rx="14" fill="rgba(62,207,142,.08)" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="664" y="36" font-size="22" font-weight="700" style="fill:#3ecf8e">仮想マシンの中</text></g>
+      <g class="pop" style="--a:8.6s"><rect class="glw" style="--a:9.2s" x="664" y="54" width="464" height="62" rx="10" fill="#3a2f57" stroke="#d9c4ff" stroke-width="2.5"/>
+        <text x="896" y="94" font-size="26" font-weight="700" text-anchor="middle">50GBのディスク（例） <tspan style="fill:#ffc266;font-family:Consolas,monospace">/dev/sda</tspan></text></g>
+      <path class="ap" style="--a:12.6s" d="M896,120 V142" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#ah4g)"/>
+      <g class="pop" style="--a:13.2s"><rect x="664" y="146" width="330" height="54" rx="8" fill="#3a2f57" stroke="#b78cff" stroke-width="2.5"/><text x="829" y="183" font-size="28" font-weight="700" text-anchor="middle" style="font-family:Consolas,monospace">/</text></g>
+      <g class="pop" style="--a:14s"><rect x="1006" y="146" width="122" height="54" rx="8" fill="#3a2f57" stroke="#b78cff" stroke-width="2.5"/><text x="1067" y="181" font-size="24" font-weight="700" text-anchor="middle" style="font-family:Consolas,monospace">swap</text></g>
+      <text class="ap" style="--a:15.2s;fill:#9fb0c6" x="896" y="234" font-size="20" font-weight="700" text-anchor="middle">パーティションを切る（T1と同じ作業）</text>
+      <!-- 可変サイズ -->
+      <g class="pop" style="--a:18.4s"><rect x="150" y="276" width="852" height="50" rx="25" fill="#3a2a12" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="576" y="309" font-size="24" font-weight="700" text-anchor="middle"><tspan style="fill:#ff9900">可変サイズ</tspan>＝使った分だけファイルが大きくなる（最初は数GB）</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:27s"><span>ここがポイント</span>外から見れば1個のファイル、中から見ればディスク。だから中でもパーティションを切る。</div>
+  </section>
+
+  <!-- 5 先に苦しくなるのはメモリ -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.01 T2 ｜ Step 1 容量の限界</div>
+    <h1 class="r h1s" style="--d:.3s">先に苦しくなるのはメモリ</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="仮想マシンを3台、順に起動する。メモリのメーターは1台ごとに大きなブロックで増えて満杯になる。ディスクのメーターは少ししか増えない。メモリが足りなくなると物理PC側がswapを使い始め、全体が遅くなる">
+      <defs><marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs>
+      <text class="ap" style="--a:1s" x="110" y="28" font-size="22" font-weight="700" text-anchor="middle">起動（例：3台）</text>
+      <g font-size="22" font-weight="700" text-anchor="middle">
+        <g class="pop" style="--a:4s"><rect x="0" y="44" width="220" height="70" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><text x="110" y="87">仮想マシン1</text></g>
+        <g class="pop" style="--a:8s"><rect x="0" y="131" width="220" height="70" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><text x="110" y="174">仮想マシン2</text></g>
+        <g class="pop" style="--a:12s"><rect x="0" y="218" width="220" height="70" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/><text x="110" y="261">仮想マシン3</text></g>
+      </g>
+      <!-- メーターの枠 -->
+      <g class="ap" style="--a:1.6s"><rect x="300" y="44" width="220" height="244" rx="8" fill="#0b121c" stroke="#4da3ff" stroke-width="3"/>
+        <text x="300" y="28" font-size="24" font-weight="700" style="fill:#7dbcff">メモリ</text>
+        <rect x="304" y="228" width="212" height="56" rx="4" fill="#3a4a62"/><text x="410" y="263" font-size="20" font-weight="700" text-anchor="middle">物理PC側の分</text></g>
+      <g class="ap" style="--a:2.2s"><rect x="760" y="44" width="220" height="244" rx="8" fill="#0b121c" stroke="#b78cff" stroke-width="3"/>
+        <text x="760" y="28" font-size="24" font-weight="700" style="fill:#d9c4ff">ディスク</text></g>
+      <!-- 起動のたびに -->
+      <circle class="dot" r="8" data-path="220,79 260,79 260,197 300,197" data-anim=".8s ease-in-out 4.6s 1"/>
+      <circle class="dot" r="8" data-path="220,166 260,166 260,137 300,137" data-anim=".8s ease-in-out 8.6s 1"/>
+      <circle class="dot" r="8" data-path="220,253 260,253 260,77 300,77" data-anim=".8s ease-in-out 12.6s 1"/>
+      <g font-size="20" font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:5.2s"><rect x="304" y="168" width="212" height="58" rx="4" fill="#4da3ff"/><text x="410" y="204" style="fill:#0f1722">仮想マシン1の分</text></g>
+        <g class="drop" style="--a:9.2s"><rect x="304" y="108" width="212" height="58" rx="4" fill="#4da3ff"/><text x="410" y="144" style="fill:#0f1722">仮想マシン2の分</text></g>
+        <g class="drop" style="--a:13.2s"><rect x="304" y="48" width="212" height="58" rx="4" fill="#4da3ff"/><text x="410" y="84" style="fill:#0f1722">仮想マシン3の分</text></g>
+      </g>
+      <rect class="drop" style="--a:5.6s" x="764" y="274" width="212" height="10" rx="2" fill="#b78cff"/>
+      <rect class="drop" style="--a:9.6s" x="764" y="261" width="212" height="10" rx="2" fill="#b78cff"/>
+      <rect class="drop" style="--a:13.6s" x="764" y="248" width="212" height="10" rx="2" fill="#b78cff"/>
+      <text class="ap" style="--a:6s;fill:#7dbcff" x="410" y="318" font-size="20" font-weight="700" text-anchor="middle">1台ごとに、まるごと増える</text>
+      <text class="ap" style="--a:6.4s;fill:#d9c4ff" x="870" y="318" font-size="20" font-weight="700" text-anchor="middle">使った分だけ、少し増える</text>
+      <!-- 満杯 → swap → 遅い -->
+      <g class="ap" style="--a:14.6s"><rect class="glw" style="--a:14.8s" x="300" y="44" width="220" height="244" rx="8" fill="none" stroke="#ff5d5d" stroke-width="4"/></g>
+      <text class="pop" style="--a:14.8s;fill:#ff8a8a" x="520" y="28" font-size="24" font-weight="700" text-anchor="end">満杯</text>
+      <g class="ap" style="--a:17s"><path class="draw" style="--a:17s;animation-duration:.8s" pathLength="1" d="M530,84 H750" fill="none" stroke="#ff5d5d" stroke-width="4" marker-end="url(#ah5)"/>
+        <text x="640" y="66" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">机が足りない</text>
+        <text x="640" y="120" font-size="20" font-weight="700" text-anchor="middle">物理PC側がswapを</text>
+        <text x="640" y="148" font-size="20" font-weight="700" text-anchor="middle">使い始める</text></g>
+      <circle class="dot" r="8" style="fill:#ff5d5d" data-path="530,84 750,84" data-anim="1.6s linear 18s infinite"/>
+      <g class="pop" style="--a:18s"><rect x="768" y="60" width="204" height="48" rx="6" fill="#4a2530" stroke="#ff5d5d" stroke-width="2.5"/><text x="870" y="92" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb0b0">swap</text></g>
+      <g class="pop" style="--a:20.4s"><rect class="glw" style="--a:21s" x="1002" y="44" width="148" height="112" rx="14" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/>
+        <text x="1076" y="80" font-size="22" font-weight="700" text-anchor="middle">全体が</text><text x="1076" y="132" font-size="40" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">遅い</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:23.4s"><span>ここがポイント</span>メモリは、起動中は決めた分をまるごと借り続ける。何台も同時に動かすと、机が先に足りなくなる。</div>
+  </section>
+
+  <!-- 6 重い理由 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.01 T2 ｜ Step 1 重さの正体</div>
+    <h1 class="r h1s" style="--d:.3s">仮想マシンが重い理由</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="仮想マシンの中身は、大きなゲストOS丸ごとの上に小さなアプリが乗っている。3台なら、OSも丸ごと3つ分動く。この重さを避けるために生まれたのがコンテナ">
+      <defs><marker id="ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker></defs>
+      <g class="ap" style="--a:1s"><rect x="0" y="0" width="400" height="256" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5" stroke-dasharray="9 6"/>
+        <text x="24" y="36" font-size="22" font-weight="700" style="fill:#3ecf8e">仮想マシン1台の中身</text></g>
+      <g class="drop" style="--a:2.6s"><rect class="glw" style="--a:3.6s" x="24" y="104" width="352" height="134" rx="10" fill="#1f5a42" stroke="#3ecf8e" stroke-width="3"/>
+        <text x="200" y="164" font-size="30" font-weight="700" text-anchor="middle" style="fill:#c9f5df">ゲストOS丸ごと</text>
+        <text x="200" y="204" font-size="22" font-weight="700" text-anchor="middle">OSだけで机を数GB使う</text></g>
+      <g class="drop" style="--a:5s"><rect x="24" y="52" width="352" height="44" rx="8" fill="#24405f" stroke="#4da3ff" stroke-width="2"/><text x="200" y="82" font-size="22" font-weight="700" text-anchor="middle">アプリ</text></g>
+      <g class="ap" style="--a:7.6s"><path class="draw" style="--a:7.6s;animation-duration:.6s" pathLength="1" d="M412,140 H498" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#ah6)"/>
+        <text x="454" y="120" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">3台なら</text></g>
+      <g font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:8.6s"><rect x="512" y="0" width="202" height="212" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5" stroke-dasharray="9 6"/><text x="613" y="32" font-size="20" style="fill:#3ecf8e">仮想マシン1</text>
+          <rect x="526" y="46" width="174" height="36" rx="6" fill="#24405f" stroke="#4da3ff" stroke-width="2"/><text x="613" y="71" font-size="20">アプリ</text>
+          <rect x="526" y="90" width="174" height="108" rx="8" fill="#1f5a42" stroke="#3ecf8e" stroke-width="2.5"/><text x="613" y="152" font-size="24" style="fill:#c9f5df">ゲストOS</text></g>
+        <g class="drop" style="--a:10s"><rect x="731" y="0" width="202" height="212" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5" stroke-dasharray="9 6"/><text x="832" y="32" font-size="20" style="fill:#3ecf8e">仮想マシン2</text>
+          <rect x="745" y="46" width="174" height="36" rx="6" fill="#24405f" stroke="#4da3ff" stroke-width="2"/><text x="832" y="71" font-size="20">アプリ</text>
+          <rect x="745" y="90" width="174" height="108" rx="8" fill="#1f5a42" stroke="#3ecf8e" stroke-width="2.5"/><text x="832" y="152" font-size="24" style="fill:#c9f5df">ゲストOS</text></g>
+        <g class="drop" style="--a:11.4s"><rect x="950" y="0" width="202" height="212" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5" stroke-dasharray="9 6"/><text x="1051" y="32" font-size="20" style="fill:#3ecf8e">仮想マシン3</text>
+          <rect x="964" y="46" width="174" height="36" rx="6" fill="#24405f" stroke="#4da3ff" stroke-width="2"/><text x="1051" y="71" font-size="20">アプリ</text>
+          <rect x="964" y="90" width="174" height="108" rx="8" fill="#1f5a42" stroke="#3ecf8e" stroke-width="2.5"/><text x="1051" y="152" font-size="24" style="fill:#c9f5df">ゲストOS</text></g>
+      </g>
+      <text class="ap" style="--a:12.8s;fill:#ffc266" x="832" y="246" font-size="24" font-weight="700" text-anchor="middle">OSも、丸ごと3つ分動く</text>
+      <g class="pop" style="--a:15.4s"><rect x="130" y="276" width="892" height="50" rx="25" fill="#2a1a24" stroke="#ff7ab8" stroke-width="2.5"/>
+        <text x="576" y="309" font-size="24" font-weight="700" text-anchor="middle">この重さを避けるために生まれたのが<tspan style="fill:#ff9fcb">コンテナ</tspan>（このあと）</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:18s"><span>ここがポイント</span>仮想マシンが重いのは、中でOSを丸ごと1つ動かしているから。</div>
+  </section>
+
+  <!-- 7 ハイパーバイザーは2種類（等角図） -->
+  <section class="slide" data-dur="38">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.01 T2 ｜ Step 2 土台のソフト</div>
+        <h1 class="r" style="--d:.3s">ハイパーバイザーは2種類</h1>
+        <ul class="terms">
+          <li class="rb r" style="--d:1.4s"><b class="o">ハイパーバイザー</b><em>仮想マシンを動かす土台のソフト</em></li>
+          <li class="t1 r" style="--d:5s"><b class="t1">ハイパーバイザー型（Type1）</b><em>ハードの上に直接載る</em></li>
+          <li class="t2 r" style="--d:16s"><b class="t2">ホスト型（Type2）</b><em>OSの上にソフトとして載る</em></li>
+        </ul>
+        <div class="why r" style="--d:32s"><span>ここがポイント</span>違いは、間にホストOSが挟まるかどうか。その分、Type2はやや遅い。</div>
+      </div>
+      <div class="slot"><svg id="g7" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左の塔はType1で、下から物理ハードウェア、ハイパーバイザー（OSの代わり）、ゲストOS-AとゲストOS-B。右の塔はType2で、下から物理ハードウェア、ホストOS、ハイパーバイザー（1つのアプリ）、ゲストOS。Type2はホストOSを経由する分オーバーヘッドがある"></svg></div>
+    </div>
+  </section>
+
+  <!-- 8 比較表 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.01 T2 ｜ Step 2 比較表</div>
+    <h1 class="r h1s" style="--d:.3s">2種類を表で比べる</h1>
+    <table class="t8" style="--c1:#2ec4b6;--c2:#ff7f66;--b1:rgba(46,196,182,.08);--b2:rgba(255,127,102,.08)">
+      <tr class="r" style="--d:1s"><th></th><th>ハイパーバイザー型（Type1）</th><th>ホスト型（Type2）</th></tr>
+      <tr class="r" style="--d:2.6s"><td>載る場所</td><td><span class="hlf" style="--h:3.8s">ハードウェアに直接</span></td><td><span class="hlc" style="--h:4.8s">OSの上</span></td></tr>
+      <tr class="r" style="--d:6.6s"><td>速度</td><td><span class="hlf" style="--h:7.6s">速い</span></td><td>やや遅い</td></tr>
+      <tr class="r" style="--d:10s"><td>用途</td><td>本番サーバー</td><td>個人の検証環境</td></tr>
+      <tr class="r" style="--d:13.4s"><td>例</td><td>VMware ESXi・Hyper-V・KVM</td><td>VirtualBox・VMware Workstation</td></tr>
+    </table>
+    <div class="why r" style="--d:17.4s"><span>試験の鉄則</span><b class="t1">Type1</b>＝ハードに直接＝速い＝サーバー向け<br><b class="t2">Type2</b>＝OSの上＝手軽＝個人向け</div>
+  </section>
+
+  <!-- 9 判断基準は1点 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.01 T2 ｜ Step 2 見分け方</div>
+    <h1 class="r h1s" style="--d:.3s">迷ったら、判断基準は1点</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="問い：ハイパーバイザー自体がOSの代わりか、既存OSの上で動くアプリか。OSの代わりならType1で、Windowsを入れる代わりにこれを入れる。既存OSの上のアプリならType2で、仮想化ソフトという1つのアプリ">
+      <defs>
+        <marker id="ah9a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2ec4b6"/></marker>
+        <marker id="ah9b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff7f66"/></marker>
+      </defs>
+      <g class="ap" style="--a:1s"><rect class="glw" style="--a:2s" x="216" y="2" width="720" height="98" rx="16" fill="#172233" stroke="#ff9900" stroke-width="3"/>
+        <text x="576" y="43" font-size="28" font-weight="700" text-anchor="middle">ハイパーバイザー自体が<tspan style="fill:#2ec4b6">OSの代わり</tspan>か、</text>
+        <text x="576" y="82" font-size="28" font-weight="700" text-anchor="middle"><tspan style="fill:#ff9a85">既存OSの上で動くアプリ</tspan>か</text></g>
+      <!-- Type1 -->
+      <g class="ap" style="--a:5s"><path class="draw" style="--a:5s;animation-duration:.7s" pathLength="1" d="M576,102 V124 H270 V148" fill="none" stroke="#2ec4b6" stroke-width="4" marker-end="url(#ah9a)"/></g>
+      <circle class="dot" r="8" style="fill:#2ec4b6" data-path="576,102 576,124 270,124 270,146" data-anim=".9s ease-in-out 5s 1"/>
+      <g class="ap" style="--a:5.8s"><rect x="0" y="152" width="540" height="186" rx="14" fill="rgba(46,196,182,.1)" stroke="#2ec4b6" stroke-width="3"/>
+        <text x="240" y="190" font-size="24" font-weight="700">OSの代わり</text></g>
+      <text class="pop" style="--a:6.8s;fill:#2ec4b6" x="240" y="240" font-size="38" font-weight="700">→ Type1</text>
+      <g class="ap" style="--a:8.4s" font-size="22" font-weight="700"><text x="240" y="284">Windowsを入れる代わりに</text><text x="240" y="314">これを入れる</text></g>
+      <g font-size="18" font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:7.2s"><rect x="24" y="282" width="190" height="40" rx="6" fill="#3a4a62" stroke="#9fb0c6" stroke-width="2"/><text x="119" y="309">ハードウェア</text></g>
+        <g class="drop" style="--a:7.8s"><rect x="24" y="238" width="190" height="40" rx="6" fill="#4a3413" stroke="#ff9900" stroke-width="2.5"/><text x="119" y="265" style="fill:#ffc266">ハイパーバイザー</text></g>
+      </g>
+      <!-- Type2 -->
+      <g class="ap" style="--a:12s"><path class="draw" style="--a:12s;animation-duration:.7s" pathLength="1" d="M576,124 H882 V148" fill="none" stroke="#ff7f66" stroke-width="4" marker-end="url(#ah9b)"/></g>
+      <circle class="dot" r="8" style="fill:#ff7f66" data-path="576,102 576,124 882,124 882,146" data-anim=".9s ease-in-out 12s 1"/>
+      <g class="ap" style="--a:12.8s"><rect x="612" y="152" width="540" height="186" rx="14" fill="rgba(255,127,102,.1)" stroke="#ff7f66" stroke-width="3"/>
+        <text x="852" y="190" font-size="24" font-weight="700">既存OSの上のアプリ</text></g>
+      <text class="pop" style="--a:13.8s;fill:#ff7f66" x="852" y="240" font-size="38" font-weight="700">→ Type2</text>
+      <g class="ap" style="--a:16s" font-size="22" font-weight="700"><text x="852" y="284">「仮想化ソフト」という</text><text x="852" y="314">1つのアプリ</text></g>
+      <g font-size="18" font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:14.2s"><rect x="636" y="282" width="190" height="40" rx="6" fill="#3a4a62" stroke="#9fb0c6" stroke-width="2"/><text x="731" y="309">ハードウェア</text></g>
+        <g class="drop" style="--a:14.8s"><rect x="636" y="238" width="190" height="40" rx="6" fill="#4a4320" stroke="#ffd27a" stroke-width="2.5"/><text x="731" y="265" style="fill:#ffe3a8">ホストOS</text></g>
+        <g class="drop" style="--a:15.4s"><rect x="636" y="194" width="190" height="40" rx="6" fill="#4a3413" stroke="#ff9900" stroke-width="2.5"/><text x="731" y="221" style="fill:#ffc266">ハイパーバイザー</text></g>
+      </g>
+    </svg>
+    <div class="why w14 r" style="--d:18.4s"><span>ここがポイント</span>見るのは「ハイパーバイザーの下にOSがあるか」だけ。なければType1、あればType2。</div>
+  </section>
+
+  <!-- 10 仕分け -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.01 T2 ｜ Step 2 確認</div>
+    <h1 class="r h1s" style="--d:.3s">どっちのタイプ？</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 440" height="440" xmlns="http://www.w3.org/2000/svg" aria-label="5枚の製品カードが2つの列に分かれる。Type1はVMware ESXi、KVM、Hyper-V。Type2はVirtualBox、VMware Workstation">
+      <g class="ap" style="--a:1s"><rect x="0" y="92" width="560" height="346" rx="16" fill="rgba(46,196,182,.08)" stroke="#2ec4b6" stroke-width="3"/>
+        <text x="280" y="134" font-size="28" font-weight="700" text-anchor="middle" style="fill:#2ec4b6">Type1（ハイパーバイザー型）</text></g>
+      <g class="ap" style="--a:1.4s"><rect x="592" y="92" width="560" height="346" rx="16" fill="rgba(255,127,102,.08)" stroke="#ff7f66" stroke-width="3"/>
+        <text x="872" y="134" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff7f66">Type2（ホスト型）</text></g>
+      <g font-size="26" font-weight="700" text-anchor="middle">
+        <g class="fly" data-path="102,34 102,64 872,150 872,183" data-anim="1.6s ease-in-out 4s 1" data-fade="stay"><rect x="-88" y="-27" width="176" height="54" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">VirtualBox</text></g>
+        <g class="fly" data-path="312,34 312,64 280,150 280,183" data-anim="1.6s ease-in-out 8s 1" data-fade="stay"><rect x="-102" y="-27" width="204" height="54" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">VMware ESXi</text></g>
+        <g class="fly" data-path="501,34 501,64 280,220 280,253" data-anim="1.6s ease-in-out 12s 1" data-fade="stay"><rect x="-67" y="-27" width="134" height="54" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">KVM</text></g>
+        <g class="fly" data-path="738,34 738,64 872,220 872,253" data-anim="1.6s ease-in-out 16s 1" data-fade="stay"><rect x="-150" y="-27" width="300" height="54" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">VMware Workstation</text></g>
+        <g class="fly" data-path="994,34 994,64 280,290 280,323" data-anim="1.6s ease-in-out 20s 1" data-fade="stay"><rect x="-86" y="-27" width="172" height="54" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">Hyper-V</text></g>
+      </g>
+      <g font-size="30" font-weight="700" text-anchor="middle">
+        <text class="pop" style="--a:5.6s;fill:#3ecf8e" x="1064" y="194">✓</text><text class="pop" style="--a:9.6s;fill:#3ecf8e" x="472" y="194">✓</text>
+        <text class="pop" style="--a:13.6s;fill:#3ecf8e" x="472" y="264">✓</text><text class="pop" style="--a:17.6s;fill:#3ecf8e" x="1064" y="264">✓</text>
+        <text class="pop" style="--a:21.6s;fill:#3ecf8e" x="472" y="334">✓</text></g>
+      <text class="ap" style="--a:22.6s;fill:#8ff0e4" x="280" y="406" font-size="24" font-weight="700" text-anchor="middle">ハードに直接・サーバー向け</text>
+      <text class="ap" style="--a:22.6s;fill:#ffb3a3" x="872" y="406" font-size="24" font-weight="700" text-anchor="middle">OSの上・個人向け</text>
+      <g class="pop" style="--a:23.8s"><rect x="146" y="6" width="860" height="58" rx="29" fill="#3a2a12" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="576" y="44" font-size="26" font-weight="700" text-anchor="middle">分け方は1点：<tspan style="fill:#ffc266">OSの代わりか、既存OSの上のアプリか</tspan></text></g>
+    </svg>
+  </section>
+
+  <!-- 11 区切り：T3 -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">1.01 T3</div>
+    <h1 class="r" style="--d:.3s"><b class="ct">T3</b> コンテナ</h1>
+    <p class="r" style="--d:1s">OSを共有するから軽い</p>
+  </section>
+
+  <!-- 12 コンテナとは -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.01 T3 ｜ Step 1 コンテナとは</div>
+    <h1 class="r h1s" style="--d:.3s">コンテナとは</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="コンテナは、OSの一部を共有しながら、アプリを箱に隔離して動かす技術。1つのホストOSの上に、アプリの入った箱が3つ並ぶ。代表的なソフトはDocker。仮想マシンより軽い、速い、場所を取らない">
+      <g class="ap" style="--a:1s"><rect x="0" y="2" width="1152" height="58" rx="12" fill="#172233" stroke="#ff7ab8" stroke-width="2.5"/>
+        <text x="576" y="40" font-size="26" font-weight="700" text-anchor="middle"><tspan style="fill:#ffd27a">OSの一部を共有</tspan>しながら、アプリを<tspan style="fill:#ff9fcb">「箱」に隔離</tspan>して動かす技術</text></g>
+      <g class="ap" style="--a:3.4s"><rect x="0" y="262" width="724" height="64" rx="10" fill="#4a4320" stroke="#ffd27a" stroke-width="3"/>
+        <text x="362" y="303" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ffe3a8">ホストOS（みんなで共有）</text></g>
+      <g font-size="22" font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:5.4s"><rect x="0" y="80" width="228" height="172" rx="14" fill="#2a1a24" stroke="#ff7ab8" stroke-width="3"/><text x="114" y="114" style="fill:#ff9fcb">コンテナ</text>
+          <rect x="20" y="132" width="188" height="96" rx="8" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="114" y="189" font-size="26">アプリ1</text></g>
+        <g class="drop" style="--a:7.2s"><rect x="248" y="80" width="228" height="172" rx="14" fill="#2a1a24" stroke="#ff7ab8" stroke-width="3"/><text x="362" y="114" style="fill:#ff9fcb">コンテナ</text>
+          <rect x="268" y="132" width="188" height="96" rx="8" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="362" y="189" font-size="26">アプリ2</text></g>
+        <g class="drop" style="--a:9s"><rect x="496" y="80" width="228" height="172" rx="14" fill="#2a1a24" stroke="#ff7ab8" stroke-width="3"/><text x="610" y="114" style="fill:#ff9fcb">コンテナ</text>
+          <rect x="516" y="132" width="188" height="96" rx="8" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="610" y="189" font-size="26">アプリ3</text></g>
+      </g>
+      <g class="pop" style="--a:12.6s"><rect x="764" y="80" width="388" height="58" rx="12" fill="#2a1a24" stroke="#ff7ab8" stroke-width="2.5"/>
+        <text x="958" y="117" font-size="22" font-weight="700" text-anchor="middle">代表的なソフト：<tspan font-size="24" style="fill:#ff9fcb">Docker（ドッカー）</tspan></text></g>
+      <text class="ap" style="--a:14.8s;fill:#9fb0c6" x="764" y="180" font-size="22" font-weight="700">仮想マシンより</text>
+      <g font-size="28" font-weight="700" text-anchor="middle">
+        <g class="pop" style="--a:15.4s"><rect x="764" y="194" width="186" height="58" rx="29" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/><text x="857" y="233" style="fill:#3ecf8e">軽い</text></g>
+        <g class="pop" style="--a:16.2s"><rect x="966" y="194" width="186" height="58" rx="29" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/><text x="1059" y="233" style="fill:#3ecf8e">速い</text></g>
+        <g class="pop" style="--a:17s"><rect x="764" y="266" width="388" height="58" rx="29" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/><text x="958" y="305" style="fill:#3ecf8e">場所を取らない</text></g>
+      </g>
+    </svg>
+    <div class="why w14 r" style="--d:19s"><span>ここがポイント</span>箱ごとにOSを用意しない。OSは1つを共有し、分けるのはアプリの部分だけ。</div>
+  </section>
+
+  <!-- 13 積み方の違い（等角図） -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.01 T3 ｜ Step 2 違い（最重要）</div>
+        <h1 class="r" style="--d:.3s">仮想マシンとコンテナ：積み方が違う</h1>
+        <ul class="terms">
+          <li class="ok r" style="--d:3s"><b class="g">仮想マシン</b><em>OSごと丸ごと複製する（重い）</em></li>
+          <li class="ct r" style="--d:19s"><b class="ct">コンテナ</b><em>OSの核を共有し、<br>アプリ部分だけ隔離（軽い）</em></li>
+        </ul>
+        <div class="why r" style="--d:34.6s"><span>ここがポイント</span>コンテナの箱には、OSが入っていない。1つのホストOSを共有するから、箱が小さい。</div>
+      </div>
+      <div class="slot"><svg id="g13" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左の塔は仮想マシンで、下から物理PC、ハイパーバイザー、その上にVM-AとVM-B。それぞれ大きなゲストOS丸ごとの上に小さなアプリが乗る。右の塔はコンテナで、下から物理PC、ホストOS（1つ）、Docker、その上にアプリだけの小さなコンテナAとB。ゲストOSがあるはずの場所は点線で空いている"></svg></div>
+    </div>
+  </section>
+
+  <!-- 14 比較表 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.01 T3 ｜ Step 2 比較表</div>
+    <h1 class="r h1s" style="--d:.3s">表で比べる（最重要）</h1>
+    <table class="t8" style="--c1:#3ecf8e;--c2:#ff7ab8;--b1:rgba(62,207,142,.07);--b2:rgba(255,122,184,.07)">
+      <tr class="r" style="--d:1s"><th></th><th>仮想マシン</th><th>コンテナ</th></tr>
+      <tr class="r" style="--d:2.6s"><td>OS</td><td>各VMに丸ごと必要</td><td><span class="hlp" style="--h:4.4s">ホストと共有</span></td></tr>
+      <tr class="r" style="--d:7s"><td>起動速度</td><td>遅い（数十秒〜）</td><td><span class="hlp" style="--h:8.8s">速い（数秒）</span></td></tr>
+      <tr class="r" style="--d:11.4s"><td>サイズ</td><td>大きい（GB単位）</td><td><span class="hlp" style="--h:13.2s">小さい（MB単位）</span></td></tr>
+      <tr class="r" style="--d:15.8s"><td>隔離の強さ</td><td><span class="hlg" style="--h:17.6s">強い</span></td><td>やや弱い</td></tr>
+    </table>
+    <div class="why r" style="--d:21s"><span>ここがポイント</span>速さと小ささはコンテナの勝ち。この表で仮想マシンが勝つのは「隔離の強さ」だけ。</div>
+  </section>
+
+  <!-- 15 家とシェアハウス -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.01 T3 ｜ Step 2 たとえで覚える</div>
+    <h1 class="r h1s" style="--d:.3s">家を丸ごと建てるか、個室を借りるか</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="左は仮想マシン。土台、壁、屋根、窓の順に家を丸ごと建てる。右はコンテナ。すでに建っているシェアハウスの1部屋に、すぐ明かりがつく">
+      <g class="ap" style="--a:1s"><rect class="pbg" x="0" y="0" width="560" height="330" rx="14" style="stroke:#3ecf8e;stroke-width:2.5"/>
+        <text x="280" y="40" font-size="26" font-weight="700" text-anchor="middle"><tspan style="fill:#3ecf8e">仮想マシン</tspan>＝家を丸ごと建てる</text></g>
+      <line class="ap" style="--a:1.4s" x1="40" y1="270" x2="520" y2="270" stroke="#5a7090" stroke-width="3"/>
+      <!-- 家：土台 → 壁 → 屋根 → ドアと窓 -->
+      <rect class="drop" style="--a:2.4s" x="150" y="246" width="260" height="24" rx="3" fill="#7f8fa3" stroke="#dbe6f3" stroke-width="2"/>
+      <rect class="gup" style="--a:4.4s" x="166" y="146" width="228" height="100" fill="#1f5a42" stroke="#3ecf8e" stroke-width="3"/>
+      <path class="drop" style="--a:7.4s" d="M140,148 L280,66 L420,148 Z" fill="#2fae78" stroke="#c9f5df" stroke-width="3" stroke-linejoin="round"/>
+      <g class="pop" style="--a:9.4s"><rect x="256" y="186" width="48" height="60" rx="3" fill="#0f1722" stroke="#c9f5df" stroke-width="2.5"/></g>
+      <g class="pop" style="--a:10.4s" fill="#ffe08a" stroke="#c9f5df" stroke-width="2.5"><rect x="186" y="176" width="44" height="40" rx="3"/><rect x="330" y="176" width="44" height="40" rx="3"/></g>
+      <text class="ap" style="--a:2.6s;fill:#9fb0c6" x="432" y="264" font-size="20" font-weight="700">土台から</text>
+      <text class="ap" style="--a:11.6s;fill:#c9f5df" x="280" y="308" font-size="24" font-weight="700" text-anchor="middle">OSから全部用意する＝時間がかかる</text>
+      <!-- シェアハウス -->
+      <g class="ap" style="--a:13.6s"><rect class="pbg" x="592" y="0" width="560" height="330" rx="14" style="stroke:#ff7ab8;stroke-width:2.5"/>
+        <text x="872" y="40" font-size="26" font-weight="700" text-anchor="middle"><tspan style="fill:#ff7ab8">コンテナ</tspan>＝シェアハウスの個室</text></g>
+      <g class="ap" style="--a:14.4s"><line x1="632" y1="270" x2="1112" y2="270" stroke="#5a7090" stroke-width="3"/>
+        <rect x="692" y="92" width="360" height="178" fill="#4a4320" stroke="#ffd27a" stroke-width="3"/><rect x="676" y="70" width="392" height="22" rx="4" fill="#8f7a3a" stroke="#ffd27a" stroke-width="2.5"/>
+        <g fill="#1a2434" stroke="#ffd27a" stroke-width="2"><rect x="712" y="108" width="96" height="62" rx="4"/><rect x="824" y="108" width="96" height="62" rx="4"/><rect x="936" y="108" width="96" height="62" rx="4"/>
+          <rect x="712" y="190" width="96" height="62" rx="4"/><rect x="936" y="190" width="96" height="62" rx="4"/></g>
+        <rect x="850" y="200" width="44" height="70" rx="3" fill="#0f1722" stroke="#ffd27a" stroke-width="2.5"/></g>
+      <g class="ap" style="--a:16.4s;animation-duration:.15s"><rect class="glw" style="--a:16.5s" x="824" y="108" width="96" height="62" rx="4" fill="#ffe08a" stroke="#ff7ab8" stroke-width="4"/>
+        <text x="872" y="147" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">入居</text></g>
+      <text class="ap" style="--a:18.2s;fill:#ffc4df" x="872" y="308" font-size="24" font-weight="700" text-anchor="middle">建物（OS）は共有＝すぐ使える</text>
+    </svg>
+    <div class="why w14 r" style="--d:21s"><span>試験の鉄則</span>「コンテナは<b class="ct">OSを共有するから軽い</b>」が核心。</div>
+  </section>
+
+  <!-- 16 ライブラリの持ち方 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.01 T3 ｜ Step 3 パッケージ管理との違い</div>
+    <h1 class="r h1s" style="--d:.3s">パッケージとコンテナ：ライブラリの持ち方</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="左はパッケージ。ホストOSの共有ライブラリに、アプリ1とアプリ2が別々のバージョンを求めて衝突する可能性がある。右はコンテナ。2つの箱がそれぞれアプリと必要なライブラリを持ち、ホストOSの共有ライブラリには触れず、衝突しない">
+      <defs>
+        <marker id="ah16" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff8a8a"/></marker>
+        <g id="bk"><rect width="16" height="40" rx="2" fill="#4da3ff"/><rect x="20" y="6" width="14" height="34" rx="2" fill="#b78cff"/><rect x="38" y="2" width="16" height="38" rx="2" fill="#3ecf8e"/></g>
+      </defs>
+      <!-- 左：パッケージ -->
+      <text class="ap" style="--a:1s;fill:#ffd27a" x="280" y="26" font-size="26" font-weight="700" text-anchor="middle">パッケージ（apt/dnf）</text>
+      <g class="ap" style="--a:1.6s"><rect x="0" y="40" width="560" height="298" rx="14" fill="rgba(255,210,122,.08)" stroke="#ffd27a" stroke-width="3"/>
+        <text x="280" y="72" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffe3a8">ホストOS</text></g>
+      <g class="ap" style="--a:3s"><rect x="110" y="222" width="340" height="62" rx="8" fill="#2a2412" stroke="#ffd27a" stroke-width="2.5"/><use href="#bk" x="128" y="234"/><text x="322" y="261" font-size="24" font-weight="700" text-anchor="middle">共有ライブラリ</text></g>
+      <g font-size="24" font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:5s"><rect x="24" y="86" width="190" height="54" rx="10" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="119" y="121">アプリ1</text></g>
+        <g class="drop" style="--a:8s"><rect x="346" y="86" width="190" height="54" rx="10" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="441" y="121">アプリ2</text></g></g>
+      <g class="ap" style="--a:6.4s"><path class="draw" style="--a:6.4s;animation-duration:.7s" pathLength="1" d="M150,144 L246,214" fill="none" stroke="#ff8a8a" stroke-width="4" marker-end="url(#ah16)"/>
+        <text x="96" y="186" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb0b0">例：古い版が必要</text></g>
+      <g class="ap" style="--a:9.4s"><path class="draw" style="--a:9.4s;animation-duration:.7s" pathLength="1" d="M410,144 L314,214" fill="none" stroke="#ff8a8a" stroke-width="4" marker-end="url(#ah16)"/>
+        <text x="460" y="186" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb0b0">例：新しい版が必要</text></g>
+      <g class="pop" style="--a:11.6s"><circle cx="280" cy="168" r="27" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M269,157 L291,179 M291,157 L269,179" stroke="#ff5d5d" stroke-width="6" stroke-linecap="round"/></g>
+      <text class="ap" style="--a:12.6s;fill:#ff8a8a" x="280" y="320" font-size="24" font-weight="700" text-anchor="middle">バージョンが衝突する可能性</text>
+      <!-- 右：コンテナ -->
+      <text class="ap" style="--a:17s;fill:#ff7ab8" x="872" y="26" font-size="26" font-weight="700" text-anchor="middle">コンテナ（Docker）</text>
+      <g class="ap" style="--a:17.6s"><rect x="592" y="262" width="560" height="76" rx="14" fill="rgba(255,210,122,.08)" stroke="#ffd27a" stroke-width="3"/>
+        <text x="614" y="308" font-size="22" font-weight="700" style="fill:#ffe3a8">ホストOS</text>
+        <rect x="730" y="274" width="256" height="52" rx="8" fill="#2a2412" stroke="#ffd27a" stroke-width="2"/><use href="#bk" x="742" y="280"/><text x="892" y="308" font-size="22" font-weight="700" text-anchor="middle">共有ライブラリ</text></g>
+      <text class="ap" style="--a:27s;fill:#8ff0c0" x="1069" y="308" font-size="22" font-weight="700" text-anchor="middle">触れない</text>
+      <g font-size="22" font-weight="700" text-anchor="middle">
+        <g class="drop" style="--a:19.4s"><rect x="592" y="40" width="270" height="168" rx="14" fill="#2a1a24" stroke="#ff7ab8" stroke-width="3"/><text x="727" y="70" style="fill:#ff9fcb">箱1</text>
+          <rect x="608" y="82" width="238" height="48" rx="8" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="727" y="114">アプリ1</text>
+          <rect x="608" y="142" width="238" height="52" rx="8" fill="#1a2434" stroke="#9fb0c6" stroke-width="2"/><text x="727" y="176">必要なライブラリ</text></g>
+        <g class="drop" style="--a:22.4s"><rect x="882" y="40" width="270" height="168" rx="14" fill="#2a1a24" stroke="#ff7ab8" stroke-width="3"/><text x="1017" y="70" style="fill:#ff9fcb">箱2</text>
+          <rect x="898" y="82" width="238" height="48" rx="8" fill="#24405f" stroke="#4da3ff" stroke-width="2.5"/><text x="1017" y="114">アプリ2</text>
+          <rect x="898" y="142" width="238" height="52" rx="8" fill="#1a2434" stroke="#9fb0c6" stroke-width="2"/><text x="1017" y="176">必要なライブラリ</text></g></g>
+      <text class="pop" style="--a:25s;fill:#3ecf8e" x="872" y="243" font-size="24" font-weight="700" text-anchor="middle">✓ 箱の中だけで完結・衝突しない</text>
+    </svg>
+    <div class="why w14 r" style="--d:31s"><span>ここがポイント</span>依存関係を、ホストと共有するのがパッケージ。箱の中で完結させるのがコンテナ。</div>
+  </section>
+
+  <!-- 17 パッケージとコンテナの表 -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">1.01 T3 ｜ Step 3 比較表</div>
+    <h1 class="r h1s" style="--d:.3s">パッケージとコンテナを表で比べる</h1>
+    <table class="t8 w" style="--c1:#ffd27a;--c2:#ff7ab8;--b1:rgba(255,210,122,.07);--b2:rgba(255,122,184,.07)">
+      <tr class="r" style="--d:1s"><th></th><th>パッケージ（apt/dnf）</th><th>コンテナ（Docker）</th></tr>
+      <tr class="r" style="--d:2.6s"><td>インストール先</td><td>ホストOSに直接</td><td>独立した箱の中</td></tr>
+      <tr class="r" style="--d:6.4s"><td>ライブラリ</td><td>ホストと共有</td><td>箱の中に専用で同梱</td></tr>
+      <tr class="r" style="--d:10.2s"><td>依存関係の衝突</td><td><span class="hlx" style="--h:11.8s">起こりうる</span></td><td><span class="hlp" style="--h:12.8s">起こらない</span>（隔離されているため）</td></tr>
+      <tr class="r" style="--d:15s"><td>目的</td><td>OSに機能を追加する</td><td>アプリを環境ごと持ち運ぶ</td></tr>
+    </table>
+    <div class="why r" style="--d:19s"><span>試験の鉄則</span><b class="pk">パッケージ</b>は「家に物を足す」<br><b class="ct">コンテナ</b>は「自己完結した箱を持ち込む」</div>
+  </section>
+
+  <!-- 18 仕分け -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.01 T3 ｜ Step 2・3 確認</div>
+    <h1 class="r h1s" style="--d:.3s">どれの説明？</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 430" height="430" xmlns="http://www.w3.org/2000/svg" aria-label="5枚の説明カードが3つの列に分かれる。仮想マシンは、ゲストOSが丸ごと必要、隔離が強い。コンテナは、起動が数秒・MB単位、ライブラリを箱の中に同梱。パッケージは、ホストOSに直接インストール">
+      <g class="ap" style="--a:1s"><rect x="0" y="96" width="370" height="330" rx="16" fill="rgba(62,207,142,.08)" stroke="#3ecf8e" stroke-width="3"/><text x="185" y="142" font-size="28" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">仮想マシン</text></g>
+      <g class="ap" style="--a:1.3s"><rect x="391" y="96" width="370" height="330" rx="16" fill="rgba(255,122,184,.08)" stroke="#ff7ab8" stroke-width="3"/><text x="576" y="142" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff7ab8">コンテナ</text></g>
+      <g class="ap" style="--a:1.6s"><rect x="782" y="96" width="370" height="330" rx="16" fill="rgba(255,210,122,.08)" stroke="#ffd27a" stroke-width="3"/><text x="967" y="142" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffd27a">パッケージ</text></g>
+      <g font-size="24" font-weight="700" text-anchor="middle">
+        <g class="ap" style="--a:2.4s"><g class="fly" data-path="576,38 576,62 185,162 185,196" data-anim="1.6s ease-in-out 4.8s 1" data-fade="stay"><rect x="-168" y="-32" width="336" height="64" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">ゲストOSが丸ごと必要</text></g></g>
+        <g class="ap" style="--a:6.8s"><g class="fly" data-path="576,38 576,62 576,162 576,196" data-anim="1.6s ease-in-out 9.2s 1" data-fade="stay"><rect x="-168" y="-32" width="336" height="64" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">起動が数秒・MB単位</text></g></g>
+        <g class="ap" style="--a:11.2s"><g class="fly" data-path="576,38 576,62 185,242 185,276" data-anim="1.6s ease-in-out 13.6s 1" data-fade="stay"><rect x="-168" y="-32" width="336" height="64" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">隔離が強い</text></g></g>
+        <g class="ap" style="--a:15.6s"><g class="fly" data-path="576,38 576,62 576,242 576,276" data-anim="1.6s ease-in-out 18.0s 1" data-fade="stay"><rect x="-168" y="-32" width="336" height="64" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">ライブラリを箱の中に同梱</text></g></g>
+        <g class="ap" style="--a:20.0s"><g class="fly" data-path="576,38 576,62 967,162 967,196" data-anim="1.6s ease-in-out 22.4s 1" data-fade="stay"><rect x="-168" y="-32" width="336" height="64" rx="12" fill="#223047" stroke="#dbe6f3" stroke-width="2.5"/><text y="9">ホストOSに直接インストール</text></g></g>
+      </g>
+      <g font-size="24" font-weight="700" text-anchor="middle">
+        <text class="ap" style="--a:25.4s;fill:#c9f5df" x="185" y="394">OSを丸ごと動かす</text>
+        <text class="ap" style="--a:25.8s;fill:#ffc4df" x="576" y="394">OSを共有する箱</text>
+        <text class="ap" style="--a:26.2s;fill:#ffe3a8" x="967" y="394">ホストOSに足す</text></g>
+      <g class="pop" style="--a:27s"><rect x="246" y="10" width="660" height="58" rx="29" fill="#3a2a12" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="576" y="48" font-size="26" font-weight="700" text-anchor="middle">見分け方：<tspan style="fill:#ffc266">OSとライブラリを、どこに持つか</tspan></text></g>
+    </svg>
+  </section>
+
+  <!-- 19 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">1.01 T2・T3 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">OSを丸ごと動かすか、共有するか</h1>
+    <div class="sum14 s5">
+      <div class="sm r" style="--d:1s;--c:#4da3ff"><i>1</i>仮想マシンは物理PCの部品を分けてもらって動く。先に苦しくなるのはメモリ</div>
+      <div class="sm r" style="--d:3s;--c:#2ec4b6"><i>2</i>Type1＝ハードに直接（速い・サーバー向け）、Type2＝OSの上（手軽・個人向け）</div>
+      <div class="sm r" style="--d:5s;--c:#ff7ab8"><i>3</i>コンテナはOSを共有するから軽い・速い・小さい（隔離はVMのほうが強い）</div>
+      <div class="sm r" style="--d:7s;--c:#3ecf8e"><i>4</i>VM＝家を丸ごと建てる、コンテナ＝シェアハウスの個室</div>
+      <div class="sm r" style="--d:9s;--c:#ffd27a"><i>5</i>パッケージはホストに足す、コンテナは環境ごと箱で持ち込む</div>
+    </div>
+    <div class="nexts n5">
+      <div class="nx"><div class="base r" style="--d:12s"><small>いま：T2・T3</small>仮想マシンとコンテナ</div><div class="arr" style="--d:12.5s"></div><div class="topic r" style="--d:12.9s"><b>次</b>T4・T6・T7 起動とsystemd、停止、デスクトップ環境</div></div>
+    </div>
+    <p class="srcline r" style="--d:14s;margin-top:14px">対応：LinuC_101_1.01_インストールと仮想化.md T2・T3</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  dyn.push('.iso .dd{opacity:0}');
+
+  /* ---------- この回（LinuC 1.01 T2・T3）の部品 ---------- */
+  var VMH='#3ecf8e', HVH='#ff9900', HOH='#ffd27a', T1H='#2ec4b6', T2H='#ff7f66', CTH='#ff7ab8', APH='#4da3ff';
+  var VMC=solidCol('#2fae78'), VME='#c9f5df';                      /* 仮想マシン・ゲストOS（緑） */
+  var HWC=solidCol('#6f8199'), HWE='#dbe6f3';                      /* 物理ハードウェア（無彩色） */
+  var HVC=solidCol('#e8901a'), HVE='#ffe0b0';                      /* ハイパーバイザー（オレンジ） */
+  var HOC=solidCol('#d8b65c'), HOE='#fff1c9';                      /* ホストOS（黄） */
+  var DKC=solidCol('#d9609a'), DKE='#ffd0e6';                      /* Docker・コンテナ（ピンク） */
+  var APC=solidCol('#3f86d6'), APE='#cfe6ff';                      /* アプリ（青） */
+  /* 画面座標（z=0 の面）→ 論理座標。Iso(0,0,1,zs) 専用 */
+  function LG(c){ var a=c[0]/C30, b=2*c[1]; return [(a+b)/2,(b-a)/2]; }
+
+  /* ---------- スライド2：1台の物理PCの上に、仮想マシンが3つせり上がる ---------- */
+  function buildVM(svg){
+    var o=new Iso(0,0,1,1.6), id=svg.id, W=350, Z=12, g;
+    g=lv(svg,'pc',.6); o.box(g,{x:-W/2,y:-W/2,z:0,w:W,d:W,h:Z,col:plateCol('#9fb0c6',.2),edge:'#9fb0c6',ew:2.5});
+    text(g,[0,86],'物理PC（1台）',{fs:24,bold:true,anchor:'middle',fill:'#dbe6f3'});
+    [['仮想マシンA','Windows',-186,8],['仮想マシンB','Ubuntu',0,11.5],['仮想マシンC','Rocky Linux',186,15]].forEach(function(v,i){
+      var q=LG([v[2],0]), w=84, h=74;
+      g=lv(svg,'vm'+i,v[3],VMH); var b=mk('g',{},g);
+      o.box(b,{x:q[0]-w/2,y:q[1]-w/2,z:Z,w:w,d:w,h:h,col:VMC,edge:VME,hl:true,ew:2.5});
+      for(var k=0;k<3;k++){ var c=o.p(q[0]-w/2+20+k*20,q[1]+w/2,Z+h*.5); var ld=mk('circle',{cx:f1(c[0]),cy:f1(c[1]),r:5,fill:'#ffe08a','class':'blink'},b); ld.style.animationDelay=(k*.4+i*.2)+'s'; }
+      b.setAttribute('class','rs'+i);
+      dyn.push('.slide.active #'+id+' .rs'+i+'{animation:rise 1s cubic-bezier(.3,1.3,.6,1) '+v[3]+'s both}');
+      text(g,[v[2],-228],v[0],{fs:22,bold:true,anchor:'middle',fill:VMH});
+      text(g,[v[2],-199],v[1],{fs:24,bold:true,anchor:'middle'});
+    });
+    g=lv(svg,'pl',22,HVH); pill(g,[0,-284],'1台のマシンで複数のOSを同時に動かせる',{fs:24,stroke:HVH,fill:'#ffc266',bg:'#3a2a12',hl:true});
+    dyn.push('@keyframes rise{from{transform:translateY(60px)}to{transform:none}}');
+  }
+
+  /* ---------- 塔の1層：中心 cx、下端 z、高さ h。two なら左右2つの箱に分ける。ラベルは塔の外側（sx=-1 左／1 右） ---------- */
+  function layer(svg,o,q){
+    var W=104, HX=W*C30, c=LG([q.cx,0]), g=lv(svg,q.n,q.t,q.fc), b=mk('g',{'class':'dp-'+q.n},g), y=-q.z-q.h/2+26;
+    dyn.push('.slide.active #'+svg.id+' .dp-'+q.n+'{animation:drop .8s cubic-bezier(.3,1.5,.6,1) '+q.t+'s both}');
+    var m={z:q.z,h:q.h,col:q.col,edge:q.edge,hl:q.hl,ew:q.hl?3:2};
+    if(q.two) [-44,44].forEach(function(dx){ var p=LG([q.cx+dx,0]); bx(o,b,{x:p[0]-24,y:p[1]-24,z:q.z,w:48,d:48,h:q.h},m); });
+    else bx(o,b,{x:c[0]-W/2,y:c[1]-W/2,z:q.z,w:W,d:W,h:q.h},m);
+    if(!q.lab) return g;
+    if(q.ly!=null) y=q.ly;
+    leader(g,[q.cx+q.sx*(HX+2),y],[q.cx+q.sx*(HX+16),y],q.fc);
+    var an=q.sx<0?'end':'start', X=q.cx+q.sx*(HX+22);
+    if(q.sub){ text(g,[X,y-4],q.lab,{fs:22,bold:true,anchor:an,fill:q.fc}); text(g,[X,y+22],q.sub,{fs:20,bold:true,anchor:an}); }
+    else text(g,[X,y+8],q.lab,{fs:22,bold:true,anchor:an,fill:q.fc});
+    return g;
+  }
+
+  /* ---------- スライド7：Type2 だけホストOSの層が1枚多い ---------- */
+  function buildHV(svg){
+    var o=new Iso(0,0,1,1), H=72, C=106, g;
+    g=lv(svg,'t1',5,T1H); text(g,[-C-86,-370],'Type1（ハイパーバイザー型）',{fs:23,bold:true,anchor:'middle',fill:T1H});
+    layer(svg,o,{n:'h1',t:6,cx:-C,sx:-1,z:0,h:H,col:HWC,edge:HWE,lab:'物理ハードウェア',fc:'#cfd8e3'});
+    layer(svg,o,{n:'v1',t:8.4,cx:-C,sx:-1,z:H,h:H,col:HVC,edge:HVE,lab:'ハイパーバイザー',sub:'（OSの代わり）',fc:'#ffc266',hl:true});
+    layer(svg,o,{n:'g1',t:11,cx:-C,sx:-1,z:2*H,h:H-12,two:true,col:VMC,edge:VME,lab:'ゲストOS-A',fc:VMH,hl:true,ly:-H*2-26});
+    g=lv(svg,'g1b',11,VMH); text(g,[-C-104*C30-22,-H*2+10],'ゲストOS-B',{fs:22,bold:true,anchor:'end',fill:VMH});
+    g=lv(svg,'p1',13.4,T1H); pill(g,[-C-86,-318],'間に普通のOSを挟まない',{fs:20,stroke:T1H,fill:'#8ff0e4',bg:'#12302d',hl:true});
+    g=lv(svg,'t2',16,T2H); text(g,[C+86,-370],'Type2（ホスト型）',{fs:23,bold:true,anchor:'middle',fill:T2H});
+    layer(svg,o,{n:'h2',t:17,cx:C,sx:1,z:0,h:H,col:HWC,edge:HWE,lab:'物理ハードウェア',fc:'#cfd8e3'});
+    layer(svg,o,{n:'o2',t:19.4,cx:C,sx:1,z:H,h:H,col:HOC,edge:HOE,lab:'ホストOS',sub:'（1枚多い）',fc:HOH,hl:true});
+    layer(svg,o,{n:'v2',t:21.8,cx:C,sx:1,z:2*H,h:H,col:HVC,edge:HVE,lab:'ハイパーバイザー',sub:'（1つのアプリ）',fc:'#ffc266',hl:true});
+    layer(svg,o,{n:'g2',t:24.2,cx:C,sx:1,z:3*H,h:H-12,col:VMC,edge:VME,lab:'ゲストOS',fc:VMH,hl:true});
+    g=lv(svg,'p2',27.6,HOH); pill(g,[C+70,88],'ホストOSを経由する分オーバーヘッド',{fs:20,stroke:HOH,fill:HOH,bg:'#332a12',hl:true});
+  }
+
+  /* ---------- スライド13：仮想マシン（OSごと複製）と コンテナ（アプリだけ）の積み方 ---------- */
+  function buildCT(svg){
+    var o=new Iso(0,0,1,1), H=62, G=100, A=34, C=106, g, X=C+104*C30+22;
+    g=lv(svg,'t1',3,VMH); text(g,[-C-60,-374],'仮想マシン',{fs:26,bold:true,anchor:'middle',fill:VMH});
+    layer(svg,o,{n:'h1',t:4,cx:-C,sx:-1,z:0,h:H,col:HWC,edge:HWE,lab:'物理PC',fc:'#cfd8e3'});
+    layer(svg,o,{n:'v1',t:6.4,cx:-C,sx:-1,z:H,h:H,col:HVC,edge:HVE,lab:'ハイパーバイザー',fc:'#ffc266'});
+    layer(svg,o,{n:'g1',t:9,cx:-C,sx:-1,z:2*H,h:G,two:true,col:VMC,edge:VME,lab:'ゲストOS丸ごと',sub:'（VMごとに1つ）',fc:VMH,hl:true});
+    layer(svg,o,{n:'a1',t:12,cx:-C,sx:-1,z:2*H+G,h:A,two:true,col:APC,edge:APE,lab:'アプリ',fc:'#7dbcff',ly:-2*H-G-A/2});
+    g=lv(svg,'n1',13,VMH); text(g,[-C-46,-2*H-G-A-34],'VM-A',{fs:22,bold:true,anchor:'middle',fill:VME}); text(g,[-C+46,-2*H-G-A-34],'VM-B',{fs:22,bold:true,anchor:'middle',fill:VME});
+    g=lv(svg,'w1',15,'#ff5d5d'); pill(g,[-C,88],'重い',{fs:28,stroke:'#ff5d5d',fill:'#ff8a8a',bg:'#3a1f27',hl:true});
+    g=lv(svg,'t2',19,CTH); text(g,[C+60,-374],'コンテナ',{fs:26,bold:true,anchor:'middle',fill:CTH});
+    layer(svg,o,{n:'h2',t:20,cx:C,sx:1,z:0,h:H,col:HWC,edge:HWE,lab:'物理PC',fc:'#cfd8e3'});
+    layer(svg,o,{n:'o2',t:22.2,cx:C,sx:1,z:H,h:H,col:HOC,edge:HOE,lab:'ホストOS（1つ）',fc:HOH,hl:true});
+    layer(svg,o,{n:'d2',t:24.4,cx:C,sx:1,z:2*H,h:H,col:DKC,edge:DKE,lab:'Docker',fc:CTH});
+    layer(svg,o,{n:'a2',t:27,cx:C,sx:1,z:3*H,h:A,two:true,col:APC,edge:APE,lab:'アプリのみ',sub:'（コンテナA・B）',fc:'#7dbcff',hl:true,ly:-3*H-6});
+    /* 仮想マシンならゲストOSがあった場所（点線） */
+    g=lv(svg,'gh',30,SUB);
+    [-44,44].forEach(function(dx){ var p=LG([C+dx,0]), x=p[0]-24, y=p[1]-24, z0=3*H+A, z1=z0+G-20, at={fill:'none',stroke:'#9fb0c6','stroke-width':2,'stroke-dasharray':'6 5'};
+      function ln(pts){ at.points=o.pts(pts); mk('polyline',at,g); }
+      ln([[x,y,z1],[x+48,y,z1],[x+48,y+48,z1],[x,y+48,z1],[x,y,z1]]); ln([[x+48,y+48,z0],[x+48,y+48,z1]]); ln([[x+48,y,z0],[x+48,y,z1]]); ln([[x,y+48,z0],[x,y+48,z1]]); });
+    text(g,[X,-3*H-A-44],'ゲストOSは無い',{fs:22,bold:true,anchor:'start',fill:'#cfd8e3'}); leader(g,[X-20,-3*H-A-52],[X-6,-3*H-A-52],SUB);
+    g=lv(svg,'w2',32,VMH); pill(g,[C,88],'軽い',{fs:28,stroke:VMH,fill:VMH,bg:'#173a35',hl:true});
+  }
+
+  var g2=document.getElementById('g2'), g7=document.getElementById('g7'), g13=document.getElementById('g13');
+  buildVM(g2); fitView([g2],8);
+  buildHV(g7); fitView([g7],4);
+  buildCT(g13); fitView([g13],4);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
