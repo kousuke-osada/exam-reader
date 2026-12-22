@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>起動とsystemd、停止、デスクトップ環境（LinuC 1.01 T4・T6・T7）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（LinuC 1.01 T4・T6・T7）の部品 ===== */
+  /* 色：systemd＝オレンジ、カーネル＝青、サービス・動作中＝緑、ディスプレイマネージャ＝紫 */
+  ul.terms li.pu b{color:var(--purple)}
+  .fsv text.mono,.iso text.mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw .9s ease-out var(--a) both}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .fsv.fit{width:100%}
+  .rel{position:relative}
+  /* 端末（ターミナル）の窓。.ty は steps() で1文字ずつ打たれる */
+  .term{background:#0a0f16;border:2px solid #3a4e6b;border-radius:12px;overflow:hidden;text-align:left}
+  .term .bar{height:28px;background:#223047;display:flex;align-items:center;gap:8px;padding:0 14px}
+  .term .bar i{width:11px;height:11px;border-radius:50%;background:#5a7090}
+  .term .tl{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace;font-size:24px;white-space:pre;word-break:normal;display:flex;align-items:center;padding:0 18px}
+  .term .pr{color:var(--green);opacity:0;white-space:pre}
+  .slide.active .term .pr{animation:show .2s var(--a) forwards}
+  .term .ty{display:inline-block;clip-path:inset(0 100% 0 0)}
+  .slide.active .term .ty{animation:typ var(--dr) var(--a) forwards}
+  @keyframes typ{to{clip-path:inset(0 0 0 0)}}
+  .term .out{opacity:0;color:#cfd8e3}
+  .slide.active .term .out{animation:show .3s var(--a) forwards}
+  .term .caret{display:inline-block;width:12px;height:24px;background:#cfd8e3;opacity:0}
+  .slide.active .term .caret{animation:caret 1.1s steps(1) var(--a) infinite}
+  @keyframes caret{0%{opacity:1}50%,100%{opacity:0}}
+  .term u{text-decoration:none;color:var(--c)}
+
+  /* 6・11. コマンドと意味の対応 */
+  .cmdl{display:flex;gap:22px}
+  .cmdl .term{flex:none}
+  .cmdl .lbs{flex:1;min-width:0;padding-top:30px}
+  .lb{display:flex;align-items:center;gap:14px;font-size:24px;font-weight:700}
+  .lb i{font-style:normal;flex:none;width:34px;height:4px;background:var(--c);position:relative}
+  .lb i::after{content:"";position:absolute;right:-6px;top:-7px;border:9px solid transparent;border-left:12px solid var(--c);border-right:0}
+  .lb b{color:var(--c);border:2px solid var(--c);border-radius:999px;padding:1px 18px;background:rgba(255,255,255,.03);white-space:nowrap}
+  .lb small{font-size:20px;color:var(--sub);white-space:nowrap}
+  .lb svg{flex:none}
+  .strip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 18px;font-size:22px;line-height:1.45;font-weight:700;margin-top:12px}
+  .strip.dec{display:flex;align-items:center;gap:26px;white-space:nowrap}
+  .strip.dec span b{font-family:Consolas,monospace;font-size:26px;color:var(--c);margin-right:10px}
+  .strip.dec .sep{width:2px;height:32px;background:#3a4e6b}
+
+  /* 8. status の要所 */
+  .bxh{border-radius:5px;padding:3px 2px;margin:0 1px 0 -2px;box-shadow:0 0 0 0 var(--c)}
+  .slide.active .bxh{animation:bxh .5s var(--h) forwards}
+  @keyframes bxh{to{box-shadow:0 0 0 2px var(--c);background:rgba(255,255,255,.1);color:#fff}}
+  .tag8{position:absolute;border:2px solid var(--c);color:var(--c);background:#131d2b;border-radius:10px;padding:4px 14px;font-size:22px;font-weight:700;white-space:nowrap;line-height:1.4}
+  .tag8::after{content:"";position:absolute;left:var(--l);border:9px solid transparent}
+  .tag8.dn::after{bottom:-13px;border-top:12px solid var(--c);border-bottom:0}
+  .tag8.up::after{top:-13px;border-bottom:12px solid var(--c);border-top:0}
+
+  /* 9. 3つの組み合わせ */
+  .c3{display:flex;gap:18px}
+  .cd9{flex:1;min-width:0;background:#131d2b;border:1px solid var(--line);border-top:6px solid var(--c);border-radius:12px;padding:14px 18px 14px}
+  .cd9 .k{display:flex;align-items:center;gap:10px;font-size:22px;color:var(--sub);font-weight:700;margin-bottom:12px}
+  .cd9 .k b{margin-left:auto;font-family:Consolas,monospace;font-size:24px;color:var(--v)}
+  .cd9 .tm9{display:flex;align-items:center;gap:8px;margin:18px 0}
+  .cd9 .tm9 div{flex:1;text-align:center;font-size:22px;font-weight:700;line-height:1.45;border-radius:9px;padding:10px 2px;border:2px solid var(--v);color:var(--v)}
+  .cd9 .tm9 div small{display:block;font-size:20px;color:var(--text)}
+  .cd9 .tm9 div.off{border-style:dashed}
+  .cd9 .tm9 em{font-style:normal;color:var(--sub);font-size:22px}
+  .cd9 p{font-size:24px;line-height:1.5;font-weight:700}
+
+  /* 区切りのスライド */
+  .dv{display:flex;gap:12px;margin-top:44px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+
+  /* 12. ターゲットのカード */
+  .c4{display:flex;gap:16px}
+  .cd12{flex:1;min-width:0;background:#131d2b;border:2px solid var(--c);border-radius:12px;padding:12px 10px 12px;text-align:center}
+  .cd12 h3{font-family:Consolas,monospace;font-size:25px;color:var(--c);margin:4px 0 8px}
+  .cd12 p{font-size:22px;line-height:1.35;font-weight:700;height:60px;display:flex;align-items:center;justify-content:center}
+  .cd12 .rl{display:flex;align-items:center;justify-content:center;gap:12px;font-size:20px;color:var(--sub);font-weight:700;margin-top:6px;perspective:400px}
+  .cd12 .rl b{width:52px;height:56px;border-radius:8px;background:var(--c);color:#0f1722;font-size:40px;line-height:56px;opacity:0}
+  .slide.active .cd12 .rl b{animation:flip .8s ease-out var(--a) both}
+  @keyframes flip{from{opacity:0;transform:rotateX(-90deg)}30%{opacity:1}to{opacity:1;transform:none}}
+
+  /* 13. CUI と GUI */
+  .c2{display:flex;gap:24px}
+  .c2>div{flex:1;min-width:0}
+  .cap{font-size:22px;font-weight:700;margin-bottom:8px} .cap b{font-size:30px;margin-right:12px}
+  .cap2{font-size:22px;font-weight:700;text-align:center;margin-top:8px}
+
+  /* 21. まとめ（5行） */
+  .s21 .sum14{gap:8px} .s21 .sm{padding:8px 14px;font-size:22px;gap:12px;white-space:nowrap} .s21 .sm i{width:36px;height:36px}
+  .s21 .nexts{margin-top:14px} .s21 .srcline{margin-top:12px}
+  /* 13. マウスの矢印：アイコンまで動いて押す */
+  .ptr13{transform:translate(420px,150px)}
+  .slide.active .ptr13{animation:ptr13 2s ease-in-out 9.4s both}
+  @keyframes ptr13{from{transform:translate(420px,150px)}to{transform:translate(44px,110px)}}
+  /* 19. 遠くのマシンから手元のPCへ飛ぶ画面・窓 */
+  .slide.active .a19{animation:a19 2.2s ease-in-out 4.4s both}
+  @keyframes a19{0%{opacity:0;transform:translate(495px,92px)}12%{opacity:1}92%{opacity:1}100%{opacity:0;transform:translate(1039px,92px)}}
+  .slide.active .b19{animation:b19 2.6s ease-in-out 18.8s both}
+  @keyframes b19{0%{opacity:0;transform:translate(532px,265px)}12%{opacity:1;transform:translate(532px,252px)}92%{opacity:1}100%{opacity:0;transform:translate(1039px,259px)}}
+  /* 20. 下で考えてから、答えの行へ飛ぶカード */
+  .cd20{opacity:0}
+  .slide.active .cd20{animation:cd20 2.8s ease-in-out var(--a) both}
+  @keyframes cd20{0%{opacity:0;transform:translate(var(--dx),var(--dy))}10%,64%{opacity:1;transform:translate(var(--dx),var(--dy))}100%{opacity:1;transform:none}}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1 ｜ 1.01 T4・T6・T7</div>
+    <h1 class="r" style="--d:.3s;font-size:56px">起動とsystemd、停止、デスクトップ環境</h1>
+    <p class="r" style="--d:.9s">電源ONからログイン画面、そして電源OFFまで</p>
+    <div class="chips" style="max-width:980px">
+      <div class="r" style="--d:1.6s">systemd</div><div class="r" style="--d:1.9s">systemctl</div>
+      <div class="r" style="--d:2.2s">start と enable</div><div class="r" style="--d:2.5s">shutdown</div>
+      <div class="r" style="--d:2.8s">ターゲット</div><div class="r" style="--d:3.1s">X Window System／Wayland</div>
+    </div>
+    <p class="src r" style="--d:3.8s">対応：LinuC_101_1.01_インストールと仮想化.md T4・T6・T7</p>
+  </section>
+
+  <!-- 2 起動の流れ（等角図） -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.01 T4 ｜ Step 1 起動の流れ</div>
+        <h1 class="r" style="--d:.3s">起動の流れ</h1>
+        <ul class="terms">
+          <li class="ib r" style="--d:5s"><b class="b">前半：カーネルを動かすまで</b><em>BIOS/UEFIがハードをチェックし、GRUBがカーネルを読み込む</em></li>
+          <li class="rb r" style="--d:17s"><b class="o">後半：使えるようになるまで</b><em>systemdが最初のプロセスになり、各種サービスとログイン画面が立ち上がる</em></li>
+        </ul>
+        <div class="why r" style="--d:27.4s"><span>ここがポイント</span>順番は「GRUB → カーネル → systemd」。systemdのPIDは1。</div>
+      </div>
+      <div class="slot"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="7段の階段。上から順に、電源ON、BIOS/UEFI（ハードのチェック）、ブートローダGRUB（カーネルを読み込む）、カーネル（Linuxの核）、systemd（最初のプロセス、PID=1）、各種サービス起動、ログイン画面のブロックが、点が届くたびに光る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 systemd -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.01 T4 ｜ Step 2 systemdとは</div>
+        <h1 class="r" style="--d:.3s">systemd：すべてのサービスを管理する親分</h1>
+        <ul class="terms">
+          <li class="rb r" style="--d:2s"><b class="o">一番最初に起動するプロセス</b><em>だから PID は 1</em></li>
+          <li class="ok r" style="--d:6s"><b class="g">各種サービスの起動・停止を担当</b><em>Webサーバーやネットワークなど</em></li>
+        </ul>
+        <div class="why r" style="--d:21s"><span>ここがポイント</span>読み方は「システムディー」。起動後、他のすべてのサービスを管理する。</div>
+      </div>
+      <div class="slot">
+    <svg class="fsv fit r" style="--d:.6s" viewBox="0 0 722 500" height="500" xmlns="http://www.w3.org/2000/svg" aria-label="一番上にsystemd（PID 1、親分）。下へ伸びた線の先に、sshd、httpd、crond、ネットワークのサービスが1つずつ現れて起動中になる。途中でhttpdが停止し、また起動する">
+      <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker></defs>
+      <g class="ap" style="--a:1.2s"><rect class="" style="" x="191" y="24" width="340" height="112" rx="16" fill="#3a2a12" stroke="#ff9900" stroke-width="3.5" /><text class="mono" style="fill:#ff9900" x="361" y="76" font-size="40" font-weight="700" text-anchor="middle">systemd</text><text class="" style="" x="361" y="114" font-size="24" font-weight="700" text-anchor="middle">PID 1 ＝ 親分</text></g>
+      <g class="ap" style="--a:5.6s"><path d="M361,136 V232 M82,232 H640" fill="none" stroke="#5a7090" stroke-width="3.5"/><rect class="" style="" x="272" y="164" width="178" height="42" rx="21" fill="#0f1722" stroke="#5a7090" stroke-width="2" /><text class="" style="" x="361" y="193" font-size="22" font-weight="700" text-anchor="middle">起動・停止</text></g>
+      <g class="ap" style="--a:6.4s"><path d="M82,232 V304" stroke="#3ecf8e" stroke-width="3.5" marker-end="url(#ah3)"/></g>
+      <circle class="dot" r="8" style="fill:#3ecf8e" data-path="361,136 361,232 82,232 82,304" data-anim="1s ease-in-out 6.0s 1"/>
+      <g class="pop" style="--a:6.800000000000001s"><rect class="" style="" x="2" y="310" width="160" height="112" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="3" /><text class="mono" style="" x="82" y="356" font-size="28" font-weight="700" text-anchor="middle">sshd</text><circle cx="40" cy="391" r="8" fill="#3ecf8e"/><text class="" style="fill:#3ecf8e" x="56" y="398" font-size="20" font-weight="700" text-anchor="start">起動中</text></g>
+      <g class="ap" style="--a:8.2s"><path d="M268,232 V304" stroke="#3ecf8e" stroke-width="3.5" marker-end="url(#ah3)"/></g>
+      <circle class="dot" r="8" style="fill:#3ecf8e" data-path="361,136 361,232 268,232 268,304" data-anim="1s ease-in-out 7.8s 1"/>
+      <g class="pop" style="--a:8.6s"><rect class="" style="" x="188" y="310" width="160" height="112" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="3" /><text class="mono" style="" x="268" y="356" font-size="28" font-weight="700" text-anchor="middle">httpd</text><circle cx="226" cy="391" r="8" fill="#3ecf8e"/><text class="" style="fill:#3ecf8e" x="242" y="398" font-size="20" font-weight="700" text-anchor="start">起動中</text></g>
+      <g class="ap" style="--a:10s"><path d="M454,232 V304" stroke="#3ecf8e" stroke-width="3.5" marker-end="url(#ah3)"/></g>
+      <circle class="dot" r="8" style="fill:#3ecf8e" data-path="361,136 361,232 454,232 454,304" data-anim="1s ease-in-out 9.6s 1"/>
+      <g class="pop" style="--a:10.4s"><rect class="" style="" x="374" y="310" width="160" height="112" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="3" /><text class="mono" style="" x="454" y="356" font-size="28" font-weight="700" text-anchor="middle">crond</text><circle cx="412" cy="391" r="8" fill="#3ecf8e"/><text class="" style="fill:#3ecf8e" x="428" y="398" font-size="20" font-weight="700" text-anchor="start">起動中</text></g>
+      <g class="ap" style="--a:11.8s"><path d="M640,232 V304" stroke="#3ecf8e" stroke-width="3.5" marker-end="url(#ah3)"/></g>
+      <circle class="dot" r="8" style="fill:#3ecf8e" data-path="361,136 361,232 640,232 640,304" data-anim="1s ease-in-out 11.4s 1"/>
+      <g class="pop" style="--a:12.200000000000001s"><rect class="" style="" x="560" y="310" width="160" height="112" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="3" /><text class="" style="" x="640" y="356" font-size="22" font-weight="700" text-anchor="middle">ネットワーク</text><circle cx="598" cy="391" r="8" fill="#3ecf8e"/><text class="" style="fill:#3ecf8e" x="614" y="398" font-size="20" font-weight="700" text-anchor="start">起動中</text></g>
+      <circle class="dot" r="8" style="fill:#ff5d5d" data-path="361,136 361,232 268,232 268,304" data-anim="1s ease-in-out 14s 1"/>
+      <g class="aph" style="--a:15s;--z:17.8s"><rect class="" style="" x="188" y="310" width="160" height="112" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3" /><text class="mono" style="" x="268" y="356" font-size="28" font-weight="700" text-anchor="middle">httpd</text><circle cx="236" cy="391" r="8" fill="#ff5d5d"/><text class="" style="fill:#ff8a8a" x="252" y="398" font-size="20" font-weight="700" text-anchor="start">停止</text></g>
+      <circle class="dot" r="8" style="fill:#3ecf8e" data-path="361,136 361,232 268,232 268,304" data-anim="1s ease-in-out 16.9s 1"/>
+      <g class="ap" style="--a:12.6s"><path d="M4,440 V452 H718 V440" fill="none" stroke="#9fb0c6" stroke-width="2.5"/><text class="" style="fill:#9fb0c6" x="361" y="486" font-size="22" font-weight="700" text-anchor="middle">各種サービス（例）</text></g>
+    </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 デーモンとサービス -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.01 T4 ｜ Step 2 Point</div>
+    <h1 class="r h1s" style="--d:.3s">デーモンとサービス</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="左：普通のコマンドのlsは、起動して結果を表示すると終了する。右：デーモンは画面を持たず、ずっと待機し、要求が来るたびに応え続ける。下：sshd・httpd・crond・systemdの末尾のdはdaemonのd。sshdをsshd.serviceという枠で包んだものがサービス">
+      <defs><marker id="ah4w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffffff"/></marker><marker id="ah4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker></defs>
+      <g class="ap" style="--a:0.8s"><rect class="" style="" x="0" y="0" width="556" height="190" rx="14" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5" /><text class="" style="" x="20" y="36" font-size="26" font-weight="700" text-anchor="start">普通のコマンド</text><text class="" style="fill:#9fb0c6" x="536" y="36" font-size="20" font-weight="700" text-anchor="end">結果を出して終わる</text></g>
+      <g class="ap" style="--a:1.4s"><rect class="" style="" x="20" y="56" width="150" height="112" rx="8" fill="#0a0f16" stroke="#3a4e6b" stroke-width="2" /><path d="M20,74 V64 a8,8 0 0 1 8,-8 H162 a8,8 0 0 1 8,8 V74 Z" fill="#223047"/><text class="mono" style="fill:#3ecf8e" x="36" y="106" font-size="24" font-weight="700" text-anchor="start">$</text></g>
+      <text class="mono ap" style="--a:2s;" x="62" y="106" font-size="24" font-weight="700" text-anchor="start">l</text>
+      <text class="mono ap" style="--a:2.3s;" x="76" y="106" font-size="24" font-weight="700" text-anchor="start">s</text>
+      <text class="ap" style="--a:3.4s;fill:#cfd8e3" x="36" y="144" font-size="20" font-weight="700" text-anchor="start">結果を表示</text>
+      <g class="ap" style="--a:1.4s"><rect class="" style="" x="200" y="92" width="336" height="34" rx="17" fill="#0f1722" stroke="#3a4e6b" stroke-width="1.5" /></g>
+      <rect class="grx" style="--a:2.6s;animation-duration:1.8s;animation-timing-function:linear" x="200" y="92" width="150" height="34" rx="17" fill="#4da3ff" stroke="none" stroke-width="0" />
+      <text class="ap" style="--a:2.6s;fill:#9fb0c6" x="200" y="152" font-size="20" font-weight="700" text-anchor="start">起動</text>
+      <g class="ap" style="--a:4.5s"><rect x="352" y="84" width="8" height="50" rx="3" fill="#ffffff"/><text class="" style="" x="374" y="116" font-size="22" font-weight="700" text-anchor="start">終了</text></g>
+      <g class="ap" style="--a:6.6s"><rect class="" style="" x="596" y="0" width="556" height="190" rx="14" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5" /><text class="" style="fill:#3ecf8e" x="616" y="36" font-size="26" font-weight="700" text-anchor="start">デーモン</text><text class="" style="fill:#9fb0c6" x="1132" y="36" font-size="20" font-weight="700" text-anchor="end">画面（端末）を持たず、裏で常駐</text></g>
+      <g class="ap" style="--a:7s"><rect class="" style="" x="616" y="66" width="516" height="34" rx="17" fill="#0f1722" stroke="#3a4e6b" stroke-width="1.5" /></g>
+      <rect class="grx" style="--a:7.4s;animation-duration:6s;animation-timing-function:linear" x="616" y="66" width="516" height="34" rx="17" fill="#3ecf8e" stroke="none" stroke-width="0" />
+      <g class="ap" style="--a:8.4s"><path class="mch" d="M812,83 H1116" stroke="#0f1722" stroke-width="4" fill="none" opacity=".55"/><text class="" style="fill:#0f1722" x="636" y="91" font-size="20" font-weight="700" text-anchor="start">ずっと待機し続ける</text></g>
+      <g class="ap" style="--a:9.0s"><path d="M800,172 V106" stroke="#fff" stroke-width="2.5" marker-end="url(#ah4w)"/><path d="M832,102 V168" stroke="#3ecf8e" stroke-width="2.5" marker-end="url(#ah4g)"/></g>
+      <circle class="dot" r="7" style="fill:#fff" data-path="800,176 800,104" data-anim="3.6s ease-in-out 9.4s infinite" data-b="40" data-fade="occ"/>
+      <circle class="dot" r="7" style="fill:#3ecf8e" data-path="832,104 832,176" data-anim="3.6s ease-in-out 10.8s infinite" data-b="40" data-fade="occ"/>
+      <g class="ap" style="--a:10.2s"><path d="M930,172 V106" stroke="#fff" stroke-width="2.5" marker-end="url(#ah4w)"/><path d="M962,102 V168" stroke="#3ecf8e" stroke-width="2.5" marker-end="url(#ah4g)"/></g>
+      <circle class="dot" r="7" style="fill:#fff" data-path="930,176 930,104" data-anim="3.6s ease-in-out 10.6s infinite" data-b="40" data-fade="occ"/>
+      <circle class="dot" r="7" style="fill:#3ecf8e" data-path="962,104 962,176" data-anim="3.6s ease-in-out 12.0s infinite" data-b="40" data-fade="occ"/>
+      <g class="ap" style="--a:11.4s"><path d="M1060,172 V106" stroke="#fff" stroke-width="2.5" marker-end="url(#ah4w)"/><path d="M1092,102 V168" stroke="#3ecf8e" stroke-width="2.5" marker-end="url(#ah4g)"/></g>
+      <circle class="dot" r="7" style="fill:#fff" data-path="1060,176 1060,104" data-anim="3.6s ease-in-out 11.8s infinite" data-b="40" data-fade="occ"/>
+      <circle class="dot" r="7" style="fill:#3ecf8e" data-path="1092,104 1092,176" data-anim="3.6s ease-in-out 13.2s infinite" data-b="40" data-fade="occ"/>
+      <text class="ap" style="--a:9s;fill:#ffffff" x="782" y="150" font-size="20" font-weight="700" text-anchor="end">要求が来たら</text>
+      <text class="ap" style="--a:10.4s;fill:#3ecf8e" x="782" y="176" font-size="20" font-weight="700" text-anchor="end">応え続ける</text>
+      <g class="ap" style="--a:14s"><rect class="" style="" x="0" y="204" width="556" height="136" rx="14" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5" /><text class="" style="" x="20" y="238" font-size="22" font-weight="700" text-anchor="start">名前の末尾の <tspan style="fill:#ff9900;font-size:28px">d</tspan> ＝ daemon の d</text></g>
+      <g class="pop" style="--a:14.8s"><rect class="" style="" x="20" y="262" width="104" height="54" rx="27" fill="#172233" stroke="#5a7090" stroke-width="2" /><text class="mono" style="" x="72.0" y="297" font-size="26" font-weight="700" text-anchor="middle">ssh<tspan style="fill:#ff9900">d</tspan></text></g>
+      <g class="pop" style="--a:15.4s"><rect class="" style="" x="134" y="262" width="118" height="54" rx="27" fill="#172233" stroke="#5a7090" stroke-width="2" /><text class="mono" style="" x="193.0" y="297" font-size="26" font-weight="700" text-anchor="middle">http<tspan style="fill:#ff9900">d</tspan></text></g>
+      <g class="pop" style="--a:16.0s"><rect class="" style="" x="262" y="262" width="118" height="54" rx="27" fill="#172233" stroke="#5a7090" stroke-width="2" /><text class="mono" style="" x="321.0" y="297" font-size="26" font-weight="700" text-anchor="middle">cron<tspan style="fill:#ff9900">d</tspan></text></g>
+      <g class="pop" style="--a:16.6s"><rect class="" style="" x="390" y="262" width="146" height="54" rx="27" fill="#172233" stroke="#5a7090" stroke-width="2" /><text class="mono" style="" x="463.0" y="297" font-size="26" font-weight="700" text-anchor="middle">system<tspan style="fill:#ff9900">d</tspan></text></g>
+      <g class="ap" style="--a:19s"><rect class="" style="" x="596" y="204" width="556" height="136" rx="14" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5" /></g>
+      <g class="ap" style="--a:19.4s"><rect class="" style="" x="632" y="264" width="106" height="48" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5" /><text class="mono" style="" x="685" y="296" font-size="26" font-weight="700" text-anchor="middle">sshd</text></g>
+      <g class="pop" style="--a:21s"><rect class="" style="" x="614" y="224" width="170" height="102" rx="10" fill="rgba(255,153,0,.1)" stroke="#ff9900" stroke-width="3" stroke-dasharray="8 5"/><text class="mono" style="fill:#ff9900" x="699" y="250" font-size="22" font-weight="700" text-anchor="middle">sshd.service</text></g>
+      <g class="ap" style="--a:22.6s"><text class="" style="fill:#ff9900" x="804" y="238" font-size="24" font-weight="700" text-anchor="start">サービス</text><text class="" style="" x="804" y="270" font-size="22" font-weight="700" text-anchor="start">＝デーモンをsystemdが起動・</text><text class="" style="" x="804" y="300" font-size="22" font-weight="700" text-anchor="start">停止・監視できる管理単位</text><text class="" style="" x="804" y="330" font-size="22" font-weight="700" text-anchor="start">として登録したもの</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:26s"><span>ここがポイント</span>裏で動き続けるプログラムがデーモン。それをsystemdの管理単位に包んだものがサービス。</div>
+  </section>
+
+  <!-- 5 カーネルとsystemd -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.01 T4 ｜ Step 2 Point</div>
+    <h1 class="r h1s" style="--d:.3s">カーネルとsystemdは別の層</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 266" height="266" xmlns="http://www.w3.org/2000/svg" aria-label="下にカーネルの層（実行部隊：プロセス管理・メモリ管理・デバイス管理）、上にユーザー空間の層（systemd、司令塔：何を・いつ起動するか決める）。systemdから下のカーネルへ、システムコールで依頼の矢印が流れる">
+      <defs><marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker></defs>
+      <g class="ap" style="--a:1s"><rect class="" style="" x="0" y="164" width="1152" height="100" rx="14" fill="rgba(77,163,255,.1)" stroke="#4da3ff" stroke-width="2.5" /><text class="" style="fill:#4da3ff" x="24" y="206" font-size="28" font-weight="700" text-anchor="start">カーネル</text><text class="" style="" x="24" y="240" font-size="22" font-weight="700" text-anchor="start">実行部隊</text></g>
+      <g class="pop" style="--a:2.0s"><rect class="" style="" x="330" y="186" width="250" height="56" rx="10" fill="#16263a" stroke="#9cccff" stroke-width="2" /><text class="" style="" x="455" y="222" font-size="24" font-weight="700" text-anchor="middle">プロセス管理</text></g>
+      <g class="pop" style="--a:2.9s"><rect class="" style="" x="600" y="186" width="250" height="56" rx="10" fill="#16263a" stroke="#9cccff" stroke-width="2" /><text class="" style="" x="725" y="222" font-size="24" font-weight="700" text-anchor="middle">メモリ管理</text></g>
+      <g class="pop" style="--a:3.8s"><rect class="" style="" x="870" y="186" width="250" height="56" rx="10" fill="#16263a" stroke="#9cccff" stroke-width="2" /><text class="" style="" x="995" y="222" font-size="24" font-weight="700" text-anchor="middle">デバイス管理</text></g>
+      <g class="ap" style="--a:6.4s"><rect class="" style="" x="0" y="0" width="1152" height="100" rx="14" fill="rgba(255,153,0,.08)" stroke="#ff9900" stroke-width="2.5" /><text class="" style="fill:#ff9900" x="24" y="42" font-size="28" font-weight="700" text-anchor="start">ユーザー空間</text><text class="" style="" x="24" y="76" font-size="22" font-weight="700" text-anchor="start">司令塔</text></g>
+      <g class="pop" style="--a:7.4s"><rect class="" style="" x="330" y="22" width="250" height="56" rx="10" fill="#3a2a12" stroke="#ff9900" stroke-width="3" /><text class="mono" style="" x="455" y="59" font-size="28" font-weight="700" text-anchor="middle">systemd</text></g>
+      <text class="ap" style="--a:9s;" x="604" y="58" font-size="24" font-weight="700" text-anchor="start">何を・いつ起動するか決める</text>
+      <g class="ap" style="--a:12s"><path d="M455,82 V178" stroke="#ff9900" stroke-width="4" marker-end="url(#ah5)"/></g>
+      <circle class="dot" r="8" style="fill:#fff" data-path="455,84 455,176" data-anim="1.4s linear 12.4s infinite"/>
+      <circle class="dot" r="8" style="fill:#fff" data-path="455,84 455,176" data-anim="1.4s linear 13.1s infinite"/>
+      <g class="ap" style="--a:12.8s"><rect class="" style="" x="484" y="112" width="270" height="40" rx="20" fill="#0f1722" stroke="#ff9900" stroke-width="2" /><text class="" style="fill:#ffd27a" x="619" y="139" font-size="22" font-weight="700" text-anchor="middle">システムコールで依頼</text></g>
+    </svg>
+    <div class="strip r" style="--d:17s">だから起動順序は必ず「<b class="b">カーネル</b> → <b class="o">systemd</b>」になる</div>
+    <div class="why w14 r" style="--d:20.4s"><span>ここがポイント</span>systemdも1つのプロセス。実行基盤のカーネルが先に動いていなければ、存在できない。</div>
+  </section>
+
+  <!-- 6 systemctl -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.01 T4 ｜ Step 3 systemctlコマンド</div>
+    <h1 class="r h1s" style="--d:.3s">systemctl：サービスを操作する（最頻出）</h1>
+    <div class="cmdl"><div class="term r" style="--d:.6s;width:560px"><div class="bar"><i></i><i></i><i></i></div><div style="padding:6px 0">
+      <div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:0.8s">$ </span><span class="ty" style="--a:1.2s;--dr:1.5s;animation-timing-function:steps(21)">systemctl <u style="--c:#3ecf8e">start</u> サービス名</span></div>
+      <div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:4.6s">$ </span><span class="ty" style="--a:5s;--dr:1.4s;animation-timing-function:steps(20)">systemctl <u style="--c:#ff5d5d">stop</u> サービス名</span></div>
+      <div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:8.4s">$ </span><span class="ty" style="--a:8.8s;--dr:1.6s;animation-timing-function:steps(23)">systemctl <u style="--c:#4da3ff">restart</u> サービス名</span></div>
+      <div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:12.2s">$ </span><span class="ty" style="--a:12.6s;--dr:1.6s;animation-timing-function:steps(22)">systemctl <u style="--c:#ffd27a">status</u> サービス名</span></div>
+      <div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:16.0s">$ </span><span class="ty" style="--a:16.4s;--dr:1.6s;animation-timing-function:steps(22)">systemctl <u style="--c:#ff9900">enable</u> サービス名</span></div>
+      <div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:20.8s">$ </span><span class="ty" style="--a:21.2s;--dr:1.6s;animation-timing-function:steps(23)">systemctl <u style="--c:#9fb0c6">disable</u> サービス名</span></div>
+    </div></div><div class="lbs" style="padding-top:36px">
+      <div class="lb r" style="height:50px;--c:#3ecf8e;--d:3.2s"><i></i><b>起動</b></div>
+      <div class="lb r" style="height:50px;--c:#ff5d5d;--d:7s"><i></i><b>停止</b></div>
+      <div class="lb r" style="height:50px;--c:#4da3ff;--d:10.8s"><i></i><b>再起動</b></div>
+      <div class="lb r" style="height:50px;--c:#ffd27a;--d:14.6s"><i></i><b>状態確認</b></div>
+      <div class="lb r" style="height:50px;--c:#ff9900;--d:18.4s"><i></i><b>自動起動ON</b><small>次回起動時から有効</small></div>
+      <div class="lb r" style="height:50px;--c:#9fb0c6;--d:23.2s"><i></i><b>自動起動OFF</b></div>
+    </div></div>
+    <div class="why w14 r" style="--d:26s"><span>ここがポイント</span>形はいつも「systemctl ＋ したいこと ＋ サービス名」。真ん中の1語だけが変わる。</div>
+  </section>
+
+  <!-- 7 start と enable -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.01 T4 ｜ Step 3 試験の鉄則</div>
+    <h1 class="r h1s" style="--d:.3s">start は今、enable は次回から</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="横の時間軸の真ん中に再起動の印。1行目 systemctl start httpd は、今すぐ起動するが再起動の後は止まったまま。2行目 systemctl enable httpd は、今は何も起きず再起動の後に自動で立ち上がる。3行目は両方を実行した場合で、今も再起動の後も動く">
+      <defs><marker id="ah7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+      <g class="ap" style="--a:0.8s"><text class="" style="" x="566.0" y="28" font-size="26" font-weight="700" text-anchor="middle">今</text><text class="" style="" x="973.0" y="28" font-size="26" font-weight="700" text-anchor="middle">次回以降</text><path d="M390,46 H1148" stroke="#9fb0c6" stroke-width="2.5" marker-end="url(#ah7)"/></g>
+      <g class="ap" style="--a:1.4s"><path d="M770,54 V336" stroke="#ff8a8a" stroke-width="3" stroke-dasharray="8 6"/><rect class="" style="" x="712" y="4" width="116" height="38" rx="19" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2" /><text class="" style="fill:#ffb3b3" x="770" y="31" font-size="22" font-weight="700" text-anchor="middle">再起動</text></g>
+      <g class="ap" style="--a:2.4s"><rect class="" style="" x="0" y="62" width="366" height="84" rx="10" fill="#0a0f16" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="" x="18" y="113" font-size="24" font-weight="700" text-anchor="start"><tspan style="fill:#3ecf8e">$</tspan> systemctl <tspan style="fill:#3ecf8e">start</tspan> httpd</text></g>
+      <rect class="grx" style="--a:3.8s;animation-duration:1.8s;animation-timing-function:linear" x="390" y="78" width="368" height="52" rx="12" fill="#3ecf8e" stroke="none" stroke-width="0" />
+      <text class="ap" style="--a:5.199999999999999s;fill:#0f1722" x="574.0" y="112" font-size="22" font-weight="700" text-anchor="middle">今すぐ起動</text>
+      <g class="ap" style="--a:6.4s"><rect class="" style="" x="782" y="78" width="366" height="52" rx="12" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="8 6"/><text class="" style="fill:#9fb0c6" x="965.0" y="112" font-size="22" font-weight="700" text-anchor="middle">止まったまま</text></g>
+      <g class="ap" style="--a:10.4s"><rect class="" style="" x="0" y="156" width="366" height="84" rx="10" fill="#0a0f16" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="" x="18" y="207" font-size="24" font-weight="700" text-anchor="start"><tspan style="fill:#3ecf8e">$</tspan> systemctl <tspan style="fill:#ff9900">enable</tspan> httpd</text></g>
+      <g class="ap" style="--a:11.8s"><rect class="" style="" x="390" y="172" width="368" height="52" rx="12" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="8 6"/><text class="" style="fill:#9fb0c6" x="574.0" y="206" font-size="22" font-weight="700" text-anchor="middle">今は何も起きない</text></g>
+      <rect class="grx" style="--a:14.4s;animation-duration:1.8s;animation-timing-function:linear" x="782" y="172" width="366" height="52" rx="12" fill="#ff9900" stroke="none" stroke-width="0" />
+      <text class="ap" style="--a:15.8s;fill:#0f1722" x="965.0" y="206" font-size="22" font-weight="700" text-anchor="middle">自動で立ち上がる</text>
+      <g class="ap" style="--a:18.4s"><rect class="" style="" x="0" y="250" width="366" height="84" rx="10" fill="#0a0f16" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="" x="18" y="285" font-size="24" font-weight="700" text-anchor="start"><tspan style="fill:#3ecf8e">$</tspan> systemctl <tspan style="fill:#3ecf8e">start</tspan> httpd</text><text class="mono" style="" x="18" y="317" font-size="24" font-weight="700" text-anchor="start"><tspan style="fill:#3ecf8e">$</tspan> systemctl <tspan style="fill:#ff9900">enable</tspan> httpd</text></g>
+      <rect class="grx" style="--a:19.799999999999997s;animation-duration:1.8s;animation-timing-function:linear" x="390" y="266" width="368" height="52" rx="12" fill="#3ecf8e" stroke="none" stroke-width="0" />
+      <text class="ap" style="--a:21.199999999999996s;fill:#0f1722" x="574.0" y="300" font-size="22" font-weight="700" text-anchor="middle">今すぐ起動</text>
+      <rect class="grx" style="--a:22.4s;animation-duration:1.8s;animation-timing-function:linear" x="782" y="266" width="366" height="52" rx="12" fill="#ff9900" stroke="none" stroke-width="0" />
+      <text class="ap" style="--a:23.799999999999997s;fill:#0f1722" x="965.0" y="300" font-size="22" font-weight="700" text-anchor="middle">自動で立ち上がる</text>
+      <circle class="dot" r="8" style="fill:#fff" data-path="390,46 770,46 1148,46" data-anim="6s linear 2.6s 1"/>
+      <circle class="dot" r="8" style="fill:#fff" data-path="390,46 770,46 1148,46" data-anim="6s linear 10.6s 1"/>
+      <circle class="dot" r="8" style="fill:#fff" data-path="390,46 770,46 1148,46" data-anim="6s linear 18.6s 1"/>
+    </svg>
+    <div class="why w14 r" style="--d:26s"><span>試験の鉄則</span>start（今起動する）と enable（次回から自動起動）の違いが頻出。「今」と「次回以降」は別物。</div>
+  </section>
+
+  <!-- 8 status の読み方 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.01 T4 ｜ Step 4 実際に試す</div>
+    <h1 class="r h1s" style="--d:.3s">systemctl status の読み方</h1>
+    <div class="rel"><div class="term r" style="--d:.6s"><div class="bar"><i></i><i></i><i></i></div><div style="padding:8px 0 12px">
+      <div class="tl" style="height:54px;font-size:22px"><span class="pr" style="--a:1.0s">$ </span><span class="ty" style="--a:1.4s;--dr:1.5s;animation-timing-function:steps(21)">systemctl status sshd</span></div>
+      <div class="tl" style="height:54px;font-size:22px"><span class="out" style="--a:4s"><span style="color:#3ecf8e">●</span> sshd.service - OpenSSH server daemon</span></div>
+      <div class="tl" style="height:54px;font-size:22px"><span class="out" style="--a:4.6s">     Loaded: loaded (/usr/lib/systemd/system/sshd.service; <span class="bxh" style="--c:#ff9900;--h:9s">enabled</span>; preset: enabled)</span></div>
+      <div class="tl" style="height:54px;font-size:22px"><span class="out" style="--a:5.2s">     Active: <span class="bxh" style="--c:#3ecf8e;--h:17s">active (running)</span> since Fri 2026-08-07 09:00:12 JST; 1 day 2h ago</span></div>
+      <div class="tl" style="height:54px;font-size:22px"><span class="out" style="--a:5.8s">   Main PID: 412 (sshd)</span></div>
+    </div></div>
+      <div class="tag8 dn r" style="--c:#ff9900;--d:10s;--l:200px;left:532px;top:95px">enable の結果＝次回起動時から自動で立ち上がるか</div>
+      <div class="tag8 up r" style="--c:#3ecf8e;--d:18s;--l:24px;left:310px;top:262px">start の結果＝今動いているか</div>
+    </div>
+    <div class="why w14 r" style="--d:26s"><span>ここがポイント</span><b class="o">Loaded</b> 行の enabled／disabled … 次回以降の自動起動設定<br><b class="g">Active</b> 行の active (running)／inactive (dead) … 今の稼働状態</div>
+  </section>
+
+  <!-- 9 2つは独立 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.01 T4 ｜ Step 4 状態の組み合わせ</div>
+    <h1 class="r h1s" style="--d:.3s">2つは独立している</h1>
+    <div class="c3">
+      <div class="cd9 r" style="--c:#3ecf8e;--d:1s">
+        <div class="k r" style="--v:#3ecf8e;--d:1.6s">次回から<b>enabled</b></div>
+        <div class="k r" style="--v:#3ecf8e;--d:2.2s">今<b>active (running)</b></div>
+        <div class="tm9 r" style="--d:3s"><div class="" style="--v:#3ecf8e"><small>今</small>動いている</div><em>→</em><div class="" style="--v:#3ecf8e"><small>再起動後</small>自動で起動</div></div>
+        <p class="r" style="--d:4s">自動起動ONで、今も動いている（正常運用の状態）</p>
+      </div>
+      <div class="cd9 r" style="--c:#ffd27a;--d:7s">
+        <div class="k r" style="--v:#9fb0c6;--d:7.6s">次回から<b>disabled</b></div>
+        <div class="k r" style="--v:#3ecf8e;--d:8.2s">今<b>active (running)</b></div>
+        <div class="tm9 r" style="--d:9s"><div class="" style="--v:#3ecf8e"><small>今</small>動いている</div><em>→</em><div class="off" style="--v:#9fb0c6"><small>再起動後</small>起動しない</div></div>
+        <p class="r" style="--d:10s">今は動いているが、再起動すると<span class="nw">立ち上がってこない</span></p>
+      </div>
+      <div class="cd9 r" style="--c:#ff9900;--d:13s">
+        <div class="k r" style="--v:#3ecf8e;--d:13.6s">次回から<b>enabled</b></div>
+        <div class="k r" style="--v:#9fb0c6;--d:14.2s">今<b>inactive (dead)</b></div>
+        <div class="tm9 r" style="--d:15s"><div class="off" style="--v:#9fb0c6"><small>今</small>止まっている</div><em>→</em><div class="" style="--v:#3ecf8e"><small>再起動後</small>自動で起動</div></div>
+        <p class="r" style="--d:16s">自動起動の設定はあるが、今は止まっている</p>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:20s"><span>試験の鉄則</span>enabled／disabled と active／inactive は独立している。片方だけ設定して安心しない。</div>
+  </section>
+
+  <!-- 10 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">LinuC レベル1 ｜ 1.01</div>
+    <h1 class="r" style="--d:.2s;font-size:64px">T6 システムの起動と停止</h1>
+    <p class="r" style="--d:.7s">shutdown と、動作モード（ターゲット）</p>
+    <div class="dv r" style="--d:1.2s"><div class="">T4 起動とsystemd</div><div class="on">T6 起動と停止</div><div class="">T7 デスクトップ環境</div></div>
+  </section>
+
+  <!-- 11 停止・再起動 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.01 T6 ｜ Step 1 停止・再起動コマンド</div>
+    <h1 class="r h1s" style="--d:.3s">停止・再起動のコマンド</h1>
+    <div class="cmdl"><div class="term r" style="--d:.6s;width:480px"><div class="bar"><i></i><i></i><i></i></div><div style="padding:3px 0">
+      <div class="tl" style="height:44px;font-size:26px"><span class="pr" style="--a:0.8s">$ </span><span class="ty" style="--a:1.2s;--dr:1.2s;animation-timing-function:steps(15)">shutdown <u style="--c:#ff5d5d">-h</u> <u style="--c:#ffd27a">now</u></span></div>
+      <div class="tl" style="height:44px;font-size:26px"><span class="pr" style="--a:4.8s">$ </span><span class="ty" style="--a:5.2s;--dr:1.2s;animation-timing-function:steps(15)">shutdown <u style="--c:#4da3ff">-r</u> <u style="--c:#ffd27a">now</u></span></div>
+      <div class="tl" style="height:44px;font-size:26px"><span class="pr" style="--a:8.8s">$ </span><span class="ty" style="--a:9.2s;--dr:1.2s;animation-timing-function:steps(15)">shutdown <u style="--c:#ff5d5d">-h</u> <u style="--c:#ffd27a">+10</u></span></div>
+      <div class="tl" style="height:44px;font-size:26px"><span class="pr" style="--a:12.8s">$ </span><span class="ty" style="--a:13.2s;--dr:0.5s;animation-timing-function:steps(6)">reboot</span></div>
+      <div class="tl" style="height:44px;font-size:26px"><span class="pr" style="--a:16.0s">$ </span><span class="ty" style="--a:16.4s;--dr:0.7s;animation-timing-function:steps(8)">poweroff</span></div>
+    </div></div><div class="lbs" style="padding-top:33px">
+      <div class="lb r" style="height:44px;--c:#ff8a8a;--d:2.8s"><i></i><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#ff8a8a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12,11 A13,13 0 1 0 28,11"/><path d="M20,5 V19"/></svg><span>今すぐ停止して電源を切る</span></div>
+      <div class="lb r" style="height:44px;--c:#4da3ff;--d:6.800000000000001s"><i></i><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M31,12 A14,14 0 1 0 34,22"/><path d="M33,4 V13 H24"/></svg><span>今すぐ再起動</span></div>
+      <div class="lb r" style="height:44px;--c:#ffd27a;--d:10.799999999999999s"><i></i><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#ffd27a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="20" cy="20" r="14"/><path d="M20,11 V20 L27,24"/></svg><span>10分後に電源を切る</span></div>
+      <div class="lb r" style="height:44px;--c:#4da3ff;--d:14.799999999999999s"><i></i><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M31,12 A14,14 0 1 0 34,22"/><path d="M33,4 V13 H24"/></svg><span>再起動</span></div>
+      <div class="lb r" style="height:44px;--c:#ff8a8a;--d:18.0s"><i></i><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#ff8a8a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12,11 A13,13 0 1 0 28,11"/><path d="M20,5 V19"/></svg><span>電源を切る</span></div>
+    </div></div>
+    <div class="strip dec r" style="--d:20.4s"><span class="r" style="--c:#ff8a8a;--d:20.8s"><b>-h</b>停止して電源を切る</span><span class="r" style="--c:#4da3ff;--d:22s"><b>-r</b>再起動</span><i class="sep"></i><span class="r" style="--c:#ffd27a;--d:23.4s"><b>now</b>即時</span><span class="r" style="--c:#ffd27a;--d:24.6s"><b>+分</b>予約</span></div>
+    <div class="why w14 r" style="--d:27.4s"><span>試験の鉄則</span>-h（停止して電源を切る）と -r（reboot＝再起動）の違い。now は即時、+分 は予約。</div>
+  </section>
+
+  <!-- 12 ターゲット -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.01 T6 ｜ Step 2 ターゲット（旧ランレベル）</div>
+    <h1 class="r h1s" style="--d:.3s">ターゲット：システムの動作モード</h1>
+    <div class="c4">
+      <div class="cd12 r" style="--c:#ff8a8a;--d:1s"><svg width="60" height="60" viewBox="0 0 40 40" fill="none" stroke="#ff8a8a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12,11 A13,13 0 1 0 28,11"/><path d="M20,5 V19"/></svg><h3>poweroff.target</h3><p><span>停止</span></p><div class="rl">旧ランレベル<b style="--a:2.8s">0</b></div></div>
+      <div class="cd12 r" style="--c:#3ecf8e;--d:5.6s"><svg width="60" height="60" viewBox="0 0 40 40" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="6" width="34" height="28" rx="3"/><path d="M9,15 L14,20 L9,25 M18,25 H28"/></svg><h3>multi-user.target</h3><p><span>CUI（文字だけ）で<br>複数ユーザー</span></p><div class="rl">旧ランレベル<b style="--a:7.3999999999999995s">3</b></div></div>
+      <div class="cd12 r" style="--c:#b78cff;--d:10.2s"><svg width="60" height="60" viewBox="0 0 40 40" fill="none" stroke="#b78cff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="6" width="34" height="28" rx="3"/><path d="M3,13 H37"/><path d="M20,18 L20,30 L23,27 L27,27 Z" fill="#b78cff"/></svg><h3>graphical.target</h3><p><span>GUI（デスクトップ<br>画面）あり</span></p><div class="rl">旧ランレベル<b style="--a:12.0s">5</b></div></div>
+      <div class="cd12 r" style="--c:#4da3ff;--d:14.8s"><svg width="60" height="60" viewBox="0 0 40 40" fill="none" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M31,12 A14,14 0 1 0 34,22"/><path d="M33,4 V13 H24"/></svg><h3>reboot.target</h3><p><span>再起動</span></p><div class="rl">旧ランレベル<b style="--a:16.6s">6</b></div></div>
+    </div>
+    <div class="strip r" style="--d:20s">昔は「ランレベル」という数字で管理していた。操作には<b class="o">ターゲット名</b>を使う</div>
+    <div class="why w14 r" style="--d:24.4s"><span>試験の鉄則</span>昔の数字と今のターゲット名の対応を押さえる：3＝CUI、5＝GUI、0＝停止、6＝再起動。</div>
+  </section>
+
+  <!-- 13 CUI と GUI -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.01 T6 ｜ 補足 CUIって何？</div>
+    <h1 class="r h1s" style="--d:.3s">CUI と GUI</h1>
+    <div class="c2"><div class="r" style="--d:.8s"><div class="cap"><b class="g">CUI</b>文字だけの操作画面</div>
+      <div class="term" style="height:200px"><div class="bar"><i></i><i></i><i></i></div><div style="padding:12px 0"><div class="tl" style="height:46px;font-size:26px"><span class="pr" style="--a:2.0s">$ </span><span class="ty" style="--a:2.4s;--dr:2.4s;animation-timing-function:steps(22)">systemctl status httpd</span><span class="caret" style="--a:5.2s;margin-left:6px"></span></div></div></div>
+      <div class="cap2 r" style="--d:5.6s">キーボードで文字を打つ（マウス不要）</div></div>
+      <div class="r" style="--d:8s"><div class="cap"><b class="p">GUI</b>アイコンやウィンドウの画面</div>
+    <svg class="fsv fit" style="" viewBox="0 0 564 200" height="200" xmlns="http://www.w3.org/2000/svg" aria-label="デスクトップにウィンドウが2つ。マウスの矢印が動いてアイコンを押すと、2つ目のウィンドウが開く">
+      <rect class="" style="" x="1" y="1" width="562" height="198" rx="12" fill="#1a2338" stroke="#3a4e6b" stroke-width="2" />
+      <rect x="2" y="2" width="560" height="24" rx="10" fill="#2a3850"/>
+      <rect x="26" y="44" width="40" height="36" rx="8" fill="#4da3ff"/><rect x="26" y="94" width="40" height="36" rx="8" fill="#ff9900"/><rect x="26" y="144" width="40" height="36" rx="8" fill="#3ecf8e"/>
+      <rect x="100" y="46" width="220" height="126" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M100,60 V52 a6,6 0 0 1 6,-6 H314 a6,6 0 0 1 6,6 V60 Z" fill="#4da3ff"/>
+      <rect x="118" y="78" width="180" height="10" rx="5" fill="#5a7090"/><rect x="118" y="100" width="140" height="10" rx="5" fill="#5a7090"/><rect x="118" y="122" width="164" height="10" rx="5" fill="#5a7090"/><rect x="118" y="144" width="110" height="10" rx="5" fill="#5a7090"/>
+      <g class="pop" style="--a:12.4s"><rect x="286" y="66" width="244" height="118" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M286,80 V72 a6,6 0 0 1 6,-6 H524 a6,6 0 0 1 6,6 V80 Z" fill="#ff9900"/><rect x="306" y="98" width="90" height="66" rx="5" fill="#5a7090"/><rect x="410" y="98" width="100" height="10" rx="5" fill="#5a7090"/><rect x="410" y="120" width="80" height="10" rx="5" fill="#5a7090"/></g>
+      <g class="aph" style="--a:11.6s;--z:12.8s"><circle cx="46" cy="112" r="28" fill="none" stroke="#fff" stroke-width="3"/></g>
+      <g class="ptr13"><path d="M0,0 V26 L7,20 L12,31 L17,29 L12,18 H21 Z" fill="#fff" stroke="#0f1722" stroke-width="2"/></g>
+    </svg>
+      <div class="cap2 r" style="--d:13.2s">マウスでクリックして操作する</div></div></div>
+    <div class="strip r" style="--d:15.4s">サーバーは基本<b class="g">CUIのみ</b>で運用する（GUIは画面描画の分、リソースを余計に使う）</div>
+    <div class="why w14 r" style="--d:18.4s"><span>ここがポイント</span>GUIが必要なのは、人が画面を見ながら操作する時だけ。</div>
+  </section>
+
+  <!-- 14 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">LinuC レベル1 ｜ 1.01</div>
+    <h1 class="r" style="--d:.2s;font-size:64px">T7 デスクトップ環境</h1>
+    <p class="r" style="--d:.7s">画面に絵を描く裏方から、ログイン画面まで</p>
+    <div class="dv r" style="--d:1.2s"><div class="">T4 起動とsystemd</div><div class="">T6 起動と停止</div><div class="on">T7 デスクトップ環境</div></div>
+  </section>
+
+  <!-- 15 X Window System -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.01 T7 ｜ Step 1 X Window System とは</div>
+    <h1 class="r h1s" style="--d:.3s">X Window System：画面に絵を描く裏方</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="左のXクライアント（ブラウザ、エディタなど表示してほしいアプリ）から、右のXサーバー（画面・キーボード・マウスを管理する側＝目の前のPC）へ、これを描いてという依頼の点が流れ、右のモニターに2つの窓が描かれる。注意：用語が直感と逆">
+      <defs><marker id="ah15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker></defs>
+      <g class="ap" style="--a:1s"><rect class="" style="" x="0" y="0" width="340" height="264" rx="14" fill="rgba(77,163,255,.08)" stroke="#4da3ff" stroke-width="2.5" /><text class="" style="fill:#4da3ff" x="20" y="36" font-size="26" font-weight="700" text-anchor="start">Xクライアント</text><text class="" style="" x="20" y="66" font-size="20" font-weight="700" text-anchor="start">＝表示してほしいアプリ</text></g>
+      <g class="pop" style="--a:2s"><rect x="24" y="86" width="292" height="74" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M24,100 V92 a6,6 0 0 1 6,-6 H310 a6,6 0 0 1 6,6 V100 Z" fill="#4da3ff"/><text class="" style="" x="170.0" y="137.92" font-size="22" font-weight="700" text-anchor="middle">ブラウザ</text></g>
+      <g class="pop" style="--a:2.6s"><rect x="24" y="174" width="292" height="74" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M24,188 V180 a6,6 0 0 1 6,-6 H310 a6,6 0 0 1 6,6 V188 Z" fill="#ff9900"/><text class="" style="" x="170.0" y="225.92" font-size="22" font-weight="700" text-anchor="middle">エディタ</text></g>
+      <g class="ap" style="--a:5s"><rect class="" style="" x="620" y="0" width="532" height="264" rx="14" fill="rgba(255,153,0,.07)" stroke="#ff9900" stroke-width="2.5" /><text class="" style="fill:#ff9900" x="640" y="36" font-size="26" font-weight="700" text-anchor="start">Xサーバー</text><text class="" style="" x="640" y="66" font-size="20" font-weight="700" text-anchor="start">＝画面・キーボード・マウスを管理する側</text></g>
+      <g class="ap" style="--a:5.8s"><path d="M771.0,232 L765.0,246 H805.0 L799.0,232 Z" fill="#9fb0c6"/><rect x="650" y="86" width="270" height="146" rx="8" fill="#0a0f16" stroke="#9fb0c6" stroke-width="3"/></g>
+      <g class="ap" style="--a:6.6s"><g fill="#223047" stroke="#9fb0c6" stroke-width="2.5"><rect x="950" y="110" width="122" height="50" rx="7"/><rect x="1092" y="106" width="36" height="56" rx="18"/><path d="M1110,106 V128"/></g><g fill="#9fb0c6"><rect x="960" y="120" width="12" height="8" rx="2"/><rect x="978" y="120" width="12" height="8" rx="2"/><rect x="996" y="120" width="12" height="8" rx="2"/><rect x="1014" y="120" width="12" height="8" rx="2"/><rect x="1032" y="120" width="12" height="8" rx="2"/><rect x="1050" y="120" width="12" height="8" rx="2"/><rect x="960" y="136" width="12" height="8" rx="2"/><rect x="978" y="136" width="12" height="8" rx="2"/><rect x="996" y="136" width="12" height="8" rx="2"/><rect x="1014" y="136" width="12" height="8" rx="2"/><rect x="1032" y="136" width="12" height="8" rx="2"/><rect x="1050" y="136" width="12" height="8" rx="2"/></g><text class="" style="" x="1040" y="200" font-size="24" font-weight="700" text-anchor="middle">目の前のPC</text></g>
+      <g class="ap" style="--a:9.4s"><path class="draw" style="--a:9.4s;animation-duration:0.6s" pathLength="1" d="M340,122 H612" fill="none" stroke="#4da3ff" stroke-width="3.5" marker-end="url(#ah15)"/></g>
+      <g class="ap" style="--a:9.8s"><path class="draw" style="--a:9.8s;animation-duration:0.6s" pathLength="1" d="M340,212 H612" fill="none" stroke="#4da3ff" stroke-width="3.5" marker-end="url(#ah15)"/></g>
+      <g class="ap" style="--a:9.4s"><rect class="" style="" x="390" y="146" width="190" height="42" rx="21" fill="#0f1722" stroke="#4da3ff" stroke-width="2" /><text class="" style="fill:#9cccff" x="485" y="174" font-size="22" font-weight="700" text-anchor="middle">「これを描いて」</text></g>
+      <circle class="dot" r="8" style="fill:#4da3ff" data-path="344,122 608,122" data-anim="1.8s linear 10s infinite"/>
+      <circle class="dot" r="8" style="fill:#4da3ff" data-path="344,122 608,122" data-anim="1.8s linear 10.9s infinite"/>
+      <circle class="dot" r="8" style="fill:#ff9900" data-path="344,212 608,212" data-anim="1.8s linear 10.4s infinite"/>
+      <circle class="dot" r="8" style="fill:#ff9900" data-path="344,212 608,212" data-anim="1.8s linear 11.3s infinite"/>
+      <g class="pop" style="--a:12.2s"><rect x="664" y="100" width="140" height="78" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M664,114 V106 a6,6 0 0 1 6,-6 H798 a6,6 0 0 1 6,6 V114 Z" fill="#4da3ff"/><text class="" style="" x="734.0" y="152.48" font-size="18" font-weight="700" text-anchor="middle">ブラウザ</text></g>
+      <g class="pop" style="--a:13.4s"><rect x="770" y="142" width="138" height="78" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M770,156 V148 a6,6 0 0 1 6,-6 H902 a6,6 0 0 1 6,6 V156 Z" fill="#ff9900"/><text class="" style="" x="839.0" y="194.48" font-size="18" font-weight="700" text-anchor="middle">エディタ</text></g>
+      <g class="ap" style="--a:16.4s"><rect class="" style="" x="0" y="278" width="500" height="64" rx="10" fill="#33290f" stroke="#ffd27a" stroke-width="2.5" /><text class="" style="fill:#ffd27a" x="18" y="304" font-size="20" font-weight="700" text-anchor="start">注意：用語が直感と逆</text><text class="" style="" x="18" y="331" font-size="20" font-weight="700" text-anchor="start">目の前のPCの側が「サーバー」</text></g>
+      <g class="ap" style="--a:20s"><rect class="" style="" x="516" y="278" width="636" height="64" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5" /><text class="" style="" x="534" y="304" font-size="20" font-weight="700" text-anchor="start">カーネルは画面表示のやり方を細かく決めていない</text><text class="" style="fill:#ffc266" x="534" y="331" font-size="20" font-weight="700" text-anchor="start">→「絵を描く担当」を別ソフトに切り出したのがX（略してX11）</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:24.4s"><span>ここがポイント</span>役者（アプリ）が演技をしても、裏方さん（X）がいないと、客席（画面）には何も映らない。</div>
+  </section>
+
+  <!-- 16 Wayland -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.01 T7 ｜ Step 2 Wayland とは</div>
+    <h1 class="r h1s" style="--d:.3s">Wayland：Xの後継</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 326" height="326" xmlns="http://www.w3.org/2000/svg" aria-label="左のカードはX Window System：40年近く前に作られ、構造が複雑で古くなっていた。後継の矢印の先、右のカードはWayland：シンプル・高速・安全を目指した新世代">
+      <defs><marker id="ah16" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker></defs>
+      <g class="ap" style="--a:1s"><rect class="" style="" x="0" y="0" width="480" height="190" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5" /><text class="" style="fill:#dbe6f3" x="24" y="44" font-size="30" font-weight="700" text-anchor="start">X Window System</text><text class="" style="" x="24" y="90" font-size="22" font-weight="700" text-anchor="start">40年近く前に作られた</text><text class="" style="" x="24" y="124" font-size="22" font-weight="700" text-anchor="start">構造が複雑で古くなっていた</text></g>
+      
+      <g class="ap" style="--a:2.6s"><g fill="none" stroke-width="3.5" stroke-linecap="round"><path d="M24,164 C90,132 130,190 190,152 S300,186 456,150" stroke="#ff8a8a"/><path d="M24,150 C110,190 170,136 250,172 S380,140 456,170" stroke="#9fb0c6"/><path d="M24,172 C70,140 160,150 220,174 S350,186 456,158" stroke="#ffd27a"/></g></g>
+      <g class="ap" style="--a:5s"><path class="draw" style="--a:5s;animation-duration:0.6s" pathLength="1" d="M492,95 H652" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#ah16)"/></g>
+      <text class="ap" style="--a:5.2s;fill:#3ecf8e" x="572" y="78" font-size="24" font-weight="700" text-anchor="middle">後継</text>
+      <circle class="dot" r="8" style="fill:#fff" data-path="492,95 646,95" data-anim="1.4s linear 5.6s infinite"/>
+      <g class="pop" style="--a:6s"><rect class="" style="" x="672" y="0" width="480" height="190" rx="14" fill="#173a35" stroke="#3ecf8e" stroke-width="3" /><text class="" style="fill:#3ecf8e" x="696" y="44" font-size="30" font-weight="700" text-anchor="start">Wayland</text><text class="" style="" x="696" y="90" font-size="22" font-weight="700" text-anchor="start">シンプル・高速・安全を</text><text class="" style="" x="696" y="124" font-size="22" font-weight="700" text-anchor="start">目指した新世代</text><path d="M696,162 H1128" stroke="#3ecf8e" stroke-width="5" stroke-linecap="round"/></g>
+      <g class="ap" style="--a:9.6s"><rect class="" style="" x="0" y="208" width="1152" height="52" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5" /><text class="" style="" x="20" y="242" font-size="22" font-weight="700" text-anchor="start">最近のUbuntuやFedoraでは、標準が<tspan style="fill:#3ecf8e">Wayland</tspan>に切り替わりつつある</text></g>
+      <g class="ap" style="--a:12.6s"><rect class="" style="" x="0" y="272" width="1152" height="52" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5" /><text class="" style="" x="20" y="306" font-size="22" font-weight="700" text-anchor="start">役割は同じ<tspan style="fill:#ffd27a">「画面表示の裏方」</tspan>。中身が現代的に作り直された</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:16s"><span>試験の鉄則</span>画面表示の土台は X Window System（旧来）と Wayland（新しい後継）。役割は同じで、Waylandが新しい方。</div>
+  </section>
+
+  <!-- 17 3つの層と登場順（等角図） -->
+  <section class="slide" data-dur="38">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.01 T7 ｜ Step 3 統合デスクトップ環境</div>
+        <h1 class="r" style="--d:.3s">3つの層と登場順</h1>
+        <ul class="terms">
+          <li class="ib r" style="--d:4s"><b class="b">X／Wayland＝配管</b><em>電気・水道のように、裏で支える</em></li>
+          <li class="ok r" style="--d:20s"><b class="g">デスクトップ環境＝完成した部屋</b><em>家具・内装込み。ウィンドウの枠、ボタン、メニューバー、設定画面…の一式</em></li>
+        </ul>
+        <div class="why r" style="--d:27s"><span>試験の鉄則</span>登場順は「画面表示 → ログイン画面 → デスクトップ環境」。</div>
+      </div>
+      <div class="slot"><svg id="g17" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="3つの層が下から順に積み上がる。1段目は画面表示の土台（X Window System・Wayland、画面に絵を描く裏方）で、配管が走る。2段目はディスプレイマネージャ（GDM・SDDM・LightDM、ログイン画面を出す）。3段目は統合デスクトップ環境（GNOME・KDE Plasma・Xfce、見た目・操作部品の一式）で、家具の置かれた部屋"></svg></div>
+    </div>
+  </section>
+
+  <!-- 18 ディスプレイマネージャ -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.01 T7 ｜ Step 4 ディスプレイマネージャ</div>
+    <h1 class="r h1s" style="--d:.3s">ディスプレイマネージャ：ログイン画面の受付係</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 318" height="318" xmlns="http://www.w3.org/2000/svg" aria-label="左のモニターにログイン画面。ユーザー名とパスワードが入力されログインが押されると、真ん中に確認のチェックが付き、右のモニターにデスクトップ環境が現れる。下に、GDMはGNOME標準、SDDMはKDE標準、LightDMは軽量">
+      <defs><marker id="ah18" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="ah18g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker></defs>
+      <g class="ap" style="--a:1s"><path d="M186.0,216 L180.0,230 H220.0 L214.0,216 Z" fill="#b78cff"/><rect x="0" y="0" width="400" height="216" rx="8" fill="#1a1530" stroke="#b78cff" stroke-width="3"/><text class="" style="fill:#d9c4ff" x="200" y="40" font-size="22" font-weight="700" text-anchor="middle">ログイン画面</text><text class="" style="" x="130" y="86" font-size="20" font-weight="700" text-anchor="end">ユーザー名</text><rect class="" style="" x="144" y="60" width="226" height="38" rx="6" fill="#0f1722" stroke="#9fb0c6" stroke-width="2" /><text class="" style="" x="130" y="136" font-size="20" font-weight="700" text-anchor="end">パスワード</text><rect class="" style="" x="144" y="110" width="226" height="38" rx="6" fill="#0f1722" stroke="#9fb0c6" stroke-width="2" /></g>
+      <rect class="grx" style="--a:2.6s;" x="158" y="74" width="110" height="10" rx="5" fill="#cfd8e3" stroke="none" stroke-width="0" />
+      <circle class="ap" style="--a:4.00s" cx="164" cy="129" r="6" fill="#cfd8e3"/>
+      <circle class="ap" style="--a:4.25s" cx="184" cy="129" r="6" fill="#cfd8e3"/>
+      <circle class="ap" style="--a:4.50s" cx="204" cy="129" r="6" fill="#cfd8e3"/>
+      <circle class="ap" style="--a:4.75s" cx="224" cy="129" r="6" fill="#cfd8e3"/>
+      <circle class="ap" style="--a:5.00s" cx="244" cy="129" r="6" fill="#cfd8e3"/>
+      <circle class="ap" style="--a:5.25s" cx="264" cy="129" r="6" fill="#cfd8e3"/>
+      <g class="ap" style="--a:5s"><rect class="" style="" x="144" y="162" width="226" height="38" rx="19" fill="#b78cff" stroke="none" stroke-width="0" /><text class="" style="fill:#0f1722" x="257" y="188" font-size="20" font-weight="700" text-anchor="middle">ログイン</text></g>
+      <g class="aph" style="--a:6s;--z:9.6s"><rect class="glw" style="--a:6s" x="144" y="162" width="226" height="38" rx="19" fill="none" stroke="#fff" stroke-width="3"/></g>
+      <g class="ap" style="--a:6.6s"><path class="draw" style="--a:6.6s;animation-duration:0.6s" pathLength="1" d="M410,104 H506" fill="none" stroke="#b78cff" stroke-width="3.5" marker-end="url(#ah18)"/></g>
+      <circle class="dot" r="8" style="fill:#b78cff" data-path="410,104 500,104" data-anim=".8s ease-in-out 6.6s 1"/>
+      <g class="pop" style="--a:7.6s"><circle cx="576" cy="90" r="48" fill="#173a35" stroke="#3ecf8e" stroke-width="5"/><path d="M553,92 L570,109 L601,72" fill="none" stroke="#3ecf8e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g class="ap" style="--a:8.2s"><text class="" style="" x="576" y="172" font-size="20" font-weight="700" text-anchor="middle">ユーザー名と</text><text class="" style="" x="576" y="198" font-size="20" font-weight="700" text-anchor="middle">パスワードを確認</text></g>
+      <g class="ap" style="--a:10.4s"><path class="draw" style="--a:10.4s;animation-duration:0.6s" pathLength="1" d="M640,104 H740" fill="none" stroke="#3ecf8e" stroke-width="3.5" marker-end="url(#ah18g)"/></g>
+      <circle class="dot" r="8" style="fill:#3ecf8e" data-path="640,104 734,104" data-anim=".8s ease-in-out 10.4s 1"/>
+      <g class="ap" style="--a:11.4s"><path d="M938.0,216 L932.0,230 H972.0 L966.0,216 Z" fill="#3ecf8e"/><rect x="752" y="0" width="400" height="216" rx="8" fill="#14263a" stroke="#3ecf8e" stroke-width="3"/><rect x="754" y="2" width="396" height="24" rx="6" fill="#2a3850"/><rect x="782" y="42" width="156" height="92" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M782,56 V48 a6,6 0 0 1 6,-6 H932 a6,6 0 0 1 6,6 V56 Z" fill="#4da3ff"/><rect x="966" y="42" width="156" height="92" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M966,56 V48 a6,6 0 0 1 6,-6 H1116 a6,6 0 0 1 6,6 V56 Z" fill="#ff9900"/></g>
+      <g class="pop" style="--a:12.2s"><rect class="" style="" x="812" y="152" width="280" height="46" rx="23" fill="#0f1722" stroke="#3ecf8e" stroke-width="2.5" /><text class="" style="fill:#3ecf8e" x="952" y="183" font-size="24" font-weight="700" text-anchor="middle">デスクトップ環境</text></g>
+      <g class="pop" style="--a:15.0s"><rect class="" style="" x="0" y="248" width="376" height="68" rx="12" fill="#172233" stroke="#9cccff" stroke-width="2.5" /><text class="" style="fill:#9cccff" x="150" y="292" font-size="30" font-weight="700" text-anchor="end">GDM</text><text class="" style="" x="166" y="292" font-size="24" font-weight="700" text-anchor="start">＝ GNOME標準</text></g>
+      <g class="pop" style="--a:16.4s"><rect class="" style="" x="388" y="248" width="376" height="68" rx="12" fill="#172233" stroke="#d9c4ff" stroke-width="2.5" /><text class="" style="fill:#d9c4ff" x="538" y="292" font-size="30" font-weight="700" text-anchor="end">SDDM</text><text class="" style="" x="554" y="292" font-size="24" font-weight="700" text-anchor="start">＝ KDE標準</text></g>
+      <g class="pop" style="--a:17.8s"><rect class="" style="" x="776" y="248" width="376" height="68" rx="12" fill="#172233" stroke="#3ecf8e" stroke-width="2.5" /><text class="" style="fill:#3ecf8e" x="944" y="292" font-size="30" font-weight="700" text-anchor="end">LightDM</text><text class="" style="" x="960" y="292" font-size="24" font-weight="700" text-anchor="start">＝ 軽量</text></g>
+    </svg>
+    <div class="why w14 r" style="--d:21s"><span>ここがポイント</span>会社の受付係と同じ。誰が来たかを確認し、通っていい人を担当部屋（デスクトップ環境）へ案内する。</div>
+  </section>
+
+  <!-- 19 リモートデスクトップと X転送 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.01 T7 ｜ Step 5 リモートデスクトップとX転送</div>
+    <h1 class="r h1s" style="--d:.3s">リモートデスクトップと X転送</h1>
+    <div class="rel">
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 338" height="338" xmlns="http://www.w3.org/2000/svg" aria-label="上の段はリモートデスクトップ（VNC・RDP）：遠くのマシンの画面まるごとが手元のPCへ転送される。下の段はX転送：ssh -X 接続先と打つと、アプリの窓だけがSSH接続の中を通って手元の画面に出る">
+      <defs><marker id="ah19" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="ah19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker></defs>
+      <g class="ap" style="--a:0.8s"><text class="" style="fill:#9fb0c6" x="495" y="20" font-size="20" font-weight="700" text-anchor="middle">遠くのマシン</text><text class="" style="fill:#9fb0c6" x="1039" y="20" font-size="20" font-weight="700" text-anchor="middle">手元のPC</text></g>
+      <g class="ap" style="--a:1s"><rect class="" style="" x="0" y="30" width="370" height="144" rx="12" fill="rgba(77,163,255,.08)" stroke="#4da3ff" stroke-width="2.5" /><text class="" style="fill:#9cccff" x="18" y="68" font-size="26" font-weight="700" text-anchor="start">リモートデスクトップ</text><text class="" style="" x="18" y="104" font-size="22" font-weight="700" text-anchor="start">画面まるごとを転送して操作</text><text class="" style="fill:#ffd27a" x="18" y="144" font-size="28" font-weight="700" text-anchor="start">VNC・RDP</text></g>
+      <g class="ap" style="--a:1.6s"><path d="M481.0,150 L475.0,164 H515.0 L509.0,150 Z" fill="#9fb0c6"/><rect x="394" y="34" width="202" height="116" rx="8" fill="#0a0f16" stroke="#9fb0c6" stroke-width="3"/><g><rect x="400" y="40" width="190" height="104" rx="5" fill="#1d3350"/><rect x="400" y="40" width="190" height="12" rx="4" fill="#5a7090"/></g><rect x="412" y="64" width="70" height="50" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M412,78 V70 a6,6 0 0 1 6,-6 H476 a6,6 0 0 1 6,6 V78 Z" fill="#4da3ff"/><rect x="484" y="76" width="96" height="58" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M484,90 V82 a6,6 0 0 1 6,-6 H574 a6,6 0 0 1 6,6 V90 Z" fill="#ff9900"/><text class="" style="" x="532.0" y="118.48" font-size="18" font-weight="700" text-anchor="middle">アプリ</text><path d="M1025.0,150 L1019.0,164 H1059.0 L1053.0,150 Z" fill="#9fb0c6"/><rect x="938" y="34" width="202" height="116" rx="8" fill="#0a0f16" stroke="#9fb0c6" stroke-width="3"/></g>
+      <g class="ap" style="--a:3.6s"><path class="draw" style="--a:3.6s;animation-duration:0.6s" pathLength="1" d="M606,92 H928" fill="none" stroke="#4da3ff" stroke-width="4" marker-end="url(#ah19)"/></g>
+      <text class="ap" style="--a:3.8s;fill:#9cccff" x="767.0" y="170" font-size="22" font-weight="700" text-anchor="middle">画面まるごと</text>
+      <g class="ap" style="--a:6.6s"><g><rect x="944" y="40" width="190" height="104" rx="5" fill="#1d3350"/><rect x="944" y="40" width="190" height="12" rx="4" fill="#5a7090"/></g><rect x="956" y="64" width="70" height="50" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M956,78 V70 a6,6 0 0 1 6,-6 H1020 a6,6 0 0 1 6,6 V78 Z" fill="#4da3ff"/><rect x="1028" y="76" width="96" height="58" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M1028,90 V82 a6,6 0 0 1 6,-6 H1118 a6,6 0 0 1 6,6 V90 Z" fill="#ff9900"/><text class="" style="" x="1076.0" y="118.48" font-size="18" font-weight="700" text-anchor="middle">アプリ</text></g>
+      <g class="fly a19"><g><rect x="-95" y="-52" width="190" height="104" rx="5" fill="#1d3350"/><rect x="-95" y="-52" width="190" height="12" rx="4" fill="#5a7090"/></g><rect x="-83" y="-28" width="70" height="50" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M-83,-14 V-22 a6,6 0 0 1 6,-6 H-19 a6,6 0 0 1 6,6 V-14 Z" fill="#4da3ff"/><rect x="-11" y="-16" width="96" height="58" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M-11,-2 V-10 a6,6 0 0 1 6,-6 H79 a6,6 0 0 1 6,6 V-2 Z" fill="#ff9900"/><text class="" style="" x="37.0" y="26.48" font-size="18" font-weight="700" text-anchor="middle">アプリ</text><rect x="-95" y="-52" width="190" height="104" rx="5" fill="none" stroke="#9cccff" stroke-width="3"/></g>
+      <g class="ap" style="--a:13s"><rect class="" style="" x="0" y="190" width="370" height="146" rx="12" fill="rgba(255,153,0,.07)" stroke="#ff9900" stroke-width="2.5" /><text class="" style="fill:#ff9900" x="18" y="226" font-size="26" font-weight="700" text-anchor="start">X転送</text><text class="" style="" x="104" y="226" font-size="20" font-weight="700" text-anchor="start">アプリの画面だけを飛ばす</text></g>
+      <g class="ap" style="--a:13.6s"><path d="M481.0,310 L475.0,324 H515.0 L509.0,310 Z" fill="#9fb0c6"/><rect x="394" y="194" width="202" height="116" rx="8" fill="#0a0f16" stroke="#9fb0c6" stroke-width="3"/><g><rect x="400" y="200" width="190" height="104" rx="5" fill="#1d3350"/><rect x="400" y="200" width="190" height="12" rx="4" fill="#5a7090"/></g><rect x="412" y="224" width="70" height="50" rx="6" fill="#1b2a40" stroke="#4da3ff" stroke-width="2.5"/><path d="M412,238 V230 a6,6 0 0 1 6,-6 H476 a6,6 0 0 1 6,6 V238 Z" fill="#4da3ff"/><rect x="484" y="236" width="96" height="58" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M484,250 V242 a6,6 0 0 1 6,-6 H574 a6,6 0 0 1 6,6 V250 Z" fill="#ff9900"/><text class="" style="" x="532.0" y="278.48" font-size="18" font-weight="700" text-anchor="middle">アプリ</text><path d="M1025.0,310 L1019.0,324 H1059.0 L1053.0,310 Z" fill="#9fb0c6"/><rect x="938" y="194" width="202" height="116" rx="8" fill="#0a0f16" stroke="#9fb0c6" stroke-width="3"/><g><rect x="944" y="200" width="190" height="104" rx="5" fill="#1d3350"/><rect x="944" y="200" width="190" height="12" rx="4" fill="#5a7090"/></g></g>
+      <g class="ap" style="--a:18s"><rect x="608" y="212" width="314" height="80" rx="40" fill="rgba(62,207,142,.08)" stroke="#3ecf8e" stroke-width="3"/><text class="" style="fill:#3ecf8e" x="767.0" y="322" font-size="20" font-weight="700" text-anchor="middle">SSH接続の中を通して、アプリの窓だけ</text></g>
+      <g class="ap" style="--a:18.6s"><path class="draw" style="--a:18.6s;animation-duration:2s" pathLength="1" d="M606,252 H928" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#ah19o)"/></g>
+      <g class="ap" style="--a:21.4s"><rect x="991" y="230" width="96" height="58" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M991,244 V236 a6,6 0 0 1 6,-6 H1081 a6,6 0 0 1 6,6 V244 Z" fill="#ff9900"/><text class="" style="" x="1039.0" y="272.48" font-size="18" font-weight="700" text-anchor="middle">アプリ</text></g>
+      <circle class="dot" r="8" style="fill:#4da3ff" data-path="610,92 924,92" data-anim="2s linear 7.4s infinite"/>
+      <circle class="dot" r="8" style="fill:#4da3ff" data-path="610,92 924,92" data-anim="2s linear 8.4s infinite"/>
+      <circle class="dot" r="8" style="fill:#ff9900" data-path="610,252 924,252" data-anim="2s linear 21.8s infinite"/>
+      <circle class="dot" r="8" style="fill:#ff9900" data-path="610,252 924,252" data-anim="2s linear 22.8s infinite"/>
+      <g class="fly b19"><rect x="-48" y="-29" width="96" height="58" rx="6" fill="#1b2a40" stroke="#ff9900" stroke-width="2.5"/><path d="M-48,-15 V-23 a6,6 0 0 1 6,-6 H42 a6,6 0 0 1 6,6 V-15 Z" fill="#ff9900"/><text class="" style="" x="0.0" y="13.48" font-size="18" font-weight="700" text-anchor="middle">アプリ</text></g>
+    </svg>
+      <div class="term r" style="--d:13.6s;position:absolute;left:16px;top:242px;width:338px"><div class="bar"><i></i><i></i><i></i></div><div class="tl" style="height:50px;font-size:26px"><span class="pr" style="--a:14.6s">$ </span><span class="ty" style="--a:15s;--dr:1.2s;animation-timing-function:steps(10)">ssh <u style="--c:#ff9900">-X</u> 接続先</span></div></div></div>
+    <div class="why w14 r" style="--d:25s"><span>試験の鉄則</span>画面まるごと転送＝リモートデスクトップ（VNC/RDP）、アプリの窓だけ転送＝X転送（ssh -X）。</div>
+  </section>
+
+  <!-- 20 どれの話？ -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.01 T4・T6・T7 ｜ 確認</div>
+    <h1 class="r h1s" style="--d:.3s">どれの話？</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 436" height="436" xmlns="http://www.w3.org/2000/svg" aria-label="問題のカードが下から1枚ずつ現れ、答えの行へ飛んでいく。次回起動時から自動で立ち上げるはsystemctl enable、今すぐ再起動はshutdown -r now、旧ランレベル3はmulti-user.target、ログイン画面を出すはディスプレイマネージャ、Xの新しい後継はWayland、SSH経由でアプリの窓だけはssh -X">
+      <defs><marker id="ah20" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+      <g class="ap" style="--a:0.8s"><rect class="" style="" x="0" y="0" width="520" height="52" rx="10" fill="none" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6"/><rect class="" style="" x="612" y="0" width="540" height="52" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="fill:#7f8fa3" x="882" y="35" font-size="26" font-weight="700" text-anchor="middle">systemctl enable</text></g>
+      <g class="ap" style="--a:4.6s"><path d="M530,26 H602" stroke="#9fb0c6" stroke-width="3.5" marker-end="url(#ah20)"/><rect class="" style="" x="612" y="0" width="540" height="52" rx="10" fill="#172233" stroke="#ff9900" stroke-width="3" /><text class="mono" style="fill:#ff9900" x="882" y="35" font-size="26" font-weight="700" text-anchor="middle">systemctl enable</text></g>
+      <g class="ap" style="--a:0.9s"><rect class="" style="" x="0" y="61" width="520" height="52" rx="10" fill="none" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6"/><rect class="" style="" x="612" y="61" width="540" height="52" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="fill:#7f8fa3" x="882" y="96" font-size="26" font-weight="700" text-anchor="middle">shutdown -r now</text></g>
+      <g class="ap" style="--a:13.4s"><path d="M530,87 H602" stroke="#9fb0c6" stroke-width="3.5" marker-end="url(#ah20)"/><rect class="" style="" x="612" y="61" width="540" height="52" rx="10" fill="#172233" stroke="#4da3ff" stroke-width="3" /><text class="mono" style="fill:#4da3ff" x="882" y="96" font-size="26" font-weight="700" text-anchor="middle">shutdown -r now</text></g>
+      <g class="ap" style="--a:1.0s"><rect class="" style="" x="0" y="122" width="520" height="52" rx="10" fill="none" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6"/><rect class="" style="" x="612" y="122" width="540" height="52" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="fill:#7f8fa3" x="882" y="157" font-size="26" font-weight="700" text-anchor="middle">multi-user.target</text></g>
+      <g class="ap" style="--a:22.200000000000003s"><path d="M530,148 H602" stroke="#9fb0c6" stroke-width="3.5" marker-end="url(#ah20)"/><rect class="" style="" x="612" y="122" width="540" height="52" rx="10" fill="#172233" stroke="#3ecf8e" stroke-width="3" /><text class="mono" style="fill:#3ecf8e" x="882" y="157" font-size="26" font-weight="700" text-anchor="middle">multi-user.target</text></g>
+      <g class="ap" style="--a:1.1s"><rect class="" style="" x="0" y="183" width="520" height="52" rx="10" fill="none" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6"/><rect class="" style="" x="612" y="183" width="540" height="52" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2" /><text class="" style="fill:#7f8fa3" x="882" y="218" font-size="24" font-weight="700" text-anchor="middle">ディスプレイマネージャ（GDM・SDDM）</text></g>
+      <g class="ap" style="--a:9.0s"><path d="M530,209 H602" stroke="#9fb0c6" stroke-width="3.5" marker-end="url(#ah20)"/><rect class="" style="" x="612" y="183" width="540" height="52" rx="10" fill="#172233" stroke="#b78cff" stroke-width="3" /><text class="" style="fill:#b78cff" x="882" y="218" font-size="24" font-weight="700" text-anchor="middle">ディスプレイマネージャ（GDM・SDDM）</text></g>
+      <g class="ap" style="--a:1.2000000000000002s"><rect class="" style="" x="0" y="244" width="520" height="52" rx="10" fill="none" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6"/><rect class="" style="" x="612" y="244" width="540" height="52" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="fill:#7f8fa3" x="882" y="279" font-size="26" font-weight="700" text-anchor="middle">Wayland</text></g>
+      <g class="ap" style="--a:26.6s"><path d="M530,270 H602" stroke="#9fb0c6" stroke-width="3.5" marker-end="url(#ah20)"/><rect class="" style="" x="612" y="244" width="540" height="52" rx="10" fill="#172233" stroke="#3ecf8e" stroke-width="3" /><text class="mono" style="fill:#3ecf8e" x="882" y="279" font-size="26" font-weight="700" text-anchor="middle">Wayland</text></g>
+      <g class="ap" style="--a:1.3s"><rect class="" style="" x="0" y="305" width="520" height="52" rx="10" fill="none" stroke="#3a4e6b" stroke-width="2" stroke-dasharray="8 6"/><rect class="" style="" x="612" y="305" width="540" height="52" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2" /><text class="mono" style="fill:#7f8fa3" x="882" y="340" font-size="26" font-weight="700" text-anchor="middle">ssh -X</text></g>
+      <g class="ap" style="--a:17.8s"><path d="M530,331 H602" stroke="#9fb0c6" stroke-width="3.5" marker-end="url(#ah20)"/><rect class="" style="" x="612" y="305" width="540" height="52" rx="10" fill="#172233" stroke="#ff9900" stroke-width="3" /><text class="mono" style="fill:#ff9900" x="882" y="340" font-size="26" font-weight="700" text-anchor="middle">ssh -X</text></g>
+      <g class="aph" style="--a:1.4s;--z:28.6s"><rect class="" style="" x="300" y="372" width="552" height="64" rx="14" fill="none" stroke="#ffd27a" stroke-width="2" stroke-dasharray="6 6"/></g>
+      <g class="cd20" style="--a:2.0s;--dx:316px;--dy:378px"><rect class="" style="" x="0" y="0" width="520" height="52" rx="10" fill="#223047" stroke="#fff" stroke-width="2.5" /><text class="" style="" x="260" y="35" font-size="24" font-weight="700" text-anchor="middle">次回起動時から自動で立ち上げる</text></g>
+      <g class="cd20" style="--a:10.8s;--dx:316px;--dy:317px"><rect class="" style="" x="0" y="61" width="520" height="52" rx="10" fill="#223047" stroke="#fff" stroke-width="2.5" /><text class="" style="" x="260" y="96" font-size="24" font-weight="700" text-anchor="middle">今すぐ再起動</text></g>
+      <g class="cd20" style="--a:19.6s;--dx:316px;--dy:256px"><rect class="" style="" x="0" y="122" width="520" height="52" rx="10" fill="#223047" stroke="#fff" stroke-width="2.5" /><text class="" style="" x="260" y="157" font-size="24" font-weight="700" text-anchor="middle">旧ランレベル3</text></g>
+      <g class="cd20" style="--a:6.4s;--dx:316px;--dy:195px"><rect class="" style="" x="0" y="183" width="520" height="52" rx="10" fill="#223047" stroke="#fff" stroke-width="2.5" /><text class="" style="" x="260" y="218" font-size="24" font-weight="700" text-anchor="middle">ログイン画面を出す</text></g>
+      <g class="cd20" style="--a:24.0s;--dx:316px;--dy:134px"><rect class="" style="" x="0" y="244" width="520" height="52" rx="10" fill="#223047" stroke="#fff" stroke-width="2.5" /><text class="" style="" x="260" y="279" font-size="24" font-weight="700" text-anchor="middle">Xの新しい後継</text></g>
+      <g class="cd20" style="--a:15.2s;--dx:316px;--dy:73px"><rect class="" style="" x="0" y="305" width="520" height="52" rx="10" fill="#223047" stroke="#fff" stroke-width="2.5" /><text class="" style="" x="260" y="340" font-size="24" font-weight="700" text-anchor="middle">SSH経由でアプリの窓だけ</text></g>
+      <g class="ap" style="--a:29s"><rect class="" style="" x="0" y="376" width="1152" height="56" rx="10" fill="#172233" stroke="#2c3d55" stroke-width="1.5" /><rect x="0" y="376" width="6" height="56" rx="3" fill="#ff9900"/><text class="" style="" x="26" y="412" font-size="22" font-weight="700" text-anchor="start">「今か、次回からか」「画面まるごとか、窓だけか」など、対になる言葉をセットで覚える。</text></g>
+    </svg>
+  </section>
+
+  <!-- 21 まとめ -->
+  <section class="slide s21" data-dur="20">
+    <div class="kicker r">1.01 T4・T6・T7 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">電源ONから電源OFFまで</h1>
+    <div class="sum14">
+      <div class="sm r" style="--d:1.0s;--c:#4da3ff"><i>1</i>起動は BIOS/UEFI → GRUB → カーネル → systemd（PID 1）</div>
+      <div class="sm r" style="--d:3.2s;--c:#ff9900"><i>2</i>start＝今、enable＝次回から。status の Loaded 行と Active 行で確かめる</div>
+      <div class="sm r" style="--d:5.4s;--c:#ff5d5d"><i>3</i>shutdown：-h 停止・-r 再起動、now 即時・+分 予約</div>
+      <div class="sm r" style="--d:7.6s;--c:#3ecf8e"><i>4</i>ターゲット：0 停止・3 CUI・5 GUI・6 再起動</div>
+      <div class="sm r" style="--d:9.8s;--c:#b78cff"><i>5</i>画面表示（X/Wayland）→ ログイン画面（ディスプレイマネージャ）→ デスクトップ環境（GNOME/KDE）</div>
+    </div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.4s"><small>いま：T4・T6・T7</small>起動・停止・デスクトップ環境</div><div class="arr" style="--d:12.9s"></div><div class="topic r" style="--d:13.3s"><b>次</b>T5 プロセスの管理</div></div></div>
+    <p class="srcline r" style="--d:14.4s">対応：LinuC_101_1.01_インストールと仮想化.md T4・T6・T7</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- スライド2：起動の流れ（7段の階段を、点が上から順に降りていく） ---------- */
+  function buildBoot(svg){
+    var o=new Iso(0,0,1,1), W=80, D=84, HH=36, N=7, g, i, id=svg.id, OFF=solidCol('#46566e');
+    var ST=[[1,'電源ON','','#ffd27a'],[4.6,'BIOS/UEFI','ハードのチェック','#9fb0c6'],[8.6,'ブートローダ GRUB','カーネルを読み込む',PU],
+      [12.6,'カーネル','Linuxの核',BL],[16.6,'systemd','最初のプロセス、PID=1',OR],[21,'各種サービス起動','',GR],[24,'ログイン画面','','#ff7ab8']];
+    function top(k){ return (N-k)*HH; }
+    function ctr(k,dz){ return o.p(W*(k+.5),D/2,top(k)+(dz||0)); }
+    g=lv(svg,'st',.4);
+    for(i=0;i<N;i++) o.box(g,{x:W*i,y:0,z:0,w:W,d:D,h:top(i),col:plateCol('#9fb0c6',.1),edge:'#5a7090',ew:1.5});
+    for(i=0;i<N;i++) if(i<6) o.box(g,{x:W*i+16,y:D/2-25,z:top(i),w:50,d:50,h:24,col:OFF,edge:'#7f8fa3',ew:1.5});
+    function mon(par,lit){ var x=W*6+44, z=top(6); o.box(par,{x:x-8,y:D/2-16,z:z,w:26,d:32,h:5,col:lit?solidCol('#c3cedb'):OFF});
+      o.box(par,{x:x,y:D/2-28,z:z+6,w:8,d:56,h:42,col:lit?solidCol('#c3cedb'):OFF});
+      mk('polygon',{points:o.pts([[x+8,D/2-23,z+11],[x+8,D/2+23,z+11],[x+8,D/2+23,z+43],[x+8,D/2-23,z+43]]),fill:lit?'#ff7ab8':'#243349'},par);
+      if(lit) [[31,38],[18,25]].forEach(function(q){ mk('polygon',{points:o.pts([[x+8,D/2-18,z+q[0]],[x+8,D/2+18,z+q[0]],[x+8,D/2+18,z+q[1]],[x+8,D/2-18,z+q[1]]]),fill:'#fff'},par); }); }
+    mon(g,false);
+    ST.forEach(function(q,k){
+      var h=lv(svg,'b'+k,q[0],q[3]);
+      if(k<6) o.box(h,{x:W*k+16,y:D/2-25,z:top(k),w:50,d:50,h:24,col:solidCol(q[3]),edge:'#ffffff',hl:true,ew:2}); else mon(h,true);
+      if(k===0){ var c=ctr(0,24); mk('path',{d:'M'+f1(c[0]-7)+','+f1(c[1]-6)+' A10,8 0 1 0 '+f1(c[0]+7)+','+f1(c[1]-6)+' M'+f1(c[0])+','+f1(c[1]-11)+' V'+f1(c[1]),fill:'none',stroke:'#0f1722','stroke-width':3.5,'stroke-linecap':'round'},h); }
+      var a=add(ctr(k),.433*(W+D)+14,q[2]?-6:k===5?-10:6);
+      text(h,a,q[1],{fs:24,bold:true,fill:q[3]==='#9fb0c6'?'#dbe6f3':q[3]});
+      if(q[2]) text(h,add(a,0,25),q[2],{fs:20,bold:true,fill:'#cfd8e3'});
+    });
+    /* 点：段から段へ。全部ともったあとは、通しで流れ続ける */
+    var gd=lv(svg,'dq',.6), all=[];
+    function pt(k){ return ctr(k,k<6?34:74); }
+    for(i=0;i<6;i++){ var A=pt(i), B=pt(i+1), M=[(A[0]*.4+B[0]*.6),Math.min(A[1],B[1])-10];
+      dot(svg,gd,[A,M,B],{dur:.9,del:ST[i+1][0]-.8,n:1,col:'#ffffff',r:8}); all.push(A,M); }
+    all.push(pt(6)); dot(svg,gd,all,{dur:7,del:26,col:'#ffffff',r:8,ease:'linear'});
+  }
+
+  /* ---------- スライド17：3つの層（下から順に積み上がる） ---------- */
+  function buildLayers(svg){
+    var o=new Iso(0,0,1,1), W=212, GAP=152, g, id=svg.id;
+    var T=[1.4,9.4,17.4], HUE=[BL,PU,GR], EDG=['#9cccff','#d9c4ff','#8ff0c0'];
+    var LB=[['①','画面表示の土台','画面に絵を描く裏方','X Window System・Wayland'],['②','ディスプレイマネージャ','ログイン画面を出す','GDM・SDDM・LightDM'],['③','統合デスクトップ環境','見た目・操作部品の一式','GNOME・KDE Plasma・Xfce']];
+    function Zk(k){ return k*GAP; }
+    [0,1,2].forEach(function(k){
+      var z=Zk(k), Z=z+12;
+      if(k>0){ g=lv(svg,'dl'+k,T[k]-.4); [[0,W],[W,0]].forEach(function(c){ var a=o.p(c[0],c[1],Zk(k-1)+12), b=o.p(c[0],c[1],z);
+        mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:'#5a7090','stroke-width':2,'stroke-dasharray':'6 6'},g); }); }
+      g=lv(svg,'pl'+k,T[k],HUE[k]);
+      o.box(g,{x:0,y:0,z:z,w:W,d:W,h:12,col:plateCol(HUE[k],.32),edge:EDG[k],hl:true,ew:2.5});
+      if(k===0){ /* 配管 */
+        [[[14,40],[80,40],[80,170]],[[170,60],[110,60],[110,170]],[[14,110],[60,110],[60,140],[170,140]]].forEach(function(L,j){
+          var P=L.map(function(q){ return o.p(q[0],q[1],Z+3); }); pl(g,P,'#0f1722',11); pl(g,P,['#4da3ff','#8cc4ff','#4da3ff'][j],7); });
+      }
+      if(k===1){ /* ログイン画面 */
+        var x=152, y0=58, y1=166; o.box(g,{x:x-14,y:92,z:Z,w:36,d:40,h:5,col:solidCol('#c3cedb')});
+        o.box(g,{x:x,y:y0,z:Z+8,w:8,d:y1-y0,h:62,col:solidCol('#c3cedb')});
+        function face(a,b,c,d,f){ mk('polygon',{points:o.pts([[x+8,a,Z+c],[x+8,b,Z+c],[x+8,b,Z+d],[x+8,a,Z+d]]),fill:f},g); }
+        face(y0+6,y1-6,14,64,'#2a2140'); face(y0+22,y1-22,48,58,'#ffffff'); face(y0+22,y1-22,33,43,'#ffffff'); face(y0+34,y1-34,19,28,PU);
+      }
+      if(k===2){ /* 家具（部屋） */
+        o.box(g,{x:18,y:18,z:Z,w:28,d:92,h:62,col:solidCol('#2fae78'),edge:'#c9f5df'});
+        o.box(g,{x:76,y:14,z:Z,w:84,d:42,h:28,col:solidCol('#c3cedb'),edge:'#ffffff'});
+        o.box(g,{x:104,y:22,z:Z+28,w:36,d:8,h:26,col:solidCol('#4da3ff'),edge:'#cfe6ff'});
+        o.box(g,{x:84,y:104,z:Z,w:72,d:54,h:16,col:solidCol('#ff9900'),edge:'#ffd699'});
+      }
+      var a=[W*C30+56, o.p(W/2,W/2,Z)[1]-24], h=lv(svg,'lb'+k,T[k]+1,HUE[k]);
+      text(h,a,LB[k][0]+' '+LB[k][1],{fs:25,bold:true,fill:EDG[k]});
+      text(h,add(a,0,31),LB[k][2],{fs:21,bold:true});
+      text(h,add(a,0,60),LB[k][3],{fs:20,bold:true,fill:SUB});
+    });
+    /* 登場順：点が下の層から上の層へ */
+    var gd=lv(svg,'dq',.6), q=[0,1,2].map(function(k){ return o.p(0,W,Zk(k)+12); });
+    dot(svg,gd,[q[0],q[1]],{dur:1.2,del:T[1]-1,n:1,r:8}); dot(svg,gd,[q[1],q[2]],{dur:1.2,del:T[2]-1,n:1,r:8});
+    dot(svg,gd,[q[0],q[1],q[2]],{dur:3.6,del:T[2]+3,r:8,ease:'linear'});
+  }
+
+  var g2=document.getElementById('g2'), g17=document.getElementById('g17');
+  buildBoot(g2); fitView([g2],8);
+  buildLayers(g17); fitView([g17],8);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
