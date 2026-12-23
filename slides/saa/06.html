@@ -1,0 +1,2295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<title>責任共有モデル・脅威検知・DDoS対策（SAA Domain 1 T4〜T6）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide:where(.dk1,.dk1 *){position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active:where(.dk1,.dk1 *){opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide:where(.dk1,.dk1 *){word-break:auto-phrase;text-wrap:pretty}
+  .slide h1:where(.dk1,.dk1 *){text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker:where(.dk1,.dk1 *){color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1:where(.dk1,.dk1 *){font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g:where(.dk1,.dk1 *){color:var(--green)} b.b:where(.dk1,.dk1 *){color:var(--blue)} b.o:where(.dk1,.dk1 *){color:var(--accent)} b.p:where(.dk1,.dk1 *){color:var(--purple)} b.r:where(.dk1,.dk1 *){color:var(--red)}
+  .why:where(.dk1,.dk1 *){margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span:where(.dk1,.dk1 *){display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s:where(.dk1,.dk1 *){margin-bottom:14px!important}
+  .why.w14:where(.dk1,.dk1 *){margin-top:14px}
+  .why.cpt:where(.dk1,.dk1 *){padding:10px 18px}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r:where(.dk1,.dk1 *){opacity:0}
+  .slide.active .r:where(.dk1,.dk1 *){animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title:where(.dk1,.dk1 *){display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1:where(.dk1,.dk1 *){font-size:76px;margin-bottom:18px}
+  .title p:where(.dk1,.dk1 *){font-size:28px;color:var(--sub);line-height:1.6}
+  .chips:where(.dk1,.dk1 *){display:flex;gap:14px;margin-top:40px}
+  .chips div:where(.dk1,.dk1 *){background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title p.src:where(.dk1,.dk1 *){font-size:18px;margin-top:34px}
+
+  /* 2. サービスごとの境界（4列。上＝ユーザー、下＝AWS） */
+  .svc:where(.dk1,.dk1 *){display:grid;grid-template-columns:repeat(4,1fr);gap:0 20px}
+  .sc:where(.dk1,.dk1 *){display:flex;flex-direction:column;gap:8px}
+  .sh:where(.dk1,.dk1 *){text-align:center;line-height:1.25}
+  .sh b:where(.dk1,.dk1 *){display:block;font-size:26px}
+  .sh span:where(.dk1,.dk1 *){font-size:19px;color:var(--sub)}
+  .blk:where(.dk1,.dk1 *){border:2px solid;border-radius:10px;padding:6px 14px 8px}
+  .blk em:where(.dk1,.dk1 *){display:block;font-style:normal;font-weight:700;font-size:18px;line-height:1.2;margin-bottom:2px}
+  .blk ul:where(.dk1,.dk1 *){list-style:none;font-size:22px;line-height:1.2}
+  .blk.u:where(.dk1,.dk1 *){background:rgba(255,153,0,.15);border-color:var(--accent);height:174px}
+  .blk.u em:where(.dk1,.dk1 *){color:var(--accent)}
+  .blk.a:where(.dk1,.dk1 *){background:rgba(77,163,255,.15);border-color:var(--blue);height:121px}
+  .blk.a em:where(.dk1,.dk1 *){color:var(--blue)}
+
+  /* 図つきスライド（等角図） */
+  .slot:where(.dk1,.dk1 *){flex:1;min-width:0;display:flex;align-items:center;justify-content:center}
+  /* 3. 4本の塔（左：図、右：凡例と説明） */
+  .row3:where(.dk1,.dk1 *){display:flex;gap:14px;height:466px}
+  .row3 .scn:where(.dk1,.dk1 *){width:840px;flex:none;height:100%}
+  .side3:where(.dk1,.dk1 *){flex:1;min-width:0;padding-top:18px}
+  .lg:where(.dk1,.dk1 *){display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;margin-bottom:10px}
+  .sw:where(.dk1,.dk1 *){display:inline-block;width:30px;height:22px;border-radius:4px;border:2px solid;flex:none}
+  .sw.a:where(.dk1,.dk1 *){background:#3b71ad;border-color:#9ccbff} .sw.u:where(.dk1,.dk1 *){background:#ac721c;border-color:#ffc266}
+  .sw.ln:where(.dk1,.dk1 *){height:0;border:0;border-top:4px solid #fff;border-radius:2px}
+  .side3 .nt:where(.dk1,.dk1 *){font-size:20px;color:var(--sub);margin-top:2px}
+  .side3 .why:where(.dk1,.dk1 *){font-size:20px;margin-top:16px;padding:12px 16px}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso:where(.dk1,.dk1 *){display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text:where(.dk1,.dk1 *){fill:var(--text);font-family:inherit}
+  .iso [data-lv]:where(.dk1,.dk1 *){opacity:0}
+  .slide.active .iso [data-lv]:where(.dk1,.dk1 *){animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl:where(.dk1,.dk1 *){animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow:where(.dk1,.dk1 *){stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  /* 板が上から順に降りてきて積み上がる */
+  .iso .rise:where(.dk1,.dk1 *){opacity:0}
+  .slide.active .iso .rise:where(.dk1,.dk1 *){animation:drop .8s ease-out both;animation-delay:var(--t,0s)}
+  @keyframes drop{from{opacity:0;transform:translateY(-36px)}to{opacity:1;transform:none}}
+  /* 境界線を左から右へなぞる（--len＝線の長さ） */
+  .iso .trace:where(.dk1,.dk1 *){stroke-dasharray:var(--len) var(--len);stroke-dashoffset:var(--len)}
+  .slide.active .iso .trace:where(.dk1,.dk1 *){animation:draw 2.6s ease-in-out both;animation-delay:var(--t,0s)}
+  @keyframes draw{to{stroke-dashoffset:0}}
+
+  /* 平面の動く図（7）。--a＝出る時刻、--z＝消える時刻 */
+  .fsv:where(.dk1,.dk1 *){display:block;width:1152px;overflow:visible}
+  .fsv text:where(.dk1,.dk1 *){fill:var(--text);font-family:inherit}
+  .fsv .pbg:where(.dk1,.dk1 *){fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln:where(.dk1,.dk1 *){fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .dot:where(.dk1,.dk1 *){fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .ap:where(.dk1,.dk1 *),.fsv .aph:where(.dk1,.dk1 *){opacity:0}
+  .slide.active .fsv .ap:where(.dk1,.dk1 *){animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph:where(.dk1,.dk1 *){animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+
+  /* 4. 仕分け：真ん中に出たカードが、正しい箱へ飛んでいく */
+  .sort:where(.dk1,.dk1 *){position:relative;height:334px;margin-top:24px}   /* 見出しとの間（見出しの下余白14pxと重なるので、実際は10px広がる） */
+  .bin:where(.dk1,.dk1 *){position:absolute;top:96px;width:560px;height:238px;border:2px solid;border-radius:14px;padding:0 16px}
+  .bin.a:where(.dk1,.dk1 *){left:0;border-color:var(--blue);background:rgba(77,163,255,.07)}
+  .bin.u:where(.dk1,.dk1 *){left:592px;border-color:var(--accent);background:rgba(255,153,0,.07)}
+  .bin h3:where(.dk1,.dk1 *){height:48px;display:flex;align-items:center;font-size:24px}
+  .bin.a h3:where(.dk1,.dk1 *){color:var(--blue)} .bin.u h3:where(.dk1,.dk1 *){color:var(--accent)}
+  .bin .ph:where(.dk1,.dk1 *){height:80px;margin-bottom:10px;border:2px dashed var(--line);border-radius:10px}
+  .card:where(.dk1,.dk1 *){position:absolute;left:314px;top:0;width:524px;height:80px;background:var(--panel);border:2px solid #5a7090;
+    border-radius:10px;padding:6px 16px;opacity:0;z-index:2}
+  .card .it:where(.dk1,.dk1 *){font-size:22px;font-weight:700;line-height:1.4;white-space:nowrap}
+  .card .rs:where(.dk1,.dk1 *){position:relative;height:31px;font-size:22px;line-height:1.4}
+  .card .q:where(.dk1,.dk1 *),.card .an:where(.dk1,.dk1 *){position:absolute;left:0;top:0;white-space:nowrap}
+  .card .q:where(.dk1,.dk1 *){color:var(--sub)}
+  .card .an:where(.dk1,.dk1 *){opacity:0;font-weight:700}
+  .card.ca .an:where(.dk1,.dk1 *){color:var(--blue)} .card.cu .an:where(.dk1,.dk1 *){color:var(--accent)}
+  .slide.active .card.ca:where(.dk1,.dk1 *){animation:fly 3s ease-in-out var(--s) both,bcA .4s calc(var(--s) + 3s) forwards}
+  .slide.active .card.cu:where(.dk1,.dk1 *){animation:fly 3s ease-in-out var(--s) both,bcU .4s calc(var(--s) + 3s) forwards}
+  .slide.active .card .q:where(.dk1,.dk1 *){animation:hide .3s calc(var(--s) + 2.4s) forwards}
+  .slide.active .card .an:where(.dk1,.dk1 *){animation:show .4s calc(var(--s) + 3s) forwards}
+  @keyframes fly{0%{opacity:0;transform:translate(0,14px)}15%{opacity:1;transform:translate(0,0)}
+    70%{opacity:1;transform:translate(0,0)}100%{opacity:1;transform:translate(var(--tx),var(--ty))}}
+  @keyframes bcA{to{border-color:#4da3ff}} @keyframes bcU{to{border-color:#ff9900}}
+
+  /* 5・6. どのサービスでも同じ帯が光る */
+  .row4:where(.dk1,.dk1 *){display:grid;grid-template-columns:repeat(4,1fr);gap:0 20px}
+  .nm:where(.dk1,.dk1 *){height:52px;border-radius:10px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;
+    justify-content:center;font-size:24px;font-weight:700}
+  .band:where(.dk1,.dk1 *){position:relative;margin-top:10px;border:2px dashed #34465f;border-radius:10px;display:flex;align-items:center;
+    justify-content:center;font-size:24px;font-weight:700;color:#4e6079}
+  .band.u:where(.dk1,.dk1 *){height:106px} .band.a:where(.dk1,.dk1 *){height:78px}
+  .band .lit:where(.dk1,.dk1 *){position:absolute;inset:-2px;border-radius:10px;border:2px solid;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;font-size:22px;line-height:1.3;color:var(--text);opacity:0}
+  .band.u .lit:where(.dk1,.dk1 *){background:#47371f;border-color:var(--accent)}   /* 下の「？」が透けないよう不透明 */
+  .band.a .lit:where(.dk1,.dk1 *){background:#1f3a5c;border-color:var(--blue)}
+  .slide.active .band.u .lit:where(.dk1,.dk1 *){animation:show .5s var(--a) forwards,bgU 1.2s ease-in-out calc(var(--a) + .4s) 2}
+  .slide.active .band.a .lit:where(.dk1,.dk1 *){animation:show .5s var(--a) forwards,bgA 1.2s ease-in-out calc(var(--a) + .4s) 2}
+  @keyframes bgU{50%{box-shadow:0 0 22px rgba(255,153,0,.8)}} @keyframes bgA{50%{box-shadow:0 0 22px rgba(77,163,255,.8)}}
+  .rest:where(.dk1,.dk1 *){margin-top:10px;height:48px;border:2px dashed #2c3d55;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    font-size:22px;color:var(--sub)}
+  .tagl:where(.dk1,.dk1 *){margin-top:14px;text-align:center;font-size:26px;font-weight:700}
+  .ngl:where(.dk1,.dk1 *){margin-top:14px;text-align:center;font-size:26px;font-weight:700}
+  .ngl .st:where(.dk1,.dk1 *){position:relative;color:var(--sub)}
+  .ngl .sl:where(.dk1,.dk1 *){position:absolute;left:-4px;right:-4px;top:50%;height:4px;margin-top:-2px;background:var(--red);border-radius:2px;
+    transform:scaleX(0);transform-origin:left center}
+  .slide.active .ngl .sl:where(.dk1,.dk1 *){animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+
+  /* 8. まとめ */
+  table:where(.dk1,.dk1 *){width:100%;border-collapse:collapse;font-size:22px}
+  td:where(.dk1,.dk1 *),th:where(.dk1,.dk1 *){padding:8px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th:where(.dk1,.dk1 *){color:var(--sub);font-weight:400;font-size:17px;padding-top:4px;padding-bottom:4px}
+  td:first-child:where(.dk1,.dk1 *){font-weight:700;color:var(--accent);white-space:nowrap;width:190px}
+
+  /* 9. 次に進む */
+  .nexts:where(.dk1,.dk1 *){display:flex;flex-direction:column;gap:16px;margin-top:6px}
+  .nx:where(.dk1,.dk1 *){display:flex;align-items:center;gap:0}
+  .nx .base:where(.dk1,.dk1 *){width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small:where(.dk1,.dk1 *){display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr:where(.dk1,.dk1 *){width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr:where(.dk1,.dk1 *)::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr:where(.dk1,.dk1 *){animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic:where(.dk1,.dk1 *){flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b:where(.dk1,.dk1 *){color:var(--accent);margin-right:10px}
+  .nx .topic small:where(.dk1,.dk1 *){display:block;font-size:20px;color:var(--sub);font-weight:400}
+  .srcline:where(.dk1,.dk1 *){margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+
+  /* ########## 元デッキ2 の CSS（このデッキのスライド .dk2 だけに効く） ########## */
+
+  /* スライド共通 */
+  .slide:where(.dk2,.dk2 *){position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active:where(.dk2,.dk2 *){opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide:where(.dk2,.dk2 *){word-break:auto-phrase;text-wrap:pretty}
+  .slide h1:where(.dk2,.dk2 *){text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker:where(.dk2,.dk2 *){color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1:where(.dk2,.dk2 *){font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g:where(.dk2,.dk2 *){color:var(--green)} b.b:where(.dk2,.dk2 *){color:var(--blue)} b.o:where(.dk2,.dk2 *){color:var(--accent)} b.p:where(.dk2,.dk2 *){color:var(--purple)} b.r:where(.dk2,.dk2 *){color:var(--red)}
+  .why:where(.dk2,.dk2 *){margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span:where(.dk2,.dk2 *){display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s:where(.dk2,.dk2 *){margin-bottom:14px!important}
+  .why.w14:where(.dk2,.dk2 *){margin-top:14px}
+  .mono:where(.dk2,.dk2 *){font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r:where(.dk2,.dk2 *){opacity:0}
+  .slide.active .r:where(.dk2,.dk2 *){animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx:where(.dk2,.dk2 *){opacity:0}
+  .slide.active .hx:where(.dk2,.dk2 *){animation:show .5s var(--a) forwards}
+
+  /* タイトル */
+  .title:where(.dk2,.dk2 *){display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1:where(.dk2,.dk2 *){font-size:76px;margin-bottom:18px}
+  .title p:where(.dk2,.dk2 *){font-size:28px;color:var(--sub);line-height:1.6}
+  .chips:where(.dk2,.dk2 *){display:flex;gap:14px;margin-top:40px}
+  .chips div:where(.dk2,.dk2 *){background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips:where(.dk2,.dk2 *){flex-wrap:wrap;max-width:900px}
+  .title p.src:where(.dk2,.dk2 *){font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split:where(.dk2,.dk2 *){display:flex;gap:20px;height:100%}
+  .split .txt:where(.dk2,.dk2 *){width:430px;flex:none}
+  .split .txt h1:where(.dk2,.dk2 *){font-size:36px;margin-bottom:18px}
+  .split .txt .why:where(.dk2,.dk2 *){font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot:where(.dk2,.dk2 *){flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms:where(.dk2,.dk2 *){list-style:none}
+  ul.terms li:where(.dk2,.dk2 *){font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b:where(.dk2,.dk2 *){display:block;font-size:24px}
+  ul.terms li em:where(.dk2,.dk2 *){display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng:where(.dk2,.dk2 *){border-left-color:var(--red)} ul.terms li.ok:where(.dk2,.dk2 *){border-left-color:var(--green)}
+  ul.terms li.ib:where(.dk2,.dk2 *){border-left-color:var(--blue)} ul.terms li.rb:where(.dk2,.dk2 *){border-left-color:var(--accent)}
+  ul.terms li.pu:where(.dk2,.dk2 *){border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso:where(.dk2,.dk2 *){display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text:where(.dk2,.dk2 *){fill:var(--text);font-family:inherit}
+  .iso [data-lv]:where(.dk2,.dk2 *){opacity:0}
+  .slide.active .iso [data-lv]:where(.dk2,.dk2 *){animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl:where(.dk2,.dk2 *){animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow:where(.dk2,.dk2 *){stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 中が透けて見える（バケットの外側を薄くする） */
+  @keyframes xray{to{opacity:.13}}
+  /* 走査の枠：上から下へ3回なぞって消える */
+  @keyframes scanY{0%{opacity:0;transform:translateY(0)}12%{opacity:1}88%{opacity:1;transform:translateY(var(--sy))}100%{opacity:0;transform:translateY(var(--sy))}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv:where(.dk2,.dk2 *){display:block;width:1152px;overflow:visible}
+  .fsv text:where(.dk2,.dk2 *){fill:var(--text);font-family:inherit}
+  .fsv .pbg:where(.dk2,.dk2 *){fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln:where(.dk2,.dk2 *){fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr:where(.dk2,.dk2 *){fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx:where(.dk2,.dk2 *){fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot:where(.dk2,.dk2 *){fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk:where(.dk2,.dk2 *){fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap:where(.dk2,.dk2 *),.fsv .aph:where(.dk2,.dk2 *){opacity:0}
+  .slide.active .fsv .ap:where(.dk2,.dk2 *){animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph:where(.dk2,.dk2 *){animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd:where(.dk2,.dk2 *){animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw:where(.dk2,.dk2 *){animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr:where(.dk2,.dk2 *){transform:scaleX(0)}
+  .slide.active .fsv .gr:where(.dk2,.dk2 *){animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop:where(.dk2,.dk2 *){opacity:0}
+  .slide.active .fsv .drop:where(.dk2,.dk2 *){animation:d2-drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes d2-drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv:where(.dk2,.dk2 *){animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly:where(.dk2,.dk2 *){opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw:where(.dk2,.dk2 *){stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw:where(.dk2,.dk2 *){animation:d2-draw 2.2s ease-in-out var(--a) both}
+  @keyframes d2-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* ベルが揺れる */
+  .fsv .shk:where(.dk2,.dk2 *){transform-box:fill-box;transform-origin:50% 10%}
+  .slide.active .fsv .shk:where(.dk2,.dk2 *){animation:show .3s var(--a) forwards,shk .6s ease-in-out var(--a) 4}
+  @keyframes shk{0%,100%{transform:rotate(0)}25%{transform:rotate(-16deg)}75%{transform:rotate(16deg)}}
+
+  /* 2. 8つのサービス */
+  .svc:where(.dk2,.dk2 *){display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 -24px}
+  .sv:where(.dk2,.dk2 *){background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:9px 12px 11px}
+  .sv h2:where(.dk2,.dk2 *){font-size:24px;line-height:1.3;color:var(--c)}
+  .sv p:where(.dk2,.dk2 *){font-size:20px;line-height:1.4;margin-top:3px;white-space:nowrap}
+  .sv small:where(.dk2,.dk2 *){display:block;font-size:18px;line-height:1.45;color:var(--sub);margin-top:5px}
+  .sv small i:where(.dk2,.dk2 *){font-style:normal;color:var(--accent);font-weight:700;margin-right:6px}
+  .sv h2 em:where(.dk2,.dk2 *){font-style:normal;font-size:18px;font-weight:700;color:var(--text);background:#2a1f3f;border:1px solid var(--purple);
+    border-radius:999px;padding:0 10px;margin-left:8px;vertical-align:3px}
+
+  /* 4. 3つの主語 */
+  .evt:where(.dk2,.dk2 *){background:#131d2b;border:2px solid var(--line);border-radius:12px;padding:8px 20px;font-size:22px;line-height:1.5}
+  .evt b:where(.dk2,.dk2 *){display:inline-block;background:var(--accent);color:#0f1722;border-radius:6px;padding:0 10px;margin-right:12px;font-size:20px}
+  .lanes:where(.dk2,.dk2 *){display:flex;gap:16px;margin-top:14px}
+  .lane:where(.dk2,.dk2 *){position:relative;flex:1;min-width:0;background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 10px 12px}
+  .lane .lov:where(.dk2,.dk2 *){position:absolute;inset:-2px;border:3px solid var(--c);border-radius:14px;background:var(--bgc);pointer-events:none}
+  .lane h2:where(.dk2,.dk2 *){position:relative;font-size:26px;line-height:1.3;color:var(--c)}
+  .lane .sbj:where(.dk2,.dk2 *){position:relative;font-size:20px;line-height:1.4;font-weight:700}
+  .lane .fsv:where(.dk2,.dk2 *){position:relative;width:100%;height:auto;margin-top:8px}
+  .lane .res:where(.dk2,.dk2 *){position:relative;margin-top:8px;font-size:22px;line-height:1.4;font-weight:700;color:var(--c)}
+
+  /* 5・8. キーワード → 正解 */
+  .kwh:where(.dk2,.dk2 *){display:flex;font-size:18px;color:var(--sub);margin-bottom:6px}
+  .kwh span:first-child:where(.dk2,.dk2 *){flex:1;padding-left:20px} .kwh span:last-child:where(.dk2,.dk2 *){width:340px;padding-left:20px}
+  .kws:where(.dk2,.dk2 *){display:flex;flex-direction:column;gap:12px}
+  .kr:where(.dk2,.dk2 *){display:flex;align-items:center}
+  .kr .q:where(.dk2,.dk2 *){flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 20px;font-size:22px;line-height:1.45}
+  .kr .ka:where(.dk2,.dk2 *){flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .kr .ka:where(.dk2,.dk2 *)::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .kr .ka:where(.dk2,.dk2 *){animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .kr .an:where(.dk2,.dk2 *){flex:none;width:300px;border:2px solid var(--c);background:var(--bgc);border-radius:999px;padding:10px 18px;
+    font-size:24px;font-weight:700;color:var(--c);text-align:center;opacity:0}
+  .slide.active .kr .an:where(.dk2,.dk2 *){animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  .kws.k3 .kr .q:where(.dk2,.dk2 *){padding:16px 20px}
+
+  /* 6. なぜ他では解けないか */
+  .cts:where(.dk2,.dk2 *){display:flex;flex-direction:column;gap:14px}
+  .ct:where(.dk2,.dk2 *){display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px}
+  .ct .tg:where(.dk2,.dk2 *){flex:none;width:330px;padding:12px 18px;font-size:22px;line-height:1.45;font-weight:700;border-right:1px solid var(--line)}
+  .ct .tg s:where(.dk2,.dk2 *){display:block;text-decoration:none;color:var(--red)}
+  .ct .tx:where(.dk2,.dk2 *){flex:1;min-width:0;padding:12px 20px;font-size:22px;line-height:1.45;display:flex;align-items:center}
+
+  /* 9. 検知 → 調査 → 集約 */
+  .stg:where(.dk2,.dk2 *){display:grid;grid-template-columns:300px 44px 1fr 44px 300px;align-items:stretch}
+  .st:where(.dk2,.dk2 *){background:var(--panel);border:2px solid var(--line);border-top:5px solid var(--c);border-radius:14px;padding:10px 14px 12px;display:flex;flex-direction:column}
+  .st .hd2:where(.dk2,.dk2 *){display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .st .nm:where(.dk2,.dk2 *){font-size:26px;font-weight:700;color:var(--c)}
+  .st .rl:where(.dk2,.dk2 *){font-size:20px;font-weight:700;color:#0f1722;background:var(--c);border-radius:999px;padding:1px 14px}
+  .st .bub:where(.dk2,.dk2 *){margin-top:10px;background:#0b121c;border:1px solid var(--line);border-radius:12px;padding:8px 14px;font-size:22px;line-height:1.45}
+  .st .ex:where(.dk2,.dk2 *){margin-top:auto;padding-top:8px;font-size:20px;line-height:1.45;color:var(--sub)}
+  .st .ex i:where(.dk2,.dk2 *){font-style:normal;color:var(--accent);font-weight:700;margin-right:6px;font-size:18px}
+  .st .fsv:where(.dk2,.dk2 *){width:100%;height:auto;margin-top:8px}
+  .st .big:where(.dk2,.dk2 *){font-size:58px;text-align:center;margin-top:16px;line-height:1}
+  .sar:where(.dk2,.dk2 *){display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--sub)}
+
+  /* 10. Artifact の対比 */
+  .vs:where(.dk2,.dk2 *){display:flex;align-items:stretch;gap:0;margin-top:14px}
+  .vs .vc:where(.dk2,.dk2 *){flex:1;min-width:0;background:var(--panel);border:2px solid var(--c);border-radius:12px;padding:10px 18px;font-size:22px;line-height:1.45}
+  .vs .vc b:where(.dk2,.dk2 *){display:block;color:var(--c);font-size:22px}
+  .vs .vm:where(.dk2,.dk2 *){flex:none;width:60px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700;color:var(--sub)}
+
+  /* 11. 汎用ルール */
+  .rules:where(.dk2,.dk2 *){display:flex;flex-direction:column;gap:12px}
+  .rule:where(.dk2,.dk2 *){display:flex;gap:16px;background:var(--panel);border-left:5px solid var(--accent);border-radius:10px;padding:10px 18px 12px}
+  .rule .no:where(.dk2,.dk2 *){flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent);color:#0f1722;font-size:24px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;margin-top:2px}
+  .rule h2:where(.dk2,.dk2 *){font-size:24px;line-height:1.35;margin-bottom:2px}
+  .rule p:where(.dk2,.dk2 *){font-size:22px;line-height:1.45;color:var(--sub)}
+
+  /* 12. まとめ */
+  .cg:where(.dk2,.dk2 *){display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .cg div:where(.dk2,.dk2 *){background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:22px;line-height:1.4;white-space:nowrap}
+  .cg div b:where(.dk2,.dk2 *){color:var(--green)}
+  .cg div span:where(.dk2,.dk2 *){color:var(--sub);margin:0 8px}
+  .nexts:where(.dk2,.dk2 *){display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx:where(.dk2,.dk2 *){display:flex;align-items:center;gap:0}
+  .nx .base:where(.dk2,.dk2 *){width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small:where(.dk2,.dk2 *){display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr:where(.dk2,.dk2 *){width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr:where(.dk2,.dk2 *)::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr:where(.dk2,.dk2 *){animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic:where(.dk2,.dk2 *){flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b:where(.dk2,.dk2 *){color:var(--accent);margin-right:10px}
+  .nx .topic small:where(.dk2,.dk2 *){display:block;font-size:20px;color:var(--sub);font-weight:400}
+  .srcline:where(.dk2,.dk2 *){margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ########## 元デッキ3 の CSS（このデッキのスライド .dk3 だけに効く） ########## */
+
+  /* スライド共通 */
+  .slide:where(.dk3,.dk3 *){position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active:where(.dk3,.dk3 *){opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide:where(.dk3,.dk3 *){word-break:auto-phrase;text-wrap:pretty}
+  .slide h1:where(.dk3,.dk3 *){text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker:where(.dk3,.dk3 *){color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1:where(.dk3,.dk3 *){font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g:where(.dk3,.dk3 *){color:var(--green)} b.b:where(.dk3,.dk3 *){color:var(--blue)} b.o:where(.dk3,.dk3 *){color:var(--accent)} b.p:where(.dk3,.dk3 *){color:var(--purple)} b.r:where(.dk3,.dk3 *){color:var(--red)}
+  .why:where(.dk3,.dk3 *){margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span:where(.dk3,.dk3 *){display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s:where(.dk3,.dk3 *){margin-bottom:14px!important}
+  .why.w14:where(.dk3,.dk3 *){margin-top:14px}
+  .mono:where(.dk3,.dk3 *){font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r:where(.dk3,.dk3 *){opacity:0}
+  .slide.active .r:where(.dk3,.dk3 *){animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx:where(.dk3,.dk3 *){opacity:0}
+  .slide.active .hx:where(.dk3,.dk3 *){animation:show .5s var(--a) forwards}
+
+  /* タイトル */
+  .title:where(.dk3,.dk3 *){display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1:where(.dk3,.dk3 *){font-size:76px;margin-bottom:18px}
+  .title p:where(.dk3,.dk3 *){font-size:28px;color:var(--sub);line-height:1.6}
+  .chips:where(.dk3,.dk3 *){display:flex;gap:14px;margin-top:40px}
+  .chips div:where(.dk3,.dk3 *){background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips:where(.dk3,.dk3 *){flex-wrap:wrap;max-width:800px}
+  .title p.src:where(.dk3,.dk3 *){font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split:where(.dk3,.dk3 *){display:flex;gap:20px;height:100%}
+  .split .txt:where(.dk3,.dk3 *){width:430px;flex:none}
+  .split .txt h1:where(.dk3,.dk3 *){font-size:36px;margin-bottom:18px}
+  .split .txt .why:where(.dk3,.dk3 *){font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot:where(.dk3,.dk3 *){flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  .split.n34 .txt:where(.dk3,.dk3 *){width:340px}
+  .split.n40 .txt:where(.dk3,.dk3 *){width:400px}
+  .lead:where(.dk3,.dk3 *){font-size:22px;line-height:1.5;margin-bottom:6px}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso:where(.dk3,.dk3 *){display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text:where(.dk3,.dk3 *){fill:var(--text);font-family:inherit}
+  .iso [data-lv]:where(.dk3,.dk3 *){opacity:0}
+  .slide.active .iso [data-lv]:where(.dk3,.dk3 *){animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl:where(.dk3,.dk3 *){animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow:where(.dk3,.dk3 *){stroke-dasharray:8 8;animation:march 1s linear infinite}
+  /* 動く点が止まった門番の札を、白い輪で一瞬囲む */
+  .iso .rk:where(.dk3,.dk3 *){opacity:0}
+  @keyframes ring{0%{opacity:0}20%,70%{opacity:1}100%{opacity:0}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv:where(.dk3,.dk3 *){display:block;width:1152px;overflow:visible}
+  .fsv text:where(.dk3,.dk3 *){fill:var(--text);font-family:inherit}
+  .fsv .pbg:where(.dk3,.dk3 *){fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln:where(.dk3,.dk3 *){fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr:where(.dk3,.dk3 *){fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx:where(.dk3,.dk3 *){fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot:where(.dk3,.dk3 *){fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk:where(.dk3,.dk3 *){fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap:where(.dk3,.dk3 *),.fsv .aph:where(.dk3,.dk3 *){opacity:0}
+  .slide.active .fsv .ap:where(.dk3,.dk3 *){animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph:where(.dk3,.dk3 *){animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd:where(.dk3,.dk3 *){animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw:where(.dk3,.dk3 *){animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr:where(.dk3,.dk3 *){transform:scaleX(0)}
+  .slide.active .fsv .gr:where(.dk3,.dk3 *){animation:grw .9s ease-out var(--a) both}
+  .slide.active .fsv .dimv:where(.dk3,.dk3 *){animation:dimv .8s var(--a) forwards}
+  @keyframes tored{to{stroke:#ff5d5d}}
+  @keyframes togr{to{stroke:#3ecf8e}}
+  /* 門が一瞬だけ赤／緑に光る（fill-mode なし＝終わると元の色に戻る） */
+  @keyframes gred{0%,100%{stroke:#ff9900}12%,85%{stroke:#ff5d5d}}
+  @keyframes ggrn{0%,100%{stroke:#ff9900}15%,80%{stroke:#3ecf8e}}
+  @keyframes nred{0%,100%{stroke:#ff5d5d;fill:#3a1f27}15%,85%{stroke:#ff5d5d;fill:#5a2530}}
+  @keyframes ngrn{0%,100%{stroke:#ff5d5d}15%,80%{stroke:#3ecf8e}}
+
+  /* 2. 4つのサービス */
+  .svc:where(.dk3,.dk3 *){display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .sc:where(.dk3,.dk3 *){background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:12px;padding:14px 22px 16px}
+  .sc h2:where(.dk3,.dk3 *){font-size:28px;color:var(--c);margin-bottom:8px}
+  .sc dl:where(.dk3,.dk3 *){display:grid;grid-template-columns:96px 1fr;row-gap:6px;align-items:baseline}
+  .sc dt:where(.dk3,.dk3 *){font-size:18px;color:var(--sub)}
+  .sc dd:where(.dk3,.dk3 *){font-size:23px;line-height:1.4}
+
+  /* 3. 量と中身（2本のレーン） */
+  .fsv .fl:where(.dk3,.dk3 *),.fsv .ev1:where(.dk3,.dk3 *),.fsv .ev2:where(.dk3,.dk3 *){opacity:0}
+  @keyframes flood{0%{opacity:0;transform:none}8%{opacity:1;transform:translateX(26px)}84%{opacity:1;transform:translateX(326px)}100%{opacity:0;transform:translateX(336px)}}
+  .slide.active .fsv .fl:where(.dk3,.dk3 *){animation:flood 1.5s linear var(--a) 4 both}
+  @keyframes ev1{0%{opacity:0;transform:none}6%{opacity:1;transform:translateX(12px)}32%,86%{opacity:1;transform:translateX(206px)}100%{opacity:0;transform:translateX(206px)}}
+  .slide.active .fsv .ev1:where(.dk3,.dk3 *){animation:ev1 4.6s ease-in-out 9s both}
+  @keyframes ev2{0%{opacity:0;transform:none}6%{opacity:1;transform:translateX(30px)}88%{opacity:1;transform:translateX(530px)}100%{opacity:0;transform:translateX(540px)}}
+  .slide.active .fsv .ev2:where(.dk3,.dk3 *){animation:ev2 3s linear 14.2s both}
+  .slide.active .fsv .wg:where(.dk3,.dk3 *){animation:gred 1.8s 11.8s,ggrn 1.2s 15.1s}
+
+  /* 5. なぜその層で守るのか（2枚のパネル） */
+  .pn2:where(.dk3,.dk3 *){display:flex;gap:20px}
+  .pc2:where(.dk3,.dk3 *){flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 18px 14px}
+  .pc2 h2:where(.dk3,.dk3 *){font-size:26px;margin-bottom:4px}
+  .pc2 .fsv:where(.dk3,.dk3 *){width:100%;height:auto}
+  .pc2 p:where(.dk3,.dk3 *){font-size:22px;line-height:1.45;margin-top:6px}
+  .fsv .ew:where(.dk3,.dk3 *),.fsv .lt:where(.dk3,.dk3 *),.fsv .se:where(.dk3,.dk3 *){opacity:0}
+  @keyframes ew{0%{opacity:0;transform:none}8%{opacity:1;transform:translateX(24px)}100%{opacity:1;transform:translateX(350px)}}
+  .slide.active .fsv .ew:where(.dk3,.dk3 *){animation:ew 1.6s ease-out 2s both}
+  @keyframes lt{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+  .slide.active .fsv .lt:where(.dk3,.dk3 *){animation:lt .8s ease-out var(--a) both}
+  .slide.active .fsv .gw:where(.dk3,.dk3 *){animation:tored .4s 5.8s forwards}
+  @keyframes se{0%{opacity:0;transform:none}8%{opacity:1;transform:translateX(38px)}92%{opacity:1;transform:translateX(432px)}100%{opacity:0;transform:translateX(470px)}}
+  .slide.active .fsv .se:where(.dk3,.dk3 *){animation:se 1.1s linear var(--a) infinite both}
+
+  /* 6. Network Firewall とは */
+  .def:where(.dk3,.dk3 *){background:var(--panel);border-left:6px solid var(--red);border-radius:12px;padding:16px 24px 18px}
+  .def .d1:where(.dk3,.dk3 *){font-size:30px;font-weight:700;line-height:1.35}
+  .def .d2:where(.dk3,.dk3 *){margin-top:12px;display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:22px}
+  .def .pc:where(.dk3,.dk3 *){background:#131d2b;border:1.5px solid var(--line);border-radius:999px;padding:2px 16px;font-weight:700}
+  .feat:where(.dk3,.dk3 *){display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}
+  .fc:where(.dk3,.dk3 *){background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--red);border-radius:12px;padding:14px 18px 16px}
+  .fc h3:where(.dk3,.dk3 *){font-size:24px;line-height:1.35;display:flex;gap:10px}
+  .fc h3 i:where(.dk3,.dk3 *){flex:none;width:32px;height:32px;border-radius:50%;border:2px solid var(--red);color:var(--red);font-style:normal;font-size:18px;
+    display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .fc p:where(.dk3,.dk3 *){font-size:20px;line-height:1.5;color:var(--sub);margin-top:8px}
+
+  /* 7. 門番の並び（番号つきリスト） */
+  ol.gate:where(.dk3,.dk3 *){list-style:none}
+  ol.gate li:where(.dk3,.dk3 *){display:flex;align-items:flex-start;gap:12px;font-size:22px;line-height:1.4;margin-bottom:12px;border-radius:8px;padding:2px 6px 2px 0}
+  ol.gate li i:where(.dk3,.dk3 *){flex:none;width:32px;height:32px;border-radius:50%;background:var(--panel);border:2px solid var(--c);color:var(--c);
+    font-style:normal;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;margin-top:-1px}
+  ol.gate li em:where(.dk3,.dk3 *){font-style:normal;color:var(--sub)}
+  @keyframes lihl{0%{background:transparent}20%,70%{background:rgba(255,255,255,.13)}100%{background:transparent}}
+
+  /* 8. 4つを比べる */
+  table.cmp4:where(.dk3,.dk3 *){table-layout:fixed;font-size:20px}
+  table.cmp4 th:where(.dk3,.dk3 *){font-size:20px;font-weight:700;padding:6px 12px}
+  table.cmp4 th:first-child:where(.dk3,.dk3 *){width:170px}
+  table.cmp4 td:where(.dk3,.dk3 *){padding:9px 12px;line-height:1.4}
+  table.cmp4 td:first-child:where(.dk3,.dk3 *){width:170px;color:var(--sub)}
+  table.cmp4 td.nf:where(.dk3,.dk3 *){background:rgba(255,93,93,.07)}
+
+  /* 9. ドメイン名で出口を絞る */
+  .row9:where(.dk3,.dk3 *){display:flex;gap:26px;align-items:flex-start}
+  .row9 .fsv:where(.dk3,.dk3 *){width:760px;flex:none}
+  .side9:where(.dk3,.dk3 *){flex:1;margin-top:46px;background:var(--panel);border-left:5px solid var(--red);border-radius:12px;padding:16px 20px 18px}
+  .side9 .chs:where(.dk3,.dk3 *){display:flex;gap:10px;margin-bottom:12px}
+  .side9 .chs span:where(.dk3,.dk3 *){border-radius:999px;padding:3px 18px;font-size:22px;font-weight:700;border:2px solid;background:#131d2b}
+  .side9 p:where(.dk3,.dk3 *){font-size:22px;line-height:1.5}
+  .side9 p.ng:where(.dk3,.dk3 *){color:var(--red);font-weight:700;font-size:24px;margin-top:6px}
+
+  /* 10. 問題文 → 正解 */
+  table.qa td:where(.dk3,.dk3 *){padding:9px 14px;line-height:1.45}
+  table.qa td:first-child:where(.dk3,.dk3 *){font-weight:400;color:var(--text);white-space:normal;width:auto}
+  table.qa td b:where(.dk3,.dk3 *){color:var(--accent)}
+  table.qa td.an:where(.dk3,.dk3 *){width:270px;font-weight:700;white-space:nowrap}
+  td.an.nf:where(.dk3,.dk3 *){color:var(--red)} td.an.wf:where(.dk3,.dk3 *){color:var(--accent)} td.an.na:where(.dk3,.dk3 *){color:var(--purple)} td.an.fm:where(.dk3,.dk3 *){color:var(--blue)}
+
+  /* 11. 見分けの鉄則 */
+  .kw:where(.dk3,.dk3 *){display:flex;align-items:center}
+  .kws:where(.dk3,.dk3 *){display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:none;width:620px}
+  .kws div:where(.dk3,.dk3 *){background:var(--panel);border:2px solid var(--line);border-radius:999px;padding:10px 18px;font-size:26px;font-weight:700;text-align:center}
+  .karr:where(.dk3,.dk3 *){width:100px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 30px 0 22px;transform-origin:left center;transform:scaleX(0)}
+  .karr:where(.dk3,.dk3 *)::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .karr:where(.dk3,.dk3 *){animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .ktg:where(.dk3,.dk3 *){flex:1;border:3px solid var(--red);border-radius:14px;padding:26px 16px;text-align:center;font-size:36px;font-weight:700;color:var(--red);background:rgba(255,93,93,.08)}
+  .contrast:where(.dk3,.dk3 *){margin-top:24px;font-size:24px;line-height:1.5;padding:12px 20px;border:1px dashed #3a4e6b;border-radius:10px}
+  .contrast small:where(.dk3,.dk3 *){display:block;font-size:18px;color:var(--sub);margin-bottom:2px}
+
+  /* 12. まとめ */
+  table:where(.dk3,.dk3 *){width:100%;border-collapse:collapse;font-size:22px}
+  td:where(.dk3,.dk3 *),th:where(.dk3,.dk3 *){padding:8px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th:where(.dk3,.dk3 *){color:var(--sub);font-weight:400;font-size:18px;padding-top:4px;padding-bottom:4px}
+  td:first-child:where(.dk3,.dk3 *){font-weight:700;color:var(--accent);white-space:nowrap;width:250px}
+
+  /* 12. 次に進む */
+  .nexts:where(.dk3,.dk3 *){display:flex;flex-direction:column;gap:16px;margin-top:18px}
+  .nx:where(.dk3,.dk3 *){display:flex;align-items:center;gap:0}
+  .nx .base:where(.dk3,.dk3 *){width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small:where(.dk3,.dk3 *){display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr:where(.dk3,.dk3 *){width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr:where(.dk3,.dk3 *)::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr:where(.dk3,.dk3 *){animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic:where(.dk3,.dk3 *){flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b:where(.dk3,.dk3 *){color:var(--accent);margin-right:10px}
+  .nx .topic small:where(.dk3,.dk3 *){display:block;font-size:20px;color:var(--sub);font-weight:400}
+  .srcline:where(.dk3,.dk3 *){margin-top:24px;color:var(--sub);font-size:18px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide dk1 title" data-dur="8">
+    <div class="kicker r">SAA Domain 1 ｜ T4〜T6</div>
+    <h1 class="r" style="--d:.3s">責任共有モデル・脅威検知・DDoS対策</h1>
+    <p class="r" style="--d:.9s">「誰の責任か」「何を見ているか」「攻撃は量か中身か」で、<br>守り方とサービスを見分ける</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">サービス別の境界</div><div class="r" style="--d:2.1s">常にユーザー</div>
+      <div class="r" style="--d:2.4s">常にAWS</div><div class="r" style="--d:2.7s">2段階の判定</div>
+    </div>
+    <p class="src r" style="--d:3.3s">対応：SAA_Domain1_Security.md T4・T5・T6</p>
+  </section>
+
+  <!-- 2 サービスごとに境界が違う -->
+  <section class="slide dk1" data-dur="26">
+    <div class="kicker r">Step 1 ｜ サービス別の責任境界</div>
+    <h1 class="r h1s" style="--d:.3s">サービスごとに境界が違う</h1>
+    <div class="svc">
+      <div class="sc">
+        <div class="sh r" style="--d:1.2s"><b>EC2</b><span>（IaaS）</span></div>
+        <div class="blk u r" style="--d:2.6s"><em>ユーザー</em><ul><li>OS</li><li>ミドルウェア</li><li>アプリ</li><li>データ</li><li>パッチ適用</li></ul></div>
+        <div class="blk a r" style="--d:1.8s"><em>AWS</em><ul><li>物理サーバー</li><li>ネットワーク</li><li>ハイパーバイザー</li></ul></div>
+      </div>
+      <div class="sc">
+        <div class="sh r" style="--d:4.8s"><b>RDS</b><span>（マネージドDB）</span></div>
+        <div class="blk u r" style="--d:6.2s"><em>ユーザー</em><ul><li>DBの設定</li><li>データ</li><li>アクセス権限</li></ul></div>
+        <div class="blk a r" style="--d:5.4s"><em>AWS</em><ul><li>OS</li><li>DBエンジンのパッチ</li><li>バックアップ</li></ul></div>
+      </div>
+      <div class="sc">
+        <div class="sh r" style="--d:8.4s"><b>Lambda</b><span>（FaaS）</span></div>
+        <div class="blk u r" style="--d:9.8s"><em>ユーザー</em><ul><li>コード</li><li>関数の設定</li><li>IAM権限</li><li>データ</li></ul></div>
+        <div class="blk a r" style="--d:9s"><em>AWS</em><ul><li>実行環境</li><li>OS</li><li>ランタイムのパッチ全て</li></ul></div>
+      </div>
+      <div class="sc">
+        <div class="sh r" style="--d:12s"><b>S3</b><span>（オブジェクトストレージ）</span></div>
+        <div class="blk u r" style="--d:13.4s"><em>ユーザー</em><ul><li>バケットポリシー</li><li>公開設定</li><li>暗号化設定</li></ul></div>
+        <div class="blk a r" style="--d:12.6s"><em>AWS</em><ul><li>インフラ</li><li>耐久性</li></ul></div>
+      </div>
+    </div>
+    <div class="why w14 cpt r" style="--d:15.4s"><span>ここがポイント</span>同じ「パッチ」でも、EC2ならユーザー、RDS・LambdaならAWS。サービスで線の位置が変わる。</div>
+  </section>
+
+  <!-- 3 マネージド度とAWSの範囲（等角図） -->
+  <section class="slide dk1" data-dur="24">
+    <div class="kicker r">Step 1 ｜ グラデーションで覚える</div>
+    <h1 class="r h1s" style="--d:.3s">マネージド度が上がるほどAWSの範囲が広がる</h1>
+    <div class="row3">
+      <div class="scn slot"><svg id="twr" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="EC2・RDS・Lambda・S3の責任範囲を表す4本の塔"></svg></div>
+      <div class="side3">
+        <div class="lg r" style="--d:1s"><i class="sw a"></i><span style="color:#4da3ff">AWSの責任</span></div>
+        <div class="lg r" style="--d:1.2s"><i class="sw u"></i><span style="color:#ff9900">ユーザーの責任</span></div>
+        <div class="lg r" style="--d:9.4s"><i class="sw ln"></i>境界線</div>
+        <p class="nt r" style="--d:1.4s">（高さはイメージ）</p>
+        <div class="why r" style="--d:14.6s"><span>ここがポイント</span>右へ行くほどマネージド度が上がり、青（AWS）が増える。それでも一番上のデータ・アクセス制御は、ずっとユーザー。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 その作業は誰の責任？（仕分け） -->
+  <section class="slide dk1" data-dur="24">
+    <div class="kicker r">Step 1 ｜ 試験で問われる視点</div>
+    <h1 class="r h1s" style="--d:.3s">その作業は誰の責任？</h1>
+    <div class="sort">
+      <div class="bin a r" style="--d:.9s"><h3>AWSの責任</h3><div class="ph"></div><div class="ph"></div></div>
+      <div class="bin u r" style="--d:.9s"><h3>ユーザーの責任</h3><div class="ph"></div><div class="ph"></div></div>
+      <div class="card cu" style="--s:1.8s;--tx:296px;--ty:146px"><div class="it">EC2のOSパッチ・ミドルウェア</div>
+        <div class="rs"><span class="q">誰の責任？</span><span class="an">→ IaaSは中身が自分の責任</span></div></div>
+      <div class="card ca" style="--s:5.6s;--tx:-296px;--ty:146px"><div class="it">RDS/Lambdaのパッチ・OS</div>
+        <div class="rs"><span class="q">誰の責任？</span><span class="an">→ マネージドはAWSが面倒を見る</span></div></div>
+      <div class="card ca" style="--s:9.4s;--tx:-296px;--ty:236px"><div class="it">物理サーバー・データセンター</div>
+        <div class="rs"><span class="q">誰の責任？</span><span class="an">→ 物理は必ずAWS</span></div></div>
+      <div class="card cu" style="--s:13.2s;--tx:296px;--ty:236px"><div class="it">データそのもの・暗号化の選択・アクセス権限</div>
+        <div class="rs"><span class="q">誰の責任？</span><span class="an">→ データ関連は何があってもユーザー責任</span></div></div>
+    </div>
+    <div class="why w14 r" style="--d:17.2s"><span>ここがポイント</span>丸暗記ではなく「その作業は誰の責任か」を判断する。問題は「AWS／ユーザーどちらの責任か」の形で出る。</div>
+  </section>
+
+  <!-- 5 常にユーザー -->
+  <section class="slide dk1" data-dur="18">
+    <div class="kicker r">Step 1 ｜ 常にユーザー</div>
+    <h1 class="r h1s" style="--d:.3s">どのサービスでも「常にユーザー」</h1>
+    <div class="row4">
+      <div class="nm r" style="--d:.9s">EC2</div><div class="nm r" style="--d:1.1s">RDS</div>
+      <div class="nm r" style="--d:1.3s">Lambda</div><div class="nm r" style="--d:1.5s">S3</div>
+    </div>
+    <div class="row4">
+      <div class="band u r" style="--d:1.6s">？<div class="lit" style="--a:2.4s"><div>データ</div><div>暗号化の選択</div><div>アクセス権限</div></div></div>
+      <div class="band u r" style="--d:1.6s">？<div class="lit" style="--a:3.2s"><div>データ</div><div>暗号化の選択</div><div>アクセス権限</div></div></div>
+      <div class="band u r" style="--d:1.6s">？<div class="lit" style="--a:4s"><div>データ</div><div>暗号化の選択</div><div>アクセス権限</div></div></div>
+      <div class="band u r" style="--d:1.6s">？<div class="lit" style="--a:4.8s"><div>データ</div><div>暗号化の選択</div><div>アクセス権限</div></div></div>
+    </div>
+    <div class="rest r" style="--d:5.6s">↓ この下の境界は、サービスごとに違う</div>
+    <p class="tagl r" style="--d:6.4s;color:#ff9900">どのサービスでも同じ ＝ 常にユーザーの責任</p>
+    <p class="ngl"><span class="st r" style="--d:8s">「AWSがデータの中身まで守ってくれる」<i class="sl" style="--d:9s"></i></span><b class="r" style="--d:9.6s;color:#ff5d5d">は不正解</b></p>
+    <div class="why w14 r" style="--d:11s"><span>試験の鉄則</span>データとアクセス制御は、どのサービスでも必ずユーザー責任。</div>
+  </section>
+
+  <!-- 6 常にAWS -->
+  <section class="slide dk1" data-dur="14">
+    <div class="kicker r">Step 1 ｜ 常にAWS</div>
+    <h1 class="r h1s" style="--d:.3s">どのサービスでも「常にAWS」</h1>
+    <div class="row4">
+      <div class="nm r" style="--d:.9s">EC2</div><div class="nm r" style="--d:1.1s">RDS</div>
+      <div class="nm r" style="--d:1.3s">Lambda</div><div class="nm r" style="--d:1.5s">S3</div>
+    </div>
+    <div class="rest r" style="--d:1.4s">↑ この上の境界は、サービスごとに違う</div>
+    <div class="row4">
+      <div class="band a r" style="--d:1.6s">？<div class="lit" style="--a:2.2s"><div>物理サーバー・</div><div>データセンター</div></div></div>
+      <div class="band a r" style="--d:1.6s">？<div class="lit" style="--a:2.8s"><div>物理サーバー・</div><div>データセンター</div></div></div>
+      <div class="band a r" style="--d:1.6s">？<div class="lit" style="--a:3.4s"><div>物理サーバー・</div><div>データセンター</div></div></div>
+      <div class="band a r" style="--d:1.6s">？<div class="lit" style="--a:4s"><div>物理サーバー・</div><div>データセンター</div></div></div>
+    </div>
+    <p class="tagl r" style="--d:5.2s;color:#4da3ff;font-size:30px">物理は必ずAWS</p>
+    <div class="why w14 r" style="--d:6.8s"><span>ここがポイント</span>サービスの種類に関係なく、物理サーバー・データセンターはAWSの責任。「物理は必ずAWS」と覚える。</div>
+  </section>
+
+  <!-- 7 2段階で判定する -->
+  <section class="slide dk1" data-dur="28">
+    <div class="kicker r">汎用ルール ｜ 判定の手順</div>
+    <h1 class="r h1s" style="--d:.3s">2段階で判定する</h1>
+    <svg class="fsv r" style="--d:.9s" viewBox="0 0 1152 324" height="324" xmlns="http://www.w3.org/2000/svg" aria-label="サービスの種類と、インフラ側かデータ側かの2段階で責任を判定する流れ">
+      <defs><marker id="ah7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5a7090"/></marker></defs>
+      <!-- 箱 -->
+      <rect class="pbg" x="1" y="50" width="250" height="176" rx="12"/>
+      <rect x="18" y="64" width="44" height="28" rx="14" fill="#2b2412" stroke="#ff9900" stroke-width="1.5"/>
+      <text x="40" y="84" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff9900">例</text>
+      <rect class="pbg" x="290" y="1" width="270" height="280" rx="12"/>
+      <text x="425" y="32" font-size="20" font-weight="700" text-anchor="middle"><tspan style="fill:#ff9900">①</tspan> そのサービスは</text>
+      <text x="425" y="60" font-size="20" font-weight="700" text-anchor="middle">IaaSか、PaaS/FaaSか</text>
+      <rect class="pbg" x="600" y="1" width="270" height="280" rx="12"/>
+      <text x="735" y="32" font-size="20" font-weight="700" text-anchor="middle"><tspan style="fill:#ff9900">②</tspan> 問われているのは</text>
+      <text x="735" y="60" font-size="20" font-weight="700" text-anchor="middle">インフラ側か、データ側か</text>
+      <rect class="pbg" x="910" y="1" width="241" height="280" rx="12"/>
+      <text x="1030" y="46" font-size="20" font-weight="700" text-anchor="middle">答え</text>
+      <line class="ln" x1="254" y1="166" x2="286" y2="166" marker-end="url(#ah7)" style="stroke-dasharray:none"/>
+      <line class="ln" x1="563" y1="166" x2="596" y2="166" marker-end="url(#ah7)" style="stroke-dasharray:none"/>
+      <line class="ln" x1="873" y1="166" x2="906" y2="166" marker-end="url(#ah7)" style="stroke-dasharray:none"/>
+
+      <!-- 例の問い（順に入れ替わる） -->
+      <g class="aph" style="--a:4s;--z:10.6s"><text x="126" y="146" font-size="24" font-weight="700" text-anchor="middle">EC2のOSパッチは</text>
+        <text x="126" y="180" font-size="24" font-weight="700" text-anchor="middle">誰の責任？</text></g>
+      <g class="aph" style="--a:11s;--z:17.6s"><text x="126" y="146" font-size="24" font-weight="700" text-anchor="middle">RDSの</text>
+        <text x="126" y="180" font-size="24" font-weight="700" text-anchor="middle">OSパッチは？</text></g>
+      <g class="ap" style="--a:18s"><text x="126" y="146" font-size="24" font-weight="700" text-anchor="middle">S3バケットの</text>
+        <text x="126" y="180" font-size="24" font-weight="700" text-anchor="middle">公開設定は？</text></g>
+
+      <!-- 通り道（チップより先に描くので、チップの下を通る） -->
+      <polyline class="aph" style="--a:4.6s;--z:10.6s" points="251,138 425,121 735,121 1030,121" fill="none" stroke="#3ecf8e" stroke-width="4" stroke-linejoin="round" stroke-opacity=".85"/>
+      <polyline class="aph" style="--a:11.6s;--z:17.6s" points="251,138 425,211 735,121 1030,211" fill="none" stroke="#3ecf8e" stroke-width="4" stroke-linejoin="round" stroke-opacity=".85"/>
+      <polyline class="ap" style="--a:18.6s" points="251,138 425,166 735,211 1030,121" fill="none" stroke="#3ecf8e" stroke-width="4" stroke-linejoin="round" stroke-opacity=".85"/>
+
+      <!-- ① のチップ -->
+      <rect x="310" y="96" width="230" height="50" rx="25" fill="#1d2a3d" stroke="#3a4e6b" stroke-width="2"/>
+      <rect class="aph" style="--a:5.3s;--z:10.6s" x="310" y="96" width="230" height="50" rx="25" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+      <text x="425" y="129" font-size="22" font-weight="700" text-anchor="middle">IaaS</text>
+      <rect x="310" y="186" width="230" height="50" rx="25" fill="#1d2a3d" stroke="#3a4e6b" stroke-width="2"/>
+      <rect class="aph" style="--a:12.3s;--z:17.6s" x="310" y="186" width="230" height="50" rx="25" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+      <text x="425" y="219" font-size="22" font-weight="700" text-anchor="middle">PaaS/FaaS</text>
+      <text x="425" y="264" font-size="18" text-anchor="middle" style="fill:#9fb0c6">（マネージド）</text>
+      <g class="ap" style="--a:19.3s"><rect x="342" y="151" width="166" height="30" rx="15" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="425" y="172" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">どのサービスでも</text></g>
+
+      <!-- ② のチップ -->
+      <rect x="620" y="96" width="230" height="50" rx="25" fill="#1d2a3d" stroke="#3a4e6b" stroke-width="2"/>
+      <rect class="aph" style="--a:6.3s;--z:10.6s" x="620" y="96" width="230" height="50" rx="25" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+      <rect class="aph" style="--a:13.3s;--z:17.6s" x="620" y="96" width="230" height="50" rx="25" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+      <text x="735" y="129" font-size="22" font-weight="700" text-anchor="middle">インフラ側</text>
+      <rect x="620" y="186" width="230" height="50" rx="25" fill="#1d2a3d" stroke="#3a4e6b" stroke-width="2"/>
+      <rect class="ap" style="--a:20.3s" x="620" y="186" width="230" height="50" rx="25" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+      <text x="735" y="219" font-size="22" font-weight="700" text-anchor="middle">データ側</text>
+      <text x="735" y="264" font-size="18" text-anchor="middle" style="fill:#9fb0c6">（データ・アクセス制御）</text>
+
+      <!-- 答えのチップ -->
+      <rect x="930" y="96" width="200" height="50" rx="25" fill="#1d2a3d" stroke="#7a5a2a" stroke-width="2"/>
+      <rect class="aph" style="--a:7.2s;--z:10.6s" x="930" y="96" width="200" height="50" rx="25" fill="#3a2a10" stroke="#ff9900" stroke-width="3"/>
+      <rect class="ap" style="--a:21.2s" x="930" y="96" width="200" height="50" rx="25" fill="#3a2a10" stroke="#ff9900" stroke-width="3"/>
+      <text x="1030" y="129" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">ユーザー</text>
+      <rect x="930" y="186" width="200" height="50" rx="25" fill="#1d2a3d" stroke="#2f5f94" stroke-width="2"/>
+      <rect class="aph" style="--a:14.2s;--z:17.6s" x="930" y="186" width="200" height="50" rx="25" fill="#13304f" stroke="#4da3ff" stroke-width="3"/>
+      <text x="1030" y="219" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">AWS</text>
+
+      <!-- 動く点（チップの上を通る） -->
+      <circle class="dot" r="9" data-path="251,138 425,121 735,121 1030,121" data-anim="2.4s linear 4.8s 1"/>
+      <circle class="dot" r="9" data-path="251,138 425,211 735,121 1030,211" data-anim="2.4s linear 11.8s 1"/>
+      <circle class="dot" r="9" data-path="251,138 425,166 735,211 1030,121" data-anim="2.4s linear 18.8s 1"/>
+
+      <!-- 結論（覚え方） -->
+      <text class="aph" style="--a:7.4s;--z:10.6s;fill:#ff9900" x="576" y="314" font-size="22" font-weight="700" text-anchor="middle">IaaSは中身が自分の責任 → ユーザー</text>
+      <text class="aph" style="--a:14.4s;--z:17.6s;fill:#4da3ff" x="576" y="314" font-size="22" font-weight="700" text-anchor="middle">マネージドはAWSが面倒を見る → AWS</text>
+      <text class="ap" style="--a:21.4s;fill:#ff9900" x="576" y="314" font-size="22" font-weight="700" text-anchor="middle">データ関連は何があってもユーザー責任 → ユーザー</text>
+    </svg>
+    <div class="why w14 r" style="--d:22.4s"><span>汎用ルール</span>「IaaSか、PaaS/FaaSか」→「インフラ側か、データ側か」の2段階で判定する。データとアクセス制御だけは、どのサービスでも例外なくユーザー責任。</div>
+  </section>
+
+  <!-- 8 まとめ -->
+  <section class="slide dk1" data-dur="18">
+    <div class="kicker r">まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">ひとことで言うと</h1>
+    <table>
+      <tr class="r" style="--d:1s"><th>項目</th><th>ひとことで</th></tr>
+      <tr class="r" style="--d:1.8s"><td>サービス別の境界</td><td>EC2はOS・パッチもユーザー。RDS・LambdaはOS・パッチをAWSが担当</td></tr>
+      <tr class="r" style="--d:2.8s"><td>常にユーザー</td><td>データそのもの・暗号化の選択・アクセス権限</td></tr>
+      <tr class="r" style="--d:3.8s"><td>常にAWS</td><td>物理サーバー・データセンター</td></tr>
+      <tr class="r" style="--d:4.8s"><td>判定の手順</td><td>①IaaSか、PaaS/FaaSか → ②インフラ側か、データ側か</td></tr>
+    </table>
+    <div class="why r" style="--d:6.6s"><span>試験の鉄則</span>マネージド度が上がる（EC2→RDS→Lambda→S3）ほどAWSの責任範囲が広がる、というグラデーションで覚える。</div>
+    <p class="srcline r" style="--d:8.4s">対応：SAA_Domain1_Security.md T4（責任共有モデル）</p>
+  </section>
+
+  <!-- 9 タイトル -->
+  <section class="slide dk2 title" data-dur="6">
+    <div class="kicker r">SAA Domain 1 ｜ T5</div>
+    <h1 class="r" style="--d:.3s">脅威検知・ログ</h1>
+    <p class="r" style="--d:.9s">似た名前の監視サービスを「何を見ているか」で見分ける</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">役割分担</div><div class="r" style="--d:2.1s">CloudTrail・Config・CloudWatch</div>
+      <div class="r" style="--d:2.4s">GuardDuty・Inspector・Macie</div><div class="r" style="--d:2.7s">Detective・Artifact</div>
+    </div>
+    <p class="src r" style="--d:3.4s">対応：SAA_Domain1_Security.md T5</p>
+  </section>
+
+  <!-- 10 8つのサービスの役割 -->
+  <section class="slide dk2" data-dur="26">
+    <div class="kicker r">Step 1 ｜ 監視・検知系サービスの役割分担</div>
+    <h1 class="r h1s" style="--d:.3s">8つのサービスの役割</h1>
+    <div class="svc">
+      <div class="sv r" style="--d:1.2s;--c:#4da3ff"><h2>CloudTrail</h2><p>誰が・いつ・何をしたか</p><small><i>例え</i>入退室ログ・操作履歴</small></div>
+      <div class="sv r" style="--d:3.4s;--c:#4da3ff"><h2>CloudWatch</h2><p>数値の収集とアラーム</p><small><i>例え</i>血圧計と「上がりすぎたら鳴るブザー」</small></div>
+      <div class="sv r" style="--d:5.6s;--c:#4da3ff"><h2>CloudWatch Logs</h2><p>アプリ・OSのログ収集</p><small><i>例え</i>サーバーログ収集ツール</small></div>
+      <div class="sv r" style="--d:7.8s;--c:#4da3ff"><h2>AWS Config</h2><p>設定変更履歴と準拠チェック</p><small><i>例え</i>設定変更の監査台帳＋チェックリスト</small></div>
+      <div class="sv r" style="--d:10s;--c:#ff5d5d"><h2>GuardDuty</h2><p>不審な振る舞いを検知</p><small><i>例え</i>セキュリティカメラのAI解析</small></div>
+      <div class="sv r" style="--d:12.2s;--c:#ff5d5d"><h2>Inspector</h2><p>既知の脆弱性を検出</p><small><i>例え</i>建物の耐震診断・鍵の点検</small></div>
+      <div class="sv r" style="--d:14.4s;--c:#ff5d5d"><h2>Macie<em>S3</em></h2><p>個人情報・機密データを検出</p><small><i>例え</i>書庫で「マイナンバー入りの書類」を見つける係</small></div>
+      <div class="sv r" style="--d:16.6s;--c:#ff9900"><h2>Security Hub</h2><p>結果を一元集約</p><small><i>例え</i>統合監視センター</small></div>
+    </div>
+    <div class="why w14 r" style="--d:19.2s"><span>ここがポイント</span>名前は似ていても、見ている対象（操作・数値・ログ・設定・振る舞い・脆弱性・データ）が違う。</div>
+  </section>
+
+  <!-- 11 Security Hub に集める -->
+  <section class="slide dk2" data-dur="16">
+    <div class="kicker r">Step 1 ｜ 結果の一元集約</div>
+    <h1 class="r h1s" style="--d:.3s">Security Hub に集める</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="GuardDuty・Config・Inspectorの結果がSecurity Hubに集まる図">
+      <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5a7090"/></marker></defs>
+      <!-- 通り道 -->
+      <line class="ln" x1="272" y1="58" x2="496" y2="110"/>
+      <line class="ln" x1="272" y1="170" x2="496" y2="175"/>
+      <line class="ln" x1="272" y1="282" x2="496" y2="240"/>
+      <!-- 左：3つのサービス -->
+      <g class="ap" style="--a:1.1s"><rect class="glw" style="--a:3s" x="20" y="16" width="250" height="84" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/>
+        <text x="145" y="52" font-size="24" font-weight="700" text-anchor="middle">GuardDuty</text>
+        <text x="145" y="82" font-size="18" text-anchor="middle" style="fill:#9fb0c6">不審な振る舞い</text></g>
+      <g class="ap" style="--a:1.4s"><rect class="glw" style="--a:4.6s" x="20" y="128" width="250" height="84" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="2.5"/>
+        <text x="145" y="164" font-size="24" font-weight="700" text-anchor="middle">AWS Config</text>
+        <text x="145" y="194" font-size="18" text-anchor="middle" style="fill:#9fb0c6">設定の準拠チェック</text></g>
+      <g class="ap" style="--a:1.7s"><rect class="glw" style="--a:6.2s" x="20" y="240" width="250" height="84" rx="12" fill="#16263a" stroke="#4da3ff" stroke-width="2.5"/>
+        <text x="145" y="276" font-size="24" font-weight="700" text-anchor="middle">Inspector</text>
+        <text x="145" y="306" font-size="18" text-anchor="middle" style="fill:#9fb0c6">既知の脆弱性</text></g>
+      <!-- 中央：Security Hub のボード -->
+      <g class="ap" style="--a:2.1s"><rect class="glw" style="--a:7.9s" x="500" y="6" width="400" height="300" rx="14" fill="#2a2213" stroke="#ff9900" stroke-width="3"/>
+        <text x="700" y="44" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff9900">Security Hub</text>
+        <text x="700" y="70" font-size="18" text-anchor="middle" style="fill:#9fb0c6">結果を一元集約</text>
+        <rect x="530" y="85" width="340" height="50" rx="10" fill="none" stroke="#5a4a2a" stroke-width="1.5" stroke-dasharray="6 6"/>
+        <rect x="530" y="150" width="340" height="50" rx="10" fill="none" stroke="#5a4a2a" stroke-width="1.5" stroke-dasharray="6 6"/>
+        <rect x="530" y="215" width="340" height="50" rx="10" fill="none" stroke="#5a4a2a" stroke-width="1.5" stroke-dasharray="6 6"/></g>
+      <!-- 飛んでいく結果の札（最後はボードの一覧になる） -->
+      <g class="fly" data-path="420,58 700,110" data-anim="1.2s ease-in-out 3s 1" data-fade="fadein">
+        <rect x="-170" y="-25" width="340" height="50" rx="10" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/>
+        <circle cx="-146" cy="0" r="8" fill="#ff5d5d"/><text x="-128" y="7" font-size="20" font-weight="700">GuardDuty の結果</text></g>
+      <g class="fly" data-path="420,170 700,175" data-anim="1.2s ease-in-out 4.6s 1" data-fade="fadein">
+        <rect x="-170" y="-25" width="340" height="50" rx="10" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+        <circle cx="-146" cy="0" r="8" fill="#3ecf8e"/><text x="-128" y="7" font-size="20" font-weight="700">Config の結果</text></g>
+      <g class="fly" data-path="420,282 700,240" data-anim="1.2s ease-in-out 6.2s 1" data-fade="fadein">
+        <rect x="-170" y="-25" width="340" height="50" rx="10" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+        <circle cx="-146" cy="0" r="8" fill="#4da3ff"/><text x="-128" y="7" font-size="20" font-weight="700">Inspector の結果</text></g>
+      <!-- 右：一箇所で見る人 -->
+      <g class="gr" style="--a:8.4s;transform-origin:906px 156px"><line x1="906" y1="156" x2="984" y2="156" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah3)"/></g>
+      <g class="ap" style="--a:8.8s"><circle class="usr" cx="1050" cy="150" r="40"/><text x="1050" y="164" font-size="38" text-anchor="middle">👤</text>
+        <text x="1050" y="226" font-size="22" font-weight="700" text-anchor="middle">一箇所で管理</text></g>
+      <text class="ap" style="--a:9.2s;fill:#9fb0c6" x="700" y="334" font-size="20" text-anchor="middle">例え：セキュリティダッシュボード・統合監視センター</text>
+    </svg>
+    <div class="why w14 r" style="--d:10s"><span>試験の鉄則</span>「複数のセキュリティアラートを一箇所で管理したい」→ Security Hub が正解。</div>
+  </section>
+
+  <!-- 12 3つは「主語」が違う -->
+  <section class="slide dk2" data-dur="28">
+    <div class="kicker r">Step 2 ｜ CloudTrail・Config・CloudWatch の弁別（最頻出）</div>
+    <h1 class="r h1s" style="--d:.3s">3つは「主語」が違う</h1>
+    <div class="evt r" style="--d:.9s"><b>例</b>あるセキュリティグループの設定が変更され、その後アクセスが急増</div>
+    <div class="lanes">
+      <!-- CloudTrail -->
+      <div class="lane r" style="--d:1.6s;--c:#4da3ff;--bgc:rgba(77,163,255,.07)">
+        <div class="lov hx" style="--a:3s"></div>
+        <h2>CloudTrail</h2><p class="sbj">主語は「人・サービス」</p>
+        <svg class="fsv" viewBox="0 0 347 150" xmlns="http://www.w3.org/2000/svg" aria-label="操作ログ：誰が、いつ、どのAPIを">
+          <rect x="1" y="1" width="345" height="148" rx="10" fill="#0b121c" stroke="#2c3d55" stroke-width="1.5"/>
+          <text x="14" y="28" font-size="18" style="fill:#9fb0c6">操作ログ（例）</text>
+          <rect class="ap" style="--a:5.6s" x="6" y="40" width="335" height="34" rx="6" fill="rgba(77,163,255,.18)" stroke="#4da3ff" stroke-width="1.5"/>
+          <g class="ap" style="--a:3.6s"><text x="14" y="64" font-size="18" style="fill:#9fb0c6">誰が</text><text x="104" y="64" font-size="20" font-weight="700">ユーザーA</text></g>
+          <g class="ap" style="--a:4.2s"><text x="14" y="100" font-size="18" style="fill:#9fb0c6">いつ</text><text x="104" y="100" font-size="20" font-weight="700">10:05</text></g>
+          <g class="ap" style="--a:4.8s"><text x="14" y="136" font-size="18" style="fill:#9fb0c6">どのAPI</text><text x="104" y="136" font-size="20" font-weight="700">SGの設定変更</text></g>
+        </svg>
+        <p class="res hx" style="--a:6.8s">→ 犯人探し・操作の追跡</p>
+      </div>
+      <!-- Config -->
+      <div class="lane r" style="--d:1.8s;--c:#3ecf8e;--bgc:rgba(62,207,142,.07)">
+        <div class="lov hx" style="--a:9.4s"></div>
+        <h2>AWS Config</h2><p class="sbj">主語は「リソースの設定」</p>
+        <svg class="fsv" viewBox="0 0 347 150" xmlns="http://www.w3.org/2000/svg" aria-label="設定の変更前と変更後、準拠と非準拠">
+          <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+          <text class="ap" style="--a:9.6s;fill:#9fb0c6" x="0" y="18" font-size="18">基準（例）：全開放しない</text>
+          <g class="ap" style="--a:9.9s"><rect x="1" y="30" width="148" height="74" rx="10" fill="#131d2b" stroke="#5a7090" stroke-width="2"/>
+            <text x="75" y="56" font-size="18" text-anchor="middle" style="fill:#9fb0c6">変更前</text>
+            <text x="75" y="88" font-size="18" font-weight="700" text-anchor="middle">受信：社内のみ</text></g>
+          <g class="ap" style="--a:10.4s"><rect x="45" y="114" width="60" height="30" rx="15" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+            <text x="75" y="135" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">準拠</text></g>
+          <g class="gr" style="--a:11.1s;transform-origin:154px 67px"><line x1="154" y1="67" x2="192" y2="67" stroke="#9fb0c6" stroke-width="3" marker-end="url(#ah4)"/></g>
+          <g class="ap" style="--a:11.6s"><rect class="glw" style="--a:12.6s" x="198" y="30" width="148" height="74" rx="10" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/>
+            <text x="272" y="56" font-size="18" text-anchor="middle" style="fill:#9fb0c6">変更後</text>
+            <text x="272" y="88" font-size="18" font-weight="700" text-anchor="middle">受信：全開放</text></g>
+          <g class="drop" style="--a:12.4s"><rect x="230" y="114" width="84" height="30" rx="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/>
+            <text x="272" y="135" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">非準拠</text></g>
+        </svg>
+        <p class="res hx" style="--a:13.8s">→ あるべき姿とのズレ検知</p>
+      </div>
+      <!-- CloudWatch -->
+      <div class="lane r" style="--d:2s;--c:#b78cff;--bgc:rgba(183,140,255,.07)">
+        <div class="lov hx" style="--a:15.8s"></div>
+        <h2>CloudWatch</h2><p class="sbj">主語は「数値」</p>
+        <svg class="fsv" viewBox="0 0 347 150" xmlns="http://www.w3.org/2000/svg" aria-label="数値が閾値を超えてアラームが鳴る">
+          <g class="ap" style="--a:16.1s">
+            <text x="46" y="18" font-size="18" style="fill:#9fb0c6">リクエスト数（例）</text>
+            <polyline points="38,26 38,142 340,142" fill="none" stroke="#5a7090" stroke-width="2"/>
+            <line x1="38" y1="72" x2="334" y2="72" stroke="#ff5d5d" stroke-width="2" stroke-dasharray="7 6" stroke-opacity=".85"/>
+            <text x="46" y="64" font-size="18" style="fill:#ff8a8a">閾値</text></g>
+          <polyline class="draw" style="--a:16.5s" pathLength="1" points="40,128 80,122 118,127 156,118 192,112 222,94 246,56 266,38" fill="none" stroke="#b78cff" stroke-width="3.5" stroke-linejoin="round"/>
+          <circle class="ap" style="--a:18.1s" cx="230" cy="72" r="8" fill="#ff5d5d" stroke="#fff" stroke-width="2"/>
+          <text class="shk" style="--a:18.5s;opacity:0" x="300" y="48" font-size="30" text-anchor="middle">🔔</text>
+          <g class="ap" style="--a:18.8s"><rect x="268" y="80" width="64" height="30" rx="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/>
+            <text x="300" y="101" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">通知</text></g>
+        </svg>
+        <p class="res hx" style="--a:20s">→ 状態の異常検知と通知</p>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:22s"><span>ここがポイント</span>同じ出来事でも、CloudTrailは「誰が」、Configは「設定」、CloudWatchは「数値」を記録する。</div>
+  </section>
+
+  <!-- 13 この語が出たら、この1つ -->
+  <section class="slide dk2" data-dur="24">
+    <div class="kicker r">Step 2 ｜ 問題文のこの語が出たら、この1つ</div>
+    <h1 class="r h1s" style="--d:.3s">この語が出たら、この1つ</h1>
+    <div class="kwh r" style="--d:.7s"><span>問題文にこう書いてあれば</span><span>正解</span></div>
+    <div class="kws">
+      <div class="kr"><div class="q r" style="--d:1.2s">「<b class="b">誰が</b>」操作したか／追跡・監査</div><div class="ka" style="--d:1.8s"></div>
+        <div class="an" style="--d:2.3s;--c:#4da3ff;--bgc:rgba(77,163,255,.12)">CloudTrail</div></div>
+      <div class="kr"><div class="q r" style="--d:4.4s">「<b class="g">設定</b>」が基準に沿っているか／変更履歴／自動修復</div><div class="ka" style="--d:5s"></div>
+        <div class="an" style="--d:5.5s;--c:#3ecf8e;--bgc:rgba(62,207,142,.12)">AWS Config</div></div>
+      <div class="kr"><div class="q r" style="--d:7.6s">「<b class="p">数値が閾値を超えたら通知</b>」</div><div class="ka" style="--d:8.2s"></div>
+        <div class="an" style="--d:8.7s;--c:#b78cff;--bgc:rgba(183,140,255,.12)">CloudWatch Alarm</div></div>
+      <div class="kr"><div class="q r" style="--d:10.8s"><b class="p">ログの本文</b>を集めて検索</div><div class="ka" style="--d:11.4s"></div>
+        <div class="an" style="--d:11.9s;--c:#b78cff;--bgc:rgba(183,140,255,.12)">CloudWatch Logs</div></div>
+    </div>
+    <div class="why w14 r" style="--d:14.4s"><span>試験の鉄則</span>「誰が」→ CloudTrail／「設定が基準どおりか」→ Config／「数値が閾値を超えたか」→ CloudWatch Alarm。この3語で、大半の問題は消去法まで持ち込める。</div>
+  </section>
+
+  <!-- 14 なぜ他では解けないか -->
+  <section class="slide dk2" data-dur="20">
+    <div class="kicker r">Step 2 ｜ なぜ他では解けないか</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ他では解けないか</h1>
+    <div class="cts">
+      <div class="ct r" style="--d:1.2s"><div class="tg">「誰が」<s>✕ Config</s></div>
+        <div class="tx">Configは「設定がこう変わった」まで。変えた人物は主目的でない</div></div>
+      <div class="ct r" style="--d:5.4s"><div class="tg">「設定が基準どおりか」<s>✕ CloudTrail</s></div>
+        <div class="tx">CloudTrailは「変更したAPI呼び出し」は残るが、今の設定が基準に合っているかは判定できない</div></div>
+      <div class="ct r" style="--d:9.6s"><div class="tg">「ログの本文を検索」<s>✕ CloudTrail</s></div>
+        <div class="tx">CloudTrailはAWSのAPI操作に限られ、アプリが吐くログは扱わない</div></div>
+    </div>
+    <div class="why w14 r" style="--d:14s"><span>汎用ルール</span>役割違いのサービスは「技術的に不可能」な誤答。選択肢を絞るときは、まずこれを切る。</div>
+  </section>
+
+  <!-- 15 GuardDuty・Inspector・Macie（等角図） -->
+  <section class="slide dk2" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">Step 3 ｜ 危険を見つける3つ</div>
+        <h1 class="r" style="--d:.3s">GuardDuty・<br>Inspector・Macie：<br>見ている対象</h1>
+        <ul class="terms">
+          <li class="ng r" style="--d:2.4s"><b class="r">GuardDuty＝動き（振る舞い）</b>例：見慣れない国からのAPI呼び出し</li>
+          <li class="ib r" style="--d:9.8s"><b class="b">Inspector＝弱点（状態）</b>既知の脆弱性・パッチ未適用</li>
+          <li class="pu r" style="--d:17.2s"><b class="p">Macie＝中身（データ）</b>S3の個人情報・機密データ</li>
+        </ul>
+        <div class="why r" style="--d:23s"><span>試験の鉄則</span>GuardDutyは「動き」、Inspectorは「弱点」、Macieは「中身」。対象を3語で覚える。</div>
+      </div>
+      <div class="slot"><svg id="g7" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="外からの通信、EC2、S3バケットを、GuardDuty・Inspector・Macieがそれぞれ見る図"></svg></div>
+    </div>
+  </section>
+
+  <!-- 16 問題文で見分ける -->
+  <section class="slide dk2" data-dur="20">
+    <div class="kicker r">Step 3 ｜ 問題文にこう書いてあれば</div>
+    <h1 class="r h1s" style="--d:.3s">問題文で見分ける</h1>
+    <div class="kwh r" style="--d:.7s"><span>問題文にこう書いてあれば</span><span>正解</span></div>
+    <div class="kws k3">
+      <div class="kr"><div class="q r" style="--d:1.2s">不審なアクティビティ／異常なAPI呼び出し／悪意あるIPとの通信を<b class="r">検知</b></div><div class="ka" style="--d:1.8s"></div>
+        <div class="an" style="--d:2.3s;--c:#ff5d5d;--bgc:rgba(255,93,93,.12)">GuardDuty</div></div>
+      <div class="kr"><div class="q r" style="--d:4.6s">EC2やコンテナイメージの<b class="b">脆弱性・パッチ未適用</b>を継続的にスキャン</div><div class="ka" style="--d:5.2s"></div>
+        <div class="an" style="--d:5.7s;--c:#4da3ff;--bgc:rgba(77,163,255,.12)">Inspector</div></div>
+      <div class="kr"><div class="q r" style="--d:8s"><b class="p">S3に個人情報（PII）や機密データ</b>がないか自動で発見・分類</div><div class="ka" style="--d:8.6s"></div>
+        <div class="an" style="--d:9.1s;--c:#b78cff;--bgc:rgba(183,140,255,.12)">Macie</div></div>
+    </div>
+    <div class="why w14 r" style="--d:12s"><span>試験の鉄則</span>「S3 × 個人情報・機密データの発見」と書いてあったら、迷わず Macie。</div>
+  </section>
+
+  <!-- 17 検知 → 調査 → 集約 -->
+  <section class="slide dk2" data-dur="22">
+    <div class="kicker r">Step 4 ｜ GuardDuty と Detective の関係</div>
+    <h1 class="r h1s" style="--d:.3s">検知 → 調査 → 集約</h1>
+    <div class="stg">
+      <div class="st r" style="--d:1s;--c:#ff5d5d">
+        <div class="hd2"><span class="nm">GuardDuty</span><span class="rl">検知</span></div>
+        <div class="bub hx" style="--a:2s">「不審な動きを見つけた！」</div>
+        <div class="big hx" style="--a:2.6s">🚨</div>
+        <div class="ex hx" style="--a:3.2s"><i>例え</i>警報を鳴らす警備員</div>
+      </div>
+      <div class="sar r" style="--d:4.8s">→</div>
+      <div class="st r" style="--d:5.4s;--c:#4da3ff">
+        <div class="hd2"><span class="nm">Detective</span><span class="rl">調査</span></div>
+        <div class="bub hx" style="--a:6.4s">「いつ、どこから始まり、ほかに何に影響したか」</div>
+        <svg class="fsv" viewBox="0 0 410 128" xmlns="http://www.w3.org/2000/svg" aria-label="不審な出来事を中心に関係図が広がる">
+          <line class="ap" style="--a:8.6s" x1="205" y1="70" x2="78" y2="22" stroke="#4da3ff" stroke-width="2.5"/>
+          <line class="ap" style="--a:9.4s" x1="205" y1="70" x2="330" y2="22" stroke="#4da3ff" stroke-width="2.5"/>
+          <line class="ap" style="--a:10.2s" x1="205" y1="70" x2="78" y2="112" stroke="#4da3ff" stroke-width="2.5"/>
+          <line class="ap" style="--a:11s" x1="205" y1="70" x2="330" y2="112" stroke="#4da3ff" stroke-width="2.5"/>
+          <g class="ap" style="--a:8s"><rect class="glw" style="--a:8.2s" x="138" y="54" width="134" height="32" rx="16" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/>
+            <text x="205" y="77" font-size="18" font-weight="700" text-anchor="middle">不審な出来事</text></g>
+          <g class="ap" style="--a:8.8s"><rect x="28" y="6" width="100" height="32" rx="16" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+            <text x="78" y="29" font-size="18" font-weight="700" text-anchor="middle">IP（例）</text></g>
+          <g class="ap" style="--a:9.6s"><rect x="254" y="6" width="152" height="32" rx="16" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+            <text x="330" y="29" font-size="18" font-weight="700" text-anchor="middle">ユーザー（例）</text></g>
+          <g class="ap" style="--a:10.4s"><rect x="22" y="96" width="112" height="32" rx="16" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+            <text x="78" y="119" font-size="18" font-weight="700" text-anchor="middle">EC2（例）</text></g>
+          <g class="ap" style="--a:11.2s"><rect x="280" y="96" width="100" height="32" rx="16" fill="#16263a" stroke="#4da3ff" stroke-width="2"/>
+            <text x="330" y="119" font-size="18" font-weight="700" text-anchor="middle">S3（例）</text></g>
+        </svg>
+        <div class="ex hx" style="--a:11.8s"><i>例え</i>映像をさかのぼって調べる探偵</div>
+      </div>
+      <div class="sar r" style="--d:13.2s">→</div>
+      <div class="st r" style="--d:13.8s;--c:#ff9900">
+        <div class="hd2"><span class="nm">Security Hub</span><span class="rl">集約</span></div>
+        <div class="bub hx" style="--a:14.6s">両方を含む各サービスの結果を1か所に集める</div>
+        <svg class="fsv hx" style="--a:15.2s" viewBox="0 0 268 112" xmlns="http://www.w3.org/2000/svg" aria-label="結果を集めたボード">
+          <rect x="1" y="1" width="266" height="110" rx="10" fill="#2a2213" stroke="#ff9900" stroke-width="2"/>
+          <circle cx="24" cy="30" r="7" fill="#ff5d5d"/><text x="40" y="37" font-size="18" font-weight="700">GuardDuty</text>
+          <circle cx="24" cy="62" r="7" fill="#4da3ff"/><text x="40" y="69" font-size="18" font-weight="700">Detective</text>
+          <circle cx="24" cy="94" r="7" fill="#9fb0c6"/><text x="40" y="101" font-size="18" font-weight="700" style="fill:#9fb0c6">ほかのサービス</text>
+        </svg>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:16.4s"><span>試験の鉄則</span>「検知」→ GuardDuty／「検知した後の調査・根本原因」→ Detective。</div>
+  </section>
+
+  <!-- 18 Artifact -->
+  <section class="slide dk2" data-dur="18">
+    <div class="kicker r">Step 4 ｜ 名前だけでも知っておく：AWS Artifact</div>
+    <h1 class="r h1s" style="--d:.3s">Artifact＝AWS自身の監査報告書</h1>
+    <svg class="fsv r" style="--d:.8s" viewBox="0 0 1152 226" height="226" xmlns="http://www.w3.org/2000/svg" aria-label="AWS Artifactから報告書をダウンロードし、監査人に提出する">
+      <defs><marker id="ah10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker></defs>
+      <!-- 窓口（ウィンドウ） -->
+      <g class="ap" style="--a:1s">
+        <rect x="10" y="6" width="410" height="214" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/>
+        <path d="M10,46 h410" stroke="#ff9900" stroke-width="1.5"/>
+        <circle cx="34" cy="26" r="6" fill="#ff5d5d"/><circle cx="54" cy="26" r="6" fill="#ffc36b"/><circle cx="74" cy="26" r="6" fill="#3ecf8e"/>
+        <text x="215" y="34" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">AWS Artifact</text></g>
+      <g class="ap" style="--a:1.6s"><rect class="glw" style="--a:3.6s" x="30" y="60" width="370" height="44" rx="8" fill="#172233" stroke="#ff9900" stroke-width="2"/>
+        <text x="50" y="90" font-size="20" font-weight="700">📄 SOCレポート</text></g>
+      <g class="ap" style="--a:1.9s"><rect x="30" y="114" width="370" height="44" rx="8" fill="#172233" stroke="#2c3d55" stroke-width="2"/>
+        <text x="50" y="144" font-size="20" font-weight="700">📄 PCI DSS</text></g>
+      <g class="ap" style="--a:2.2s"><rect x="30" y="168" width="370" height="44" rx="8" fill="#172233" stroke="#2c3d55" stroke-width="2"/>
+        <text x="50" y="198" font-size="20" font-weight="700">📄 ISO</text></g>
+      <!-- 自社 → 監査人 -->
+      <line class="ln ap" style="--a:3.2s" x1="430" y1="104" x2="604" y2="104" marker-end="url(#ah10)"/>
+      <line class="ln ap" style="--a:3.2s" x1="740" y1="104" x2="924" y2="104" marker-end="url(#ah10)"/>
+      <text class="ap" style="--a:3.5s;fill:#ffc36b" x="517" y="88" font-size="20" font-weight="700" text-anchor="middle">無料でダウンロード</text>
+      <text class="ap" style="--a:3.8s;fill:#9fb0c6" x="832" y="88" font-size="20" font-weight="700" text-anchor="middle">提出</text>
+      <g class="ap" style="--a:2.6s"><circle class="usr" cx="672" cy="104" r="44"/><text x="672" y="118" font-size="40" text-anchor="middle">👤</text>
+        <text x="672" y="180" font-size="22" font-weight="700" text-anchor="middle">自社</text></g>
+      <g class="ap" style="--a:2.9s"><circle class="usr glw" style="--a:7.4s" cx="996" cy="104" r="44"/><text x="996" y="118" font-size="40" text-anchor="middle">🧑‍💼</text>
+        <text x="996" y="180" font-size="22" font-weight="700" text-anchor="middle">監査人</text></g>
+      <!-- 飛んでいく報告書 -->
+      <g class="fly" data-path="400,82 672,40 996,40" data-anim="3s ease-in-out 4.2s 1" data-fade="fadein">
+        <rect x="-18" y="-24" width="36" height="46" rx="4" fill="#eef3f9" stroke="#0f1722" stroke-width="1.5"/>
+        <path d="M-10,-12 h20 M-10,-3 h20 M-10,6 h14" stroke="#7d8ea8" stroke-width="3"/>
+        <rect x="-32" y="10" width="64" height="26" rx="13" fill="#ff9900"/><text x="0" y="29" font-size="18" font-weight="700" text-anchor="middle" style="fill:#0f1722">SOC</text></g>
+    </svg>
+    <div class="vs">
+      <div class="vc r" style="--d:8.8s;--c:#ff9900"><b>Artifact が渡すのは</b>AWS側の報告書（SOC・PCI DSS・ISO など）</div>
+      <div class="vm r" style="--d:9.4s">≠</div>
+      <div class="vc r" style="--d:9.8s;--c:#3ecf8e"><b>自社システムが基準に沿っているかの評価は</b>AWS Config の役割</div>
+    </div>
+    <div class="why w14 r" style="--d:12.4s"><span>試験の鉄則</span>「監査人にAWSのコンプライアンス報告書を提出したい」→ Artifact。</div>
+  </section>
+
+  <!-- 19 解き方の汎用ルール -->
+  <section class="slide dk2" data-dur="24">
+    <div class="kicker r">汎用ルール ｜ 解き方</div>
+    <h1 class="r h1s" style="--d:.3s">解き方の汎用ルール</h1>
+    <div class="rules">
+      <div class="rule r" style="--d:1.2s"><div class="no">①</div><div><h2>人手・自作は落とす</h2>
+        <p>「人が頑張って確認」「独自に作り込む」は、肩代わりするマネージドサービスが選択肢にある限り落とす</p></div></div>
+      <div class="rule r" style="--d:5.6s"><div class="no">②</div><div><h2>要件ごとに当てはめる</h2>
+        <p>要件が2つ以上なら、要件ごとにキーワード→サービスを当てはめ、両方に正しく答えている選択肢を選ぶ</p></div></div>
+      <div class="rule r" style="--d:10.4s"><div class="no">③</div><div><h2>誤答は2種類。役割違いを先に切る</h2>
+        <p>「役割違い（技術的に不可能）」と「動くが運用・コストで劣る（自作）」の2種類。前者を先に切る</p></div></div>
+    </div>
+    <div class="why w14 r" style="--d:16.4s"><span>ここがポイント</span>要件が2つの問題には、片方だけ合っている選択肢が必ず用意されている。</div>
+  </section>
+
+  <!-- 20 まとめと次 -->
+  <section class="slide dk2" data-dur="20">
+    <div class="kicker r">まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">この語 → このサービス</h1>
+    <div class="cg">
+      <div class="r" style="--d:1s">誰が<span>→</span><b>CloudTrail</b></div>
+      <div class="r" style="--d:1.5s">設定<span>→</span><b>Config</b></div>
+      <div class="r" style="--d:2s">数値<span>→</span><b>CloudWatch Alarm</b></div>
+      <div class="r" style="--d:2.5s">動き<span>→</span><b>GuardDuty</b></div>
+      <div class="r" style="--d:3s">弱点<span>→</span><b>Inspector</b></div>
+      <div class="r" style="--d:3.5s">中身<span>→</span><b>Macie</b></div>
+      <div class="r" style="--d:4s">調査<span>→</span><b>Detective</b></div>
+      <div class="r" style="--d:4.5s">AWSの報告書<span>→</span><b>Artifact</b></div>
+      <div class="r" style="--d:5s">集約<span>→</span><b>Security Hub</b></div>
+    </div>
+    <p class="srcline r" style="--d:8.8s">対応：SAA_Domain1_Security.md T5</p>
+  </section>
+
+  <!-- 21 タイトル -->
+  <section class="slide dk3 title" data-dur="6">
+    <div class="kicker r">SAA Domain 1 ｜ T6</div>
+    <h1 class="r" style="--d:.3s">DDoS・Webアプリ保護</h1>
+    <p class="r" style="--d:.9s">攻撃が「量」か「中身」かで、守るサービスが決まる</p>
+    <div class="chips">
+      <div class="r" style="--d:1.8s">Shield と WAF</div><div class="r" style="--d:2.1s">OSIの3層</div>
+      <div class="r" style="--d:2.4s">Network Firewall</div><div class="r" style="--d:2.7s">門番の並び</div>
+    </div>
+    <p class="src r" style="--d:3.3s">対応：SAA_Domain1_Security.md T6</p>
+  </section>
+
+  <!-- 22 4つのサービス -->
+  <section class="slide dk3" data-dur="22">
+    <div class="kicker r">Step 1 ｜ ShieldとWAFの使い分け</div>
+    <h1 class="r h1s" style="--d:.3s">4つのサービス</h1>
+    <div class="svc">
+      <div class="sc r" style="--d:1s;--c:#3ecf8e"><h2>Shield Standard</h2>
+        <dl><dt>守る対象</dt><dd>DDoS攻撃（自動で全員に適用）</dd><dt>使いどき</dt><dd>無料・自動で有効</dd></dl></div>
+      <div class="sc r" style="--d:4.4s;--c:#3ecf8e"><h2>Shield Advanced</h2>
+        <dl><dt>守る対象</dt><dd>大規模DDoS ＋ 24時間サポート</dd><dt>使いどき</dt><dd>有料・重要インフラ向け</dd></dl></div>
+      <div class="sc r" style="--d:7.8s;--c:#ff9900"><h2>WAF</h2>
+        <dl><dt>守る対象</dt><dd>SQLインジェクション・XSSなどアプリ層の攻撃</dd><dt>使いどき</dt><dd>ALB・CloudFront・API Gatewayの前に設置</dd></dl></div>
+      <div class="sc r" style="--d:11.2s;--c:#4da3ff"><h2>Firewall Manager</h2>
+        <dl><dt>守る対象</dt><dd>WAFルールを複数アカウントに一括適用</dd><dt>使いどき</dt><dd>AWS Organizations と組み合わせて一元管理</dd></dl></div>
+    </div>
+    <div class="why w14 r" style="--d:15s"><span>試験の鉄則</span>DDoS対策 → <b class="g">Shield</b>、アプリ層の攻撃 → <b class="o">WAF</b>、複数アカウントへの一括適用 → <b class="b">Firewall Manager</b></div>
+  </section>
+
+  <!-- 23 「量」の攻撃と「中身」の攻撃 -->
+  <section class="slide dk3" data-dur="24">
+    <div class="kicker r">Point ｜ 攻撃は2種類</div>
+    <h1 class="r h1s" style="--d:.3s">「量」の攻撃と「中身」の攻撃</h1>
+    <svg class="fsv r" style="--d:.9s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="大量のパケットをShieldが受け止め、不正な入力が入ったリクエストをWAFが中身を見て止める">
+      <!-- レーン1：量の攻撃 -->
+      <rect class="pbg" x="1" y="1" width="1150" height="158" rx="12"/>
+      <text x="24" y="46" font-size="26" font-weight="700">量の攻撃（DDoS）</text>
+      <text x="24" y="80" font-size="20" style="fill:#9fb0c6">大量のパケットを浴びせる</text>
+      <g class="ap" style="--a:6.2s"><rect x="24" y="100" width="300" height="38" rx="19" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+        <text x="174" y="126" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">量の攻撃＝L3/L4＝Shield</text></g>
+      <g class="ap" style="--a:1.8s">
+        <circle cx="372" cy="48" r="13" fill="#2a1820" stroke="#ff5d5d" stroke-width="2"/>
+        <circle cx="372" cy="80" r="13" fill="#2a1820" stroke="#ff5d5d" stroke-width="2"/>
+        <circle cx="372" cy="112" r="13" fill="#2a1820" stroke="#ff5d5d" stroke-width="2"/>
+        <rect class="usr" x="960" y="50" width="160" height="60" rx="10"/>
+        <text x="1040" y="88" font-size="22" font-weight="700" text-anchor="middle">🖥️ サーバー</text>
+      </g>
+      <!-- 大量のパケット（壁の手前で吸い込まれて消える） -->
+      <g fill="#ff5d5d" stroke="#fff" stroke-width="2">
+        <circle class="fl" style="--a:2.6s" cx="404" cy="48" r="7"/><circle class="fl" style="--a:2.7s" cx="404" cy="80" r="7"/><circle class="fl" style="--a:2.8s" cx="404" cy="112" r="7"/>
+        <circle class="fl" style="--a:2.9s" cx="404" cy="48" r="7"/><circle class="fl" style="--a:3s" cx="404" cy="80" r="7"/><circle class="fl" style="--a:3.1s" cx="404" cy="112" r="7"/>
+        <circle class="fl" style="--a:3.2s" cx="404" cy="48" r="7"/><circle class="fl" style="--a:3.3s" cx="404" cy="80" r="7"/><circle class="fl" style="--a:3.4s" cx="404" cy="112" r="7"/>
+        <circle class="fl" style="--a:3.5s" cx="404" cy="48" r="7"/><circle class="fl" style="--a:3.6s" cx="404" cy="80" r="7"/><circle class="fl" style="--a:3.7s" cx="404" cy="112" r="7"/>
+        <circle class="fl" style="--a:3.8s" cx="404" cy="48" r="7"/><circle class="fl" style="--a:3.9s" cx="404" cy="80" r="7"/><circle class="fl" style="--a:4s" cx="404" cy="112" r="7"/>
+      </g>
+      <g class="ap" style="--a:2.2s"><rect class="glw" style="--a:3.4s" x="744" y="24" width="30" height="112" rx="8" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+        <text x="790" y="74" font-size="24" font-weight="700" style="fill:#3ecf8e">Shield</text>
+        <text x="790" y="102" font-size="18" style="fill:#9fb0c6">受け止める</text></g>
+
+      <!-- レーン2：中身の攻撃 -->
+      <g transform="translate(0,180)">
+        <rect class="pbg" x="1" y="1" width="1150" height="158" rx="12"/>
+        <text x="24" y="46" font-size="26" font-weight="700">中身の攻撃</text>
+        <text x="24" y="80" font-size="20" style="fill:#9fb0c6">SQLインジェクション・XSS</text>
+        <g class="ap" style="--a:17.2s"><rect x="24" y="100" width="240" height="38" rx="19" fill="#2a2213" stroke="#ff9900" stroke-width="2"/>
+          <text x="144" y="126" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">中身の攻撃＝L7＝WAF</text></g>
+        <g class="ap" style="--a:8.2s">
+          <circle class="usr" cx="372" cy="80" r="14"/>
+          <rect class="usr" x="960" y="50" width="160" height="60" rx="10"/>
+          <text x="1040" y="88" font-size="22" font-weight="700" text-anchor="middle">🖥️ サーバー</text>
+          <rect class="wg" x="640" y="24" width="30" height="112" rx="8" fill="#2a2213" stroke="#ff9900" stroke-width="3"/>
+          <text x="684" y="40" font-size="24" font-weight="700" style="fill:#ff9900">WAF</text>
+        </g>
+        <!-- WAF が封筒を開けて読んだ中身 -->
+        <g class="aph" style="--a:10.4s;--z:13.6s">
+          <rect x="690" y="48" width="250" height="88" rx="10" fill="#131d2b" stroke="#ff9900" stroke-width="2"/>
+          <text x="706" y="76" font-size="18" style="fill:#9fb0c6">🔍 入力欄の中身</text>
+          <rect x="884" y="58" width="44" height="26" rx="13" fill="#2a2213" stroke="#ff9900" stroke-width="1.5"/>
+          <text x="906" y="77" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff9900">例</text>
+          <text x="706" y="118" font-size="24" font-weight="700" style="fill:#ff5d5d;font-family:Consolas,'Cascadia Mono',monospace">' OR 1=1 --</text>
+        </g>
+        <!-- 不正なリクエスト（WAF の手前で止まる） -->
+        <g transform="translate(410,80)"><g class="ev1">
+          <rect x="-20" y="-14" width="40" height="28" rx="3" fill="#eef3f9" stroke="#9fb0c6" stroke-width="2"/>
+          <polyline points="-20,-14 0,2 20,-14" fill="none" stroke="#5a7090" stroke-width="2"/>
+        </g></g>
+        <g class="aph" style="--a:11.8s;--z:13.8s">
+          <circle cx="616" cy="36" r="16" fill="#ff5d5d" stroke="#fff" stroke-width="2"/>
+          <text x="616" y="44" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">✕</text>
+          <rect x="584" y="106" width="64" height="30" rx="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/>
+          <text x="616" y="128" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">拒否</text>
+        </g>
+        <!-- 普通のリクエスト（通過してサーバーへ） -->
+        <g transform="translate(410,80)"><g class="ev2">
+          <rect x="-20" y="-14" width="40" height="28" rx="3" fill="#eef3f9" stroke="#3ecf8e" stroke-width="2"/>
+          <polyline points="-20,-14 0,2 20,-14" fill="none" stroke="#5a7090" stroke-width="2"/>
+        </g></g>
+        <g class="ap" style="--a:15.6s"><rect x="680" y="106" width="270" height="36" rx="18" fill="#173a35" stroke="#3ecf8e" stroke-width="2"/>
+          <text x="815" y="131" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓ 普通のリクエストは通す</text></g>
+      </g>
+    </svg>
+    <div class="why w14 r" style="--d:18.6s"><span>汎用ルール</span>攻撃が「量」か「中身」かで、守るサービスが決まる。この対応を外すと、ほぼ確実に誤答する。</div>
+  </section>
+
+  <!-- 24 OSIの3つの層（等角図） -->
+  <section class="slide dk3" data-dur="26">
+    <div class="split n34">
+      <div class="txt">
+        <div class="kicker r">Point ｜ OSI階層</div>
+        <h1 class="r" style="--d:.3s">OSIの3つの層</h1>
+        <p class="lead r" style="--d:.8s">「アプリ層」は、通信を役割ごとに分けた<b class="o">OSI階層</b>の第7層（L7）のこと。SAAで押さえるのは3つだけ。</p>
+        <div class="why r" style="--d:19.6s"><span>全ての使い分けの根っこ</span>上の層ほど中身が見えるので細かい判断ができ、その分だけ処理が重い。</div>
+      </div>
+      <div class="slot"><svg id="g4" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="下からL3、L4、L7の3つの層。上の層ほど中身が見える"></svg></div>
+    </div>
+  </section>
+
+  <!-- 25 なぜその層で守るのか -->
+  <section class="slide dk3" data-dur="20">
+    <div class="kicker r">Point ｜ なぜその層で守るのか</div>
+    <h1 class="r h1s" style="--d:.3s">なぜその層で守るのか</h1>
+    <div class="pn2">
+      <div class="pc2 r" style="--d:1s">
+        <h2 style="color:#ff9900">WAF：中身を読む</h2>
+        <svg class="fsv" viewBox="0 0 530 220" xmlns="http://www.w3.org/2000/svg" aria-label="WAFが封筒を開けて、入力欄の文字列を読んで止める">
+          <text x="16" y="34" font-size="20" font-weight="700" style="fill:#9fb0c6">開けて読む</text>
+          <line class="ln" x1="10" y1="170" x2="520" y2="170"/>
+          <rect class="gw" x="440" y="60" width="26" height="150" rx="6" fill="#2a2213" stroke="#ff9900" stroke-width="3"/>
+          <text x="453" y="46" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">WAF</text>
+          <g transform="translate(40,170)"><g class="ew">
+            <rect x="-30" y="-21" width="60" height="42" rx="4" fill="#eef3f9" stroke="#9fb0c6" stroke-width="2"/>
+            <polyline class="hd" style="--a:3.6s" points="-30,-21 0,3 30,-21" fill="none" stroke="#5a7090" stroke-width="2"/>
+            <polygon class="ap" style="--a:3.6s" points="-30,-21 0,-46 30,-21" fill="#dfe7f1" stroke="#9fb0c6" stroke-width="2"/>
+          </g></g>
+          <g class="lt" style="--a:4s">
+            <rect x="190" y="20" width="216" height="90" rx="8" fill="#eef3f9" stroke="#ff9900" stroke-width="2.5"/>
+            <text x="206" y="50" font-size="18" style="fill:#34465f">入力欄の文字列（例）</text>
+            <text x="206" y="90" font-size="24" font-weight="700" style="fill:#d93838;font-family:Consolas,'Cascadia Mono',monospace">' OR 1=1 --</text>
+            <rect class="gr" style="--a:5s;transform-origin:206px 98px" x="206" y="96" width="142" height="4" fill="#ff5d5d"/>
+          </g>
+          <g class="ap" style="--a:5.8s"><circle cx="453" cy="136" r="18" fill="#ff5d5d" stroke="#fff" stroke-width="2.5"/>
+            <text x="453" y="145" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">✕</text></g>
+        </svg>
+        <p class="r" style="--d:6.6s"><b class="o">L7</b>で入力欄の文字列そのものを読めるから、SQLインジェクションを止められる</p>
+      </div>
+      <div class="pc2 r" style="--d:8.6s">
+        <h2 style="color:#3ecf8e">Shield：中身は読まない</h2>
+        <svg class="fsv" viewBox="0 0 530 220" xmlns="http://www.w3.org/2000/svg" aria-label="Shieldの前を、開けないままの封筒が高速に流れていく">
+          <text x="16" y="34" font-size="20" font-weight="700" style="fill:#9fb0c6">開けずに通す</text>
+          <line class="ln" x1="10" y1="100" x2="520" y2="100"/>
+          <line class="ln" x1="10" y1="140" x2="520" y2="140"/>
+          <line class="ln" x1="10" y1="180" x2="520" y2="180"/>
+          <rect x="252" y="60" width="26" height="150" rx="6" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/>
+          <text x="265" y="46" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Shield</text>
+          <g id="s5env"></g>
+        </svg>
+        <p class="r" style="--d:11s">中身を読む必要がない。読まないからこそ、大量のトラフィックを高速に捌ける</p>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:14s"><span>対で覚える</span>「中身の攻撃＝L7＝<b class="o">WAF</b>」「量の攻撃＝L3/L4＝<b class="g">Shield</b>」</div>
+  </section>
+
+  <!-- 26 Network Firewall とは -->
+  <section class="slide dk3" data-dur="22">
+    <div class="kicker r">Step 2 ｜ Network Firewall</div>
+    <h1 class="r h1s" style="--d:.3s">Network Firewall とは</h1>
+    <div class="def r" style="--d:1s">
+      <p class="d1">VPC全体の出入口に置く、<b class="r">AWSが運用するファイアウォール</b></p>
+      <div class="d2"><span class="pc hx" style="--a:2.2s">IGW</span><span class="pc hx" style="--a:2.5s">NAT Gateway</span><span class="pc hx" style="--a:2.8s">VPN</span><span class="pc hx" style="--a:3.1s">Direct Connect</span><span class="hx" style="--a:3.5s">を通る通信を、まとめて検査</span></div>
+    </div>
+    <div class="feat">
+      <div class="fc r" style="--d:5s"><h3><i>1</i><span>ステートフルとステートレスの両方のルール</span></h3><p>ステートフル＝行きと戻りを覚える</p></div>
+      <div class="fc r" style="--d:9s"><h3><i>2</i><span>Suricata互換のIPSルールで通信の中身を検査</span></h3><p>Suricata（スリカータ）＝オープンソースの侵入防止システム。攻撃を止められる</p></div>
+      <div class="fc r" style="--d:13s"><h3><i>3</i><span>ドメイン名でのフィルタ</span></h3><p>SG・NACLはIPアドレスでしか書けないので、これができない</p></div>
+    </div>
+    <div class="why w14 r" style="--d:17s"><span>ここがポイント</span>IPアドレス・ポートに加え、パケットの中身・ドメイン名まで見られるのが Network Firewall。</div>
+  </section>
+
+  <!-- 27 門番の並び（等角図。3 の VPC の図に、ファイアウォール専用サブネットと WAF を足す） -->
+  <section class="slide dk3" data-dur="32">
+    <div class="split n40">
+      <div class="txt">
+        <div class="kicker r">Step 2 ｜ 外から順に</div>
+        <h1 class="r" style="--d:.3s">門番の並び</h1>
+        <ol class="gate" id="l7">
+          <li class="r" style="--d:2.6s"><i style="--c:#ff9900">1</i><span><b class="o">IGW</b>（玄関）</span></li>
+          <li class="r" style="--d:6s"><i style="--c:#ff5d5d">2</i><span><b class="r">Network Firewall</b>：<em>中身・行き先のドメイン名</em></span></li>
+          <li class="r" style="--d:9.6s"><i style="--c:#b78cff">3</i><span><b class="p">NACL</b>：<em>IP・ポート</em></span></li>
+          <li class="r" style="--d:13.2s"><i style="--c:#ff9900">4</i><span><b class="o">WAF</b>：<em>HTTPの中身</em></span></li>
+          <li class="r" style="--d:16.6s"><i style="--c:#4da3ff">5</i><span><b class="b">SG</b>：<em>IP・ポート</em></span></li>
+        </ol>
+        <div class="why r" style="--d:18.8s"><span>2つの見方</span>「どこに立つ門番か」と「通信のどこまでを見るか」で区別する。</div>
+      </div>
+      <div class="slot"><svg id="d3-g7" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="インターネットからIGW、Network Firewall、NACL、WAF、SGを通ってEC2に届く図"></svg></div>
+    </div>
+  </section>
+
+  <!-- 28 4つを比べる -->
+  <section class="slide dk3" data-dur="28">
+    <div class="kicker r">Step 2 ｜ SG・NACL・WAF・Network Firewall</div>
+    <h1 class="r h1s" style="--d:.3s">4つを比べる</h1>
+    <table class="cmp4">
+      <tr class="r" style="--d:1s"><th></th><th style="color:#4da3ff">セキュリティグループ</th><th style="color:#b78cff">NACL</th><th style="color:#ff9900">WAF</th><th style="color:#ff5d5d">Network Firewall</th></tr>
+      <tr class="r" style="--d:2.4s"><td>どこに立つか</td><td>ENI（仮想のLANカード）ごと</td><td>サブネットごと</td><td>ALB・CloudFront・API Gatewayの前</td><td class="nf">VPCの出入口</td></tr>
+      <tr class="r" style="--d:6.4s"><td>何を見るか</td><td>IP・ポート</td><td>IP・ポート</td><td>HTTPの中身</td><td class="nf">IP・ポート＋パケットの中身・ドメイン名</td></tr>
+      <tr class="r" style="--d:10.4s"><td>状態の扱い</td><td>ステートフル</td><td>ステートレス</td><td>―</td><td class="nf">両方</td></tr>
+      <tr class="r" style="--d:14.4s"><td>拒否ルール</td><td>書けない</td><td>書ける</td><td>書ける</td><td class="nf">書ける</td></tr>
+      <tr class="r" style="--d:17.6s"><td>料金</td><td>追加料金なし</td><td>追加料金なし</td><td>有料</td><td class="nf">有料</td></tr>
+    </table>
+    <div class="why w14 r" style="--d:21s"><span>ここがポイント</span>IP・ポートだけならSG・NACL。HTTPの中身はWAF、パケットの中身・ドメイン名はNetwork Firewall。</div>
+  </section>
+
+  <!-- 29 ドメイン名で出口を絞る -->
+  <section class="slide dk3" data-dur="22">
+    <div class="kicker r">Step 2 ｜ ドメイン名でのフィルタ</div>
+    <h1 class="r h1s" style="--d:.3s">ドメイン名で出口を絞る</h1>
+    <div class="row9">
+      <svg class="fsv r" style="--d:.9s" viewBox="0 0 760 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="VPCの中のサーバーから外への通信のうち、許可したドメインへの通信だけをNetwork Firewallが通す">
+        <defs><marker id="ah9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5a7090"/></marker></defs>
+        <rect x="4" y="30" width="330" height="270" rx="14" fill="rgba(255,153,0,.05)" stroke="#ff9900" stroke-width="2.5"/>
+        <text x="22" y="64" font-size="22" font-weight="700" style="fill:#ff9900">VPC</text>
+        <rect class="usr" x="40" y="130" width="160" height="70" rx="10"/>
+        <text x="120" y="173" font-size="20" font-weight="700" text-anchor="middle">🖥️ サーバー</text>
+        <line class="ln" x1="200" y1="165" x2="350" y2="165"/>
+        <g class="ap" style="--a:3s">
+          <polyline class="ln" points="350,165 430,104 494,104" marker-end="url(#ah9)"/>
+          <polyline class="ln" points="350,165 430,266 494,266" marker-end="url(#ah9)"/>
+          <rect class="d1b" x="500" y="60" width="256" height="88" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2.5"/>
+          <text x="516" y="92" font-size="18" style="fill:#9fb0c6">許可した更新サーバー</text>
+          <text x="516" y="128" font-size="20" font-weight="700">update.example.com</text>
+          <rect x="706" y="70" width="40" height="26" rx="13" fill="#2a2213" stroke="#ff9900" stroke-width="1.5"/>
+          <text x="726" y="89" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff9900">例</text>
+          <g class="dimv" style="--a:10.4s">
+            <rect x="500" y="222" width="256" height="88" rx="10" fill="#131d2b" stroke="#3a4e6b" stroke-width="2.5"/>
+            <text x="516" y="254" font-size="18" style="fill:#9fb0c6">それ以外のドメイン</text>
+            <text x="516" y="290" font-size="20" font-weight="700">other.example.net</text>
+            <rect x="706" y="232" width="40" height="26" rx="13" fill="#2a2213" stroke="#ff9900" stroke-width="1.5"/>
+            <text x="726" y="251" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff9900">例</text>
+          </g>
+        </g>
+        <g class="ap" style="--a:2s"><rect class="nfw" x="290" y="60" width="60" height="210" rx="10" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/>
+          <text x="320" y="334" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">Network Firewall</text></g>
+        <!-- 2つのリクエスト（白い点）。許可した行き先は緑に、それ以外は赤になって止まる -->
+        <circle class="dot tk" r="10" data-path="200,165 350,165 430,104 494,104" data-anim="2.4s linear 4.6s 1" data-col="#3ecf8e@50"/>
+        <circle class="dot tk" r="10" data-path="200,165 280,165" data-b="45" data-anim="3s linear 8.6s 1" data-col="#ff5d5d@45"/>
+        <g class="ap" style="--a:7s"><circle cx="500" cy="60" r="16" fill="#3ecf8e" stroke="#fff" stroke-width="2"/>
+          <text x="500" y="68" font-size="20" font-weight="700" text-anchor="middle" style="fill:#0f1722">✓</text></g>
+        <g class="ap" style="--a:10s"><circle cx="280" cy="126" r="16" fill="#ff5d5d" stroke="#fff" stroke-width="2"/>
+          <text x="280" y="134" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">✕</text></g>
+      </svg>
+      <div class="side9 r" style="--d:12s">
+        <div class="chs"><span style="color:#4da3ff;border-color:#4da3ff">SG</span><span style="color:#b78cff;border-color:#b78cff">NACL</span></div>
+        <p class="r" style="--d:12.8s">IPアドレスでしか書けない</p>
+        <p class="ng r" style="--d:13.8s">→ これはできない</p>
+      </div>
+    </div>
+    <div class="why w14 r" style="--d:16s"><span>試験の鉄則</span>「出ていく通信を、許可したドメイン名だけに」→ Network Firewall。</div>
+  </section>
+
+  <!-- 30 問題文 → 正解 -->
+  <section class="slide dk3" data-dur="26">
+    <div class="kicker r">Step 2 ｜ 問題文の言い回しで選ぶ</div>
+    <h1 class="r h1s" style="--d:.3s">問題文 → 正解</h1>
+    <table class="qa">
+      <tr class="r" style="--d:1s"><th>問題文にこう書いてあれば</th><th>正解</th></tr>
+      <tr class="r" style="--d:2.4s"><td>VPCから出ていく通信を、<b>許可したドメイン名だけ</b>に制限したい</td><td class="an nf">Network Firewall</td></tr>
+      <tr class="r" style="--d:6.4s"><td>VPCの出入口で<b>侵入防止（IPS）</b>／<b>パケットの中身を検査</b>したい（Webアプリに限らない）</td><td class="an nf">Network Firewall</td></tr>
+      <tr class="r" style="--d:10.4s"><td>SQLインジェクション・XSSなど<b>HTTPの中身</b>の攻撃を止めたい</td><td class="an wf">WAF</td></tr>
+      <tr class="r" style="--d:14.4s"><td>特定のIPアドレスを<b>サブネット単位</b>で拒否したい</td><td class="an na">NACL</td></tr>
+      <tr class="r" style="--d:18s"><td>複数アカウントのVPCに Network Firewall や WAF のルールを<b>一括で適用</b>したい</td><td class="an fm">Firewall Manager</td></tr>
+    </table>
+    <div class="why w14 r" style="--d:21.4s"><span>ここがポイント</span>オレンジの言い回しを見つけたら、右のサービスを選ぶ。</div>
+  </section>
+
+  <!-- 31 見分けの鉄則 -->
+  <section class="slide dk3" data-dur="18">
+    <div class="kicker r">試験の鉄則・汎用ルール</div>
+    <h1 class="r h1s" style="--d:.3s">見分けの鉄則</h1>
+    <div class="kw">
+      <div class="kws">
+        <div class="r" style="--d:1.2s">「VPC全体」</div>
+        <div class="r" style="--d:1.8s">「出入口（境界）」</div>
+        <div class="r" style="--d:2.4s">「IPS・侵入防止」</div>
+        <div class="r" style="--d:3s">「ドメイン名でフィルタ」</div>
+      </div>
+      <div class="karr" style="--d:4s"></div>
+      <div class="ktg r" style="--d:4.5s">Network Firewall</div>
+    </div>
+    <p class="contrast r" style="--d:6.8s"><small>どれか1つでも出たら Network Firewall。WAF との違いは：</small><b class="o">WAF</b>はHTTP（Webアプリ）の前に立つもので、VPC全体の通信は見ない</p>
+    <div class="why r" style="--d:10s"><span>汎用ルール</span>攻撃対策の問題は、攻撃が<b class="o">「量」か「中身」か</b>で切る。量（大量アクセス・DDoS）＝L3/L4＝<b class="g">Shield</b>、<br>中身（SQLi・XSS・不正な入力）＝L7＝<b class="o">WAF</b>。</div>
+  </section>
+
+  <!-- 32 まとめと次 -->
+  <section class="slide dk3" data-dur="18">
+    <div class="kicker r">まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">ひとことで言うと</h1>
+    <table>
+      <tr class="r" style="--d:1s"><th>項目</th><th>ひとことで</th></tr>
+      <tr class="r" style="--d:1.8s"><td style="color:#3ecf8e">Shield</td><td>量の攻撃（DDoS）を守る。Standard＝無料・自動、Advanced＝有料＋24時間サポート</td></tr>
+      <tr class="r" style="--d:2.8s"><td>WAF</td><td>中身の攻撃（SQLインジェクション・XSS）をL7で止める</td></tr>
+      <tr class="r" style="--d:3.8s"><td style="color:#4da3ff">Firewall Manager</td><td>WAFなどのルールを複数アカウントに一括適用</td></tr>
+      <tr class="r" style="--d:4.8s"><td style="color:#ff5d5d">Network Firewall</td><td>VPC全体の出入口で、パケットの中身・ドメイン名まで検査</td></tr>
+      <tr class="r" style="--d:5.8s"><td style="color:#c3cfdd">OSIの層</td><td>上の層ほど中身が見える＝細かい判断ができる＝処理が重い</td></tr>
+    </table>
+    <div class="nexts">
+      <div class="nx"><div class="base r" style="--d:7.6s"><small>いま：T4〜T6</small>責任共有モデル・脅威検知・DDoS対策</div><div class="arr" style="--d:8.1s"></div><div class="topic r" style="--d:8.5s"><b>次</b>VPCエンドポイントとオンプレ接続</div></div>
+    </div>
+    <p class="srcline r" style="--d:9.4s">対応：SAA_Domain1_Security.md T6</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<!-- 元デッキ1 の図（スクリプト中のスライド番号は元デッキの番号。この資料では +0） -->
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- スライド3：EC2・RDS・Lambda・S3 の4本の塔 ----------
+     どの塔も板6枚で同じ高さ。下の青い板＝AWSの責任、上のオレンジの板＝ユーザーの責任。
+     青の枚数は EC2→RDS→Lambda→S3 の順に1枚ずつ増える（高さはイメージ。鉄則の並び順を絵にしたもの）。
+     一番上の板（データ・アクセス制御）はどの塔でもオレンジのまま。
+     塔は横一列（x を増やし y を減らすと画面上は真横に並ぶ）。青とオレンジの間は少し離し、そこを白い境界線がなぞる。 */
+  function buildTowers(svg){
+    var o=new Iso(0,0,1,1), W=114, D=114, H=40, GAP=6, GG=18, N=6, P=127;
+    var AWSC=shades(mix('#243349',BL,.55)), USRC=shades(mix('#243349',OR,.62)), TOPC=shades(mix('#243349',OR,.82));
+    var SV=[['EC2',2],['RDS',3],['Lambda',4],['S3',5]];   /* [名前, 青い板の枚数] */
+    var T0=1.4, DT=2.0, TR=9.4, TH=12.6;
+    var trace=[], tops=[];
+    SV.forEach(function(sv,k){
+      var x=k*P, y=-k*P, z=0, t=T0+k*DT, zb=0, j, g;
+      /* 1) 板を下から順に（上の板ほど後に描くので、上の板が下の板を隠す） */
+      for(j=0;j<N;j++){
+        if(j===sv[1]){ zb=z-GAP+GG/2; z+=GG-GAP; }      /* 青とオレンジの境目だけ少し離す */
+        var u=j>=sv[1], top=j===N-1;
+        g=mk('g',{'class':'rise'},svg); g.style.setProperty('--t',(t+j*.12).toFixed(2)+'s');
+        o.box(g,{x:x,y:y,z:z,w:W,d:D,h:H,col:top?TOPC:(u?USRC:AWSC),edge:u?'#ffc266':'#9ccbff',ew:1.5});
+        if(top) tops.push([x,y,z+H]);
+        z+=H+GAP;
+      }
+      /* 境界線の通り道：左の角 → 手前の角 → 右の角（境目の高さ） */
+      trace.push([x,y+D,zb],[x+W,y+D,zb],[x+W,y,zb]);
+      /* 2) サービス名（塔の下）と、一番上の板の名前（上面の中央） */
+      g=lv(svg,1,(t+.4).toFixed(2)); text(g,add(o.p(x+W,y+D,0),0,38),sv[0],{fs:24,bold:true,anchor:'middle'});
+      g=lv(svg,2,(t+1).toFixed(2)); var c=o.p(x+W/2,y+D/2,z-GAP);
+      text(g,add(c,0,-3),'データ・',{fs:20,bold:true,anchor:'middle',fill:'#1b1306'});
+      text(g,add(c,0,19),'アクセス制御',{fs:20,bold:true,anchor:'middle',fill:'#1b1306'});
+    });
+    /* 3) 境界線（左から右へなぞる） */
+    var gT=lv(svg,3,TR), pts=sp(o,trace), L=0, i;
+    for(i=1;i<pts.length;i++) L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+    var pl=mk('polyline',{'class':'trace',points:o.pts(trace),fill:'none',stroke:'#ffffff','stroke-width':4,'stroke-linejoin':'round','stroke-linecap':'round'},gT);
+    pl.style.setProperty('--len',L.toFixed(1)+'px');
+    var e=pts[pts.length-1], gE=lv(svg,3,(TR+2.5).toFixed(2));
+    mk('circle',{cx:f1(e[0]),cy:f1(e[1]),r:7,fill:'#ffffff'},gE);
+    /* 4) 一番上の板の輪郭を光らせる（どの塔でもユーザーのまま） */
+    var gH=lv(svg,4,TH,OR);
+    tops.forEach(function(q){
+      mk('polygon',{'class':'hl',points:o.pts([[q[0],q[1],q[2]],[q[0]+W,q[1],q[2]],[q[0]+W,q[1]+D,q[2]],[q[0],q[1]+D,q[2]]]),
+        fill:'none',stroke:'#ffd28a','stroke-width':3,'stroke-linejoin':'round'},gH);
+    });
+    fitView([svg],8);
+  }
+  buildTowers(document.getElementById('twr'));
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%) */
+  [].forEach.call(document.querySelectorAll('.dk1 [data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    dyn.push('.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<!-- 元デッキ2 の図（スクリプト中のスライド番号は元デッキの番号。この資料では +8） -->
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  /* 半透明のガラスの箱（中は見えるが手の届かない境界）。back=true なら奥の2面（物の後ろ）、false なら手前の3面（物の前） */
+  Iso.prototype.glass=function(par,b,col,back){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,g=mk('g',{},par);
+    if(back){
+      mk('polygon',{points:this.pts([[x,y,z],[x,Y,z],[x,Y,Z],[x,y,Z]]),fill:col,'fill-opacity':.07,stroke:col,'stroke-opacity':.55,'stroke-width':1.5,'stroke-dasharray':'5 5'},g);
+      mk('polygon',{points:this.pts([[x,y,z],[X,y,z],[X,y,Z],[x,y,Z]]),fill:col,'fill-opacity':.07,stroke:col,'stroke-opacity':.55,'stroke-width':1.5,'stroke-dasharray':'5 5'},g);
+    } else {
+      mk('polygon',{points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2,'stroke-linejoin':'round'},g);
+      mk('polygon',{points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:col,'fill-opacity':.06,stroke:col,'stroke-width':2,'stroke-linejoin':'round'},g);
+      mk('polygon',{'class':'hl',points:this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]),fill:'none',stroke:col,'stroke-width':2.5,'stroke-linejoin':'round'},g);
+    }
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+  var RC={top:'#2c3d55',left:'#223047',right:'#172233'};   /* 地面の板（無彩色） */
+
+  /* 書類（データ）：下辺の中央が原点。画面上の物として描く */
+  function doc(par){
+    mk('path',{d:'M-17,-46 h22 l12,12 v34 h-34 z',fill:'#eef3f9',stroke:'#0f1722','stroke-width':1.5},par);
+    mk('path',{d:'M5,-46 v12 h12',fill:'#c3cfdd',stroke:'#0f1722','stroke-width':1.2},par);
+    mk('path',{d:'M-10,-30 h20 M-10,-21 h20 M-10,-12 h20',stroke:'#7d8ea8','stroke-width':3},par);
+  }
+
+  /* ---------- スライド7：GuardDuty＝外からの通信（動き）、Inspector＝EC2 の弱点、Macie＝S3 の中身 ----------
+     拍1：通信の線が光り、1本が赤くなる。拍2：走査の枠が EC2 をなぞり「パッチ未適用」。拍3：バケットが透けて書類が1枚見つかる */
+  var T7={base:.6,gd:2.6,gdots:3,red:4.6,gdl:5.2,ins:10,patch:14.4,insl:14.8,mac:17.6,docs:17.8,flag:19.6,macl:20.2};
+  function buildWatch(svg){
+    var o=new Iso(0,0,1,1.6), T=T7, g, a;
+    var P={x:0,y:0,z:0,w:380,d:220,h:12},
+        E={x:50,y:110,z:12,w:76,d:76,h:72},
+        B={x:250,y:56,z:12,w:110,d:110,h:60};
+    var ET=E.z+E.h, LZ=44, LY=[122,148,174];
+    function np(y){ return [[-170,y,LZ],[E.x+3,y,LZ]]; }
+    /* 1) 地面の板 */
+    g=lv(svg,1,T.base); bx(o,g,P,{col:RC,edge:'#5a7090',ew:1.5});
+    /* 2) 外からの通信（EC2 の奥の面に届くので EC2 より先に描く） */
+    g=lv(svg,1,T.base);
+    LY.forEach(function(y){ mk('polyline',{points:o.pts(np(y)),fill:'none',stroke:'#5a7090','stroke-width':2.5,'stroke-dasharray':'7 7'},g); });
+    /* 拍1：GuardDuty が通信を見る（青く光る）→ 1本が赤 */
+    g=lv(svg,2,T.gd,BL);
+    LY.forEach(function(y){ mk('polyline',{'class':'flow',points:o.pts(np(y)),fill:'none',stroke:BL,'stroke-width':3},g); });
+    travel('mv7a',sp(o,np(LY[0])),0,100); travel('mv7c',sp(o,np(LY[2])),0,100); travel('mv7b',sp(o,np(LY[1])),0,100);
+    ['d7a','d7c'].forEach(function(k){ mk('circle',{r:7,fill:BL,stroke:'#fff','stroke-width':2,'class':k},g); });
+    g=lv(svg,3,T.red,RD);
+    mk('polyline',{'class':'hl',points:o.pts(np(LY[1])),fill:'none',stroke:RD,'stroke-width':4,'stroke-opacity':.5},g);
+    mk('polyline',{'class':'flow',points:o.pts(np(LY[1])),fill:'none',stroke:RD,'stroke-width':3.5},g);
+    mk('circle',{r:8,fill:RD,stroke:'#fff','stroke-width':2,'class':'d7b'},g);
+    /* 3) EC2 */
+    g=lv(svg,1,T.base); bx(o,g,E,{col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    /* 拍2：走査の枠（EC2 の上面の形を少し大きくした枠が、上から下へなぞる） */
+    g=lv(svg,4,T.ins,BL);
+    var sc=mk('g',{'class':'scan'},g), m=6;
+    mk('polygon',{points:o.pts([[E.x-m,E.y-m,ET+4],[E.x+E.w+m,E.y-m,ET+4],[E.x+E.w+m,E.y+E.d+m,ET+4],[E.x-m,E.y+E.d+m,ET+4]]),
+      fill:BL,'fill-opacity':.22,stroke:BL,'stroke-width':3,'stroke-linejoin':'round'},sc);
+    sc.style.setProperty('--sy',f1((E.h+4)*o.zs)+'px');
+    /* 走査が終わったら EC2 の上面が青く縁取られたまま残る */
+    g=lv(svg,5,T.patch,BL);
+    mk('polygon',{'class':'hl',points:o.pts([[E.x,E.y,ET],[E.x+E.w,E.y,ET],[E.x+E.w,E.y+E.d,ET],[E.x,E.y+E.d,ET]]),fill:BL,'fill-opacity':.18,stroke:BL,'stroke-width':3,'stroke-linejoin':'round'},g);
+    /* 4) S3 バケット：奥のガラス面 → 中の書類 → 外側（不透明。拍3で透ける）→ 手前のガラス面 */
+    g=lv(svg,6,T.mac,PU); o.glass(g,B,PU,true);
+    var gd=lv(svg,1,T.base), DP=[[B.x+28,B.y+82],[B.x+55,B.y+55],[B.x+82,B.y+28]], dc=[];
+    DP.forEach(function(q){ var c=o.p(q[0],q[1],B.z+2); dc.push(c); var d=mk('g',{transform:'translate('+f1(c[0])+','+f1(c[1])+') scale(1.15)'},gd); doc(d); });
+    var shell=mk('g',{'class':'shell'},lv(svg,1,T.base));
+    bx(o,shell,B,{col:solidCol('#3d9b74'),edge:'#bff0d8'});
+    var BT=B.z+B.h;
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,BT],[B.x+B.w-10,B.y+10,BT],[B.x+B.w-10,B.y+B.d-10,BT],[B.x+10,B.y+B.d-10,BT]]),fill:'#173a35',stroke:'#2b6b55','stroke-width':1.5},shell);
+    g=lv(svg,6,T.mac,PU); o.glass(g,B,PU,false);
+    /* 拍3：1枚の書類に印 */
+    g=lv(svg,7,T.flag,RD);
+    var fd=mk('g',{transform:'translate('+f1(dc[1][0])+','+f1(dc[1][1])+') scale(1.15)'},g);
+    mk('path',{'class':'hl',d:'M-21,-50 h28 l14,14 v40 h-42 z',fill:'none',stroke:RD,'stroke-width':3,'stroke-linejoin':'round'},fd);
+
+    /* 5) ラベル（最後に描くので何にも隠れない） */
+    g=lv(svg,1,T.base+.3);
+    a=o.p(E.x,E.y+E.d,E.z+E.h/2); text(g,add(a,-12,8),'🖥️ EC2',{fs:20,bold:true,anchor:'end'});
+    a=o.p(B.x+B.w,B.y+B.d,B.z); text(g,add(a,30,26),'🪣 S3バケット',{fs:20,bold:true,anchor:'middle'});
+    a=o.p(-170,LY[2],LZ); text(g,add(a,-40,52),'外からの通信',{fs:20,bold:true,anchor:'middle',fill:SUB});
+    /* GuardDuty の説明（左上） */
+    g=lv(svg,3,T.gdl,RD); var C1=[-360,-178];
+    text(g,C1,'GuardDuty：動き（振る舞い）を見る',{fs:22,bold:true,fill:RD});
+    text(g,add(C1,0,28),'例：見慣れない国からのAPI呼び出し',{fs:20});
+    a=o.p(-60,LY[1],LZ); leader(g,add(C1,150,38),a,RD);
+    /* Inspector：パッチ未適用の札（EC2 の真上）と説明（左下） */
+    g=lv(svg,5,T.patch,RD); a=o.p(E.x+E.w/2,E.y+E.d/2,ET);
+    leader(g,add(a,0,-30),add(a,0,-4),RD);
+    pill(g,add(a,0,-48),'⚠ パッチ未適用',{fs:20,stroke:RD,fill:RD,bg:'#3a1f27',hl:true});
+    g=lv(svg,5,T.insl,BL); var C2=[-372,272];
+    text(g,C2,'Inspector：弱点（状態）を見る',{fs:22,bold:true,fill:BL});
+    text(g,add(C2,0,28),'既知の脆弱性',{fs:20});
+    a=o.p(E.x,E.y+E.d,E.z+10); leader(g,add(C2,200,-24),a,BL);
+    /* Macie：個人情報の札（バケットの上）と説明（右上） */
+    g=lv(svg,7,T.flag,RD); var fp=[dc[1][0],o.p(B.x,B.y,BT)[1]-34];
+    leader(g,add(fp,0,16),[dc[1][0],dc[1][1]-58],RD);
+    pill(g,fp,'個人情報',{fs:20,stroke:RD,fill:RD,bg:'#3a1f27',hl:true});
+    g=lv(svg,7,T.macl,PU); var C3=[96,-130];
+    text(g,C3,'Macie：中身（データ）を見る',{fs:22,bold:true,fill:PU});
+    text(g,add(C3,0,28),'個人情報・機密データ',{fs:20});
+
+    dyn.push('#g7 .d7a,#g7 .d7b,#g7 .d7c{opacity:0}');
+    dyn.push('.slide.active #g7 .d7a{animation:mv7a 1.8s linear '+T.gdots+'s infinite both,ends 1.8s linear '+T.gdots+'s infinite both}');
+    dyn.push('.slide.active #g7 .d7c{animation:mv7c 1.8s linear '+(T.gdots+.9)+'s infinite both,ends 1.8s linear '+(T.gdots+.9)+'s infinite both}');
+    dyn.push('.slide.active #g7 .d7b{animation:mv7b 1.4s linear '+(T.red+.2)+'s infinite both,ends 1.4s linear '+(T.red+.2)+'s infinite both}');
+    dyn.push('#g7 .scan{opacity:0}');
+    dyn.push('.slide.active #g7 .scan{animation:scanY 1.4s ease-in-out '+T.ins+'s 3 both}');
+    dyn.push('.slide.active #g7 .shell{animation:xray .9s '+T.mac+'s forwards}');
+  }
+
+  var g7=document.getElementById('g7');
+  buildWatch(g7); fitView([g7],8);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('.dk2 [data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='d2fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='d2fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes d2fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',d2fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<!-- 元デッキ3 の図（スクリプト中のスライド番号は元デッキの番号。この資料では +20） -->
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  /* 半透明のガラスの箱（SG の盾・WAF の盾・検問所の幕）。back=true なら奥の2面（物の後ろ）、false なら手前の3面（物の前） */
+  Iso.prototype.glass=function(par,b,col,back){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,g=mk('g',{},par);
+    if(back){
+      mk('polygon',{points:this.pts([[x,y,z],[x,Y,z],[x,Y,Z],[x,y,Z]]),fill:col,'fill-opacity':.07,stroke:col,'stroke-opacity':.55,'stroke-width':1.5,'stroke-dasharray':'5 5'},g);
+      mk('polygon',{points:this.pts([[x,y,z],[X,y,z],[X,y,Z],[x,y,Z]]),fill:col,'fill-opacity':.07,stroke:col,'stroke-opacity':.55,'stroke-width':1.5,'stroke-dasharray':'5 5'},g);
+    } else {
+      mk('polygon',{points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:col,'fill-opacity':.13,stroke:col,'stroke-width':2,'stroke-linejoin':'round'},g);
+      mk('polygon',{points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:col,'fill-opacity':.09,stroke:col,'stroke-width':2,'stroke-linejoin':'round'},g);
+      mk('polygon',{'class':'hl',points:this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]),fill:col,'fill-opacity':.16,stroke:col,'stroke-width':2.5,'stroke-linejoin':'round'},g);
+    }
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  /* 途中で止まる動く点：holds に挙げた点で hold 秒ずつ止まり、全体で D 秒。止まり始める時刻（秒）の配列を返す */
+  function travelHold(name,pts,holds,hold,D){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], move=D-hold*holds.length, t=0, s='@keyframes '+name+'{', at=[];
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    pts.forEach(function(p,i){
+      if(i>0) t+=(L[i]-L[i-1])/tot*move;
+      s+=(t/D*100).toFixed(2)+'%'+tr(p);
+      if(holds.indexOf(i)>=0){ at.push(t); t+=hold; s+=(t/D*100).toFixed(2)+'%'+tr(p); }
+    });
+    dyn.push(s+'}'); return at;
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+  /* 番号付きの札。ring を渡すと、動く点が止まったときに光らせる白い輪も重ねる */
+  function tag(par,c,str,col,bg,ring){
+    var fs=20, w=tw(str,fs)+22, h=fs+12;
+    pillRect(par,c,w,h,{stroke:col,bg:bg,hl:true});
+    text(par,add(c,0,fs*0.36),str,{fs:fs,bold:true,anchor:'middle',fill:col});
+    if(ring) mk('rect',{'class':'rk '+ring,x:f1(c[0]-w/2-6),y:f1(c[1]-h/2-6),width:f1(w+12),height:h+12,rx:(h+12)/2,fill:'none',stroke:'#fff','stroke-width':3},par);
+    return w;
+  }
+
+  /* ---------- スライド4：OSI の3つの層（下から L3 → L4 → L7）と、横に「上の層ほど中身が見える」の矢印 ---------- */
+  var T4={l3:1.6,l4:6.6,l7:11.6,arr:16.8};
+  function buildOSI(svg){
+    var o=new Iso(0,0,1,1), W=170, H=16, g, a;
+    var L=[
+      {n:'L3',z:0,  col:GR,t:T4.l3,bg:'#173a35',title:'L3（ネットワーク層）',desc:'IPアドレスだけ見る',pill:'GLB・Shield が主に守る層'},
+      {n:'L4',z:130,col:PU,t:T4.l4,bg:'#2a2140',title:'L4（トランスポート層）',desc:'IPアドレス＋ポート番号だけ見る',sub:'（TCP・UDP）',pill:'NLB／NACL'},
+      {n:'L7',z:260,col:OR,t:T4.l7,bg:'#2a2213',title:'L7（アプリケーション層）',desc:'HTTPの中身まで読む',sub:'URLのパス・ヘッダー・Cookie・入力値',pill:'ALB / WAF / CloudFront'}];
+    /* 1) 板（下から順に描く＝上の板が下の板を隠す） */
+    L.forEach(function(s,k){
+      g=lv(svg,k+1,s.t,s.col);
+      bx(o,g,{x:0,y:0,z:s.z,w:W,d:W,h:H},{col:plateCol(s.col,.35),edge:s.col,ew:2.5,hl:true});
+      a=o.p(W/2,W/2,s.z+H); text(g,add(a,0,11),s.n,{fs:30,bold:true,anchor:'middle',fill:s.col});
+    });
+    /* 2) 右側のラベル（板の右の角から引き出す） */
+    L.forEach(function(s,k){
+      g=lv(svg,k+1,s.t+.3,s.col);
+      var c=o.p(W,0,s.z+H), ya=c[1], x0=180;
+      leader(g,add(c,2,0),[x0-6,ya],s.col);
+      text(g,[x0,ya-20],s.title,{fs:22,bold:true,fill:s.col});
+      text(g,[x0,ya+8],s.desc,{fs:20});
+      var py=ya+36;
+      if(s.sub){ text(g,[x0,ya+34],s.sub,{fs:19,fill:SUB}); py=ya+60; }
+      var pw=tw(s.pill,20)+22; pill(g,[x0+pw/2,py],s.pill,{fs:20,stroke:s.col,fill:s.col,bg:s.bg});
+    });
+    /* 3) 左側の縦の矢印 */
+    g=lv(svg,4,T4.arr,OR);
+    var ax=-190, yb=120, yt=-250;
+    mk('line',{x1:ax,y1:yb,x2:ax,y2:yt+16,stroke:'#c3cfdd','stroke-width':4},g);
+    mk('polygon',{points:(ax-12)+','+(yt+18)+' '+ax+','+yt+' '+(ax+12)+','+(yt+18),fill:'#c3cfdd'},g);
+    text(g,[ax-14,-38],'上の層ほど',{fs:20,bold:true,anchor:'end'});
+    text(g,[ax-14,-10],'中身が見える',{fs:20,bold:true,anchor:'end',fill:OR});
+    text(g,[ax-14,18],'＝判断が細かい',{fs:20,anchor:'end'});
+    text(g,[ax-14,46],'＝処理が重い',{fs:20,anchor:'end',fill:RD});
+  }
+
+  /* ---------- スライド7：門番の並び（T2 の VPC の図に、ファイアウォール専用サブネット・検問所・ALB と WAF を足す） ---------- */
+  var T7={base:.8,igw:2.6,nfw:6,nacl:9.6,waf:13.2,sg:16.6,flow:19.4,dot:20,D:10};
+  function buildGates(svg){
+    var o=new Iso(0,0,1,1.6), T=T7, g, a;
+    var V  ={x:0,  y:0,  z:0, w:300,d:520,h:10},
+        APP={x:16, y:16, z:10,w:268,d:330,h:6},     /* アプリ用サブネット（ALB と EC2） */
+        FWS={x:60, y:372,z:10,w:180,d:110,h:6},     /* ファイアウォール専用サブネット（IGW のすぐ内側） */
+        EC2={x:126,y:90, z:16,w:48, d:44, h:58},
+        SH ={x:104,y:68, z:16,w:92, d:88, h:84},     /* SG の盾（EC2 を包むガラスの箱） */
+        ALB={x:105,y:246,z:16,w:90, d:36, h:24},
+        WAF={x:96, y:296,z:16,w:108,d:6,  h:54},     /* WAF の盾（ALB の手前に立つガラスの板） */
+        GT ={x:130,y:516,z:10,w:40, d:8},
+        NET=[150,640,30];
+    var X0=20,X1=280,Y0=20,Y1=342,FH=14,TH=3,gL=130,gR=170,fz=16, NY=424,NH=50;
+    var FC=shades(mix('#243349',PU,.75));
+    function wall(par,x,y,w,d){ o.box(par,{x:x,y:y,z:fz,w:w,d:d,h:FH,col:FC,edge:'#e3d4ff',ew:1.5}); }
+    /* 1) 板 */
+    g=lv(svg,1,T.base,OR); bx(o,g,V,{col:plateCol(OR,.16),edge:OR,ew:2.5});
+    bx(o,g,APP,{col:plateCol(GR,.22),edge:GR});
+    g=lv(svg,3,T.nfw,RD); bx(o,g,FWS,{col:plateCol(RD,.22),edge:RD,hl:true});
+    /* 2) NACL の柵の奥側2辺 */
+    var ga=lv(svg,4,T.nacl,PU), gin=mk('g',{opacity:.6},ga);
+    wall(gin,X0,Y0,X1-X0,TH); wall(gin,X0,Y0,TH,Y1-Y0);
+    /* 3) SG の盾の奥側 → EC2 → 盾の手前 */
+    var gb=lv(svg,6,T.sg,BL); o.glass(gb,SH,BL,true);
+    g=lv(svg,1,T.base); bx(o,g,EC2,{col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    gb=lv(svg,6,T.sg,BL); o.glass(gb,SH,BL,false);
+    /* 4) ALB と、その手前の WAF の盾 */
+    g=lv(svg,1,T.base); bx(o,g,ALB,{col:solidCol('#b5c3d6'),edge:'#eef3f9'});
+    var gw=lv(svg,5,T.waf,OR); o.glass(gw,WAF,OR,true); o.glass(gw,WAF,OR,false);
+    /* 5) NACL の柵の手前側（手前の辺は門のところで切れている） */
+    ga=lv(svg,4,T.nacl,PU); gin=mk('g',{opacity:.6},ga);
+    wall(gin,X1-TH,Y0,TH,Y1-Y0); wall(gin,X0,Y1-TH,gL-X0,TH); wall(gin,gR,Y1-TH,X1-gR,TH);
+    var pc=solidCol(PU);
+    o.box(ga,{x:gL-4,y:Y1-6,z:fz,w:5,d:8,h:30,col:pc,edge:'#e3d4ff',hl:true});
+    o.box(ga,{x:gR-1,y:Y1-6,z:fz,w:5,d:8,h:30,col:pc,edge:'#e3d4ff',hl:true});
+    /* 6) Network Firewall の検問所（2本の柱と梁、そのあいだに検査の幕） */
+    var gn=lv(svg,3,T.nfw,RD), rc=solidCol(RD);
+    o.box(gn,{x:106,y:NY,z:fz,w:8,d:10,h:NH,col:rc});
+    o.glass(gn,{x:114,y:NY+2,z:fz,w:72,d:6,h:NH-4},RD,true);
+    o.glass(gn,{x:114,y:NY+2,z:fz,w:72,d:6,h:NH-4},RD,false);
+    o.box(gn,{x:186,y:NY,z:fz,w:8,d:10,h:NH,col:rc});
+    o.box(gn,{x:106,y:NY,z:fz+NH,w:88,d:10,h:8,col:rc,edge:'#ffc2c2',hl:true});
+    /* 7) IGW の門 */
+    g=lv(svg,2,T.igw,OR); var gc=solidCol(OR);
+    o.box(g,{x:GT.x,y:GT.y,z:GT.z,w:8,d:GT.d,h:34,col:gc});
+    o.box(g,{x:GT.x+GT.w-8,y:GT.y,z:GT.z,w:8,d:GT.d,h:34,col:gc});
+    o.box(g,{x:GT.x,y:GT.y,z:GT.z+34,w:GT.w,d:GT.d,h:7,col:gc,edge:'#ffd699',hl:true});
+    /* 8) インターネット */
+    var u=o.p(NET[0],NET[1],NET[2]);
+    g=lv(svg,1,T.base); mk('circle',{cx:f1(u[0]),cy:f1(u[1]),r:24,fill:'#172233',stroke:SUB,'stroke-width':2},g);
+    text(g,add(u,0,8),'🌐',{fs:22,anchor:'middle'});
+    /* 9) 通り道と動く点（門番ごとに止まる） */
+    var pts=[NET,[150,520,30],[150,NY+5,30],[150,Y1,26],[150,WAF.y+3,30],[150,SH.y+SH.d,40],[150,EC2.y+EC2.d,40]];
+    var gf=lv(svg,7,T.flow);
+    mk('polyline',{'class':'flow',points:o.pts(pts),fill:'none',stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round'},gf);
+    var at=travelHold('mv7',sp(o,pts),[1,2,3,4,5],.9,T.D);
+    mk('circle',{r:8,fill:'#fff',stroke:GR,'stroke-width':2.5,'class':'d7'},gf);
+
+    /* 10) ラベル（最後に描くので何にも隠れない） */
+    g=lv(svg,1,T.base+.3);
+    text(g,add(u,-30,52),'インターネット',{fs:20,fill:SUB});
+    a=o.p(V.x+V.w,V.y+40,V.z); leader(g,a,add(a,26,0)); text(g,add(a,32,8),'VPC',{fs:22,bold:true,fill:OR});
+    a=o.p(ALB.x+ALB.w,ALB.y+ALB.d/2,ALB.z+ALB.h/2); leader(g,a,add(a,22,10)); text(g,add(a,26,17),'ALB',{fs:20,bold:true});
+    a=o.p(EC2.x+EC2.w,EC2.y+EC2.d/2,EC2.z+EC2.h*.6); var le=[132,70]; leader(g,a,add(le,-6,-7)); text(g,le,'EC2',{fs:20,bold:true});
+    a=o.p(APP.x+APP.w,APP.y+214,APP.z+3); leader(g,a,add(a,58,42),GR); text(g,add(a,64,57),'アプリ用サブネット',{fs:20,bold:true,fill:GR});
+    /* ① IGW：VPC の手前の外 */
+    g=lv(svg,2,T.igw+.3,OR); a=o.p(GT.x+GT.w,GT.y+GT.d,GT.z+20); var c1=add(a,70,140);
+    leader(g,a,add(c1,-40,-16),OR); tag(g,c1,'① IGW（玄関）',OR,'#2a2213','rk1');
+    /* ② Network Firewall：VPC の右手前の外 */
+    g=lv(svg,3,T.nfw+.3,RD); a=o.p(194,NY+5,40); var c2=[30,370];
+    leader(g,a,add(c2,-120,-6),RD); tag(g,c2,'② Network Firewall',RD,'#3a1f27','rk2');
+    text(g,add(c2,0,44),'（ファイアウォール専用サブネット）',{fs:20,anchor:'middle',fill:'#ffb3b3'});
+    /* ③ NACL・④ WAF：左上（VPC の奥の外） */
+    g=lv(svg,4,T.nacl+.3,PU); a=o.p(X0+1,170,fz+FH); var c3=[-330,-5];
+    leader(g,a,add(c3,52,0),PU); tag(g,c3,'③ NACL',PU,'#2a2140','rk3');
+    g=lv(svg,5,T.waf+.3,OR); a=o.p(WAF.x,WAF.y+WAF.d,WAF.z+WAF.h*.5); var c4=[-340,130];
+    leader(g,a,add(c4,46,0),OR); tag(g,c4,'④ WAF',OR,'#2a2213','rk4');
+    /* ⑤ SG：右上 */
+    g=lv(svg,6,T.sg+.3,BL); a=o.p(SH.x+SH.w,SH.y+10,SH.z+SH.h); var c5=[200,-40];
+    leader(g,a,add(c5,-42,6),BL); tag(g,c5,'⑤ SG',BL,'#16263a','rk5');
+
+    /* 動く点と、止まった門番の札・左のリストを光らせる CSS */
+    dyn.push('#d3-g7 .d7{opacity:0}');
+    dyn.push('@keyframes ends7{0%{opacity:0}3%,100%{opacity:1}}');
+    dyn.push('.slide.active #d3-g7 .d7{animation:mv7 '+T.D+'s linear '+T.dot+'s 1 both,ends7 '+T.D+'s linear '+T.dot+'s 1 both}');
+    at.forEach(function(t,k){
+      var s=(T.dot+t).toFixed(2)+'s';
+      dyn.push('.slide.active #d3-g7 .rk'+(k+1)+'{animation:ring 1.2s ease-out '+s+' 1 both}');
+      dyn.push('.slide.active #l7 li:nth-child('+(k+1)+'){animation:up .7s ease-out var(--d) forwards,lihl 1.4s ease-out '+s+' 1 both}');
+    });
+  }
+
+  /* ---------- スライド5：Shield の前を流れる、開けないままの封筒（行×3本、各3通） ---------- */
+  (function(){
+    var host=document.getElementById('s5env'); if(!host) return;
+    [100,140,180].forEach(function(y,r){
+      for(var k=0;k<3;k++){
+        var g0=mk('g',{transform:'translate(30,'+y+')'},host), g=mk('g',{'class':'se'},g0);
+        g.style.setProperty('--a',(9.6+r*.18+k*.37).toFixed(2)+'s');
+        mk('rect',{x:-18,y:-13,width:36,height:26,rx:3,fill:'#eef3f9',stroke:'#9fb0c6','stroke-width':2},g);
+        mk('polyline',{points:'-18,-13 0,1 18,-13',fill:'none',stroke:'#5a7090','stroke-width':2},g);
+      }
+    });
+  })();
+
+  var g4=document.getElementById('g4'), g7=document.getElementById('d3-g7');
+  buildOSI(g4); fitView([g4],8);
+  buildGates(g7); fitView([g7],8);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('.dk3 [data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='d3fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='d3fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes d3fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',d3fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+  /* スライド9：許可した行き先へ通るとき検問所が緑に、止めるとき赤く光る。届いた行き先の枠は緑になる */
+  dyn.push('.slide.active:where(.dk3) .fsv .nfw{animation:ngrn 1.2s 5.4s,nred 1.6s 9.9s}');
+  dyn.push('.slide.active:where(.dk3) .fsv .d1b{animation:togr .4s 7s forwards}');
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
