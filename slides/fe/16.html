@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>電源と消費電力・周辺技術：W と Wh と kWh・直流給電・一次電池と二次電池・mAh・SoC とシングルチップマイコン・RFID・ビッグエンディアンとリトルエンディアン（FE G6 T7–T8）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE G6 T7〜T8 電源・消費電力・SoC・RFID・エンディアン）の部品 =====
+     色：交流＝青、直流・答え＝緑、熱と損失＝赤、注目＝オレンジ、最上位バイト＝オレンジ〜最下位バイト＝緑 */
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .mn{white-space:pre}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw var(--td,1.6s) linear var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  /* 計算パネル（calc panel）：.cpb＝地、.cph＝見出しの帯、.cur＝いま計算している行、.use＝その行が使う図の部分、.cpa＝答えの箱 */
+  .fsv .cpb{fill:#0b121c;stroke:#4a607f;stroke-width:2}
+  .fsv .cph{fill:#26354b}
+  .fsv .cur{fill:rgba(255,153,0,.17);opacity:0}
+  .fsv .use{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:9 6;opacity:0}
+  .slide.active .fsv .cur,.slide.active .fsv .use{animation:show .3s var(--a) forwards,hide .3s var(--z) forwards}
+  .fsv .cpa{fill:rgba(62,207,142,.14);stroke:#3ecf8e;stroke-width:3.5}
+  /* カードやバイトが飛んで入る（--dx,--dy ＝出発点までのずれ） */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  /* 熱のゆらぎ（くり返し） */
+  .slide.active .heat{animation:heat 1.6s ease-in-out var(--a,0s) infinite}
+  @keyframes heat{0%,100%{transform:none;opacity:1}50%{transform:translateY(-5px);opacity:.55}}
+  /* 3. 蛇口とバケツ：水面が上がる・時計の針が回る・水が流れる */
+  .slide.active .fsv .rise{animation:rise var(--td) linear var(--a) both}
+  @keyframes rise{from{transform:translateY(var(--dy))}to{transform:none}}
+  .fsv .hand{transform-origin:var(--ox) var(--oy)}
+  .slide.active .fsv .hand{animation:hand var(--td) linear var(--a) both}
+  @keyframes hand{from{transform:none}to{transform:rotate(720deg)}}
+  /* 7・8. 電池：減る（.drn）、くり返し充電される（.chg） */
+  .fsv .drn,.fsv .chg{transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .drn{animation:drn var(--td) linear var(--a) both}
+  @keyframes drn{from{transform:none}to{transform:scaleX(var(--e,0))}}
+  .slide.active .fsv .chg{animation:chg 4s ease-in-out var(--a) infinite both}
+  @keyframes chg{0%{transform:scaleX(.12)}55%,75%{transform:none}100%{transform:scaleX(.12)}}
+  .fsv .fan,.fsv .knob{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .fan{animation:fan 2s linear infinite} @keyframes fan{to{transform:rotate(360deg)}}
+  .slide.active .fsv .knob{animation:knob 1.2s ease-in-out 5s both} @keyframes knob{0%{transform:scaleX(.45)}50%{transform:scaleX(1)}75%{transform:scaleX(.45)}100%{transform:none}}
+  /* 13. 表とタグの2枚 */
+  table.t13{table-layout:fixed}
+  table.t13 td,table.t13 th{padding:6px 16px;vertical-align:middle;height:45px;font-size:22px;font-weight:700;line-height:1.3}
+  table.t13 th{border-top:5px solid var(--c);color:var(--c);font-size:24px}
+  table.t13 th:first-child{border-top-color:transparent}
+  table.t13 td:first-child{width:220px;color:var(--text)} table.t13 th:first-child{width:220px}
+  table.t13 .cg{color:#8ee6bf} table.t13 .cr{color:#9fb0c6}
+  .tg13{display:flex;gap:16px;margin-top:14px}
+  .tg13 div{background:var(--panel);border:2px solid var(--c);border-radius:12px;padding:8px 18px;font-size:22px;line-height:1.4}
+  .tg13 b{display:block;color:var(--c)}
+  /* 15. 試験の鉄則を主役にする */
+  .why.big15{font-size:27px;line-height:1.55;margin-top:4px;margin-bottom:16px;padding:12px 22px} .why.big15 span{font-size:20px}
+  /* 区切り・まとめ */
+  .dv{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px;max-width:1000px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G6</div>
+    <h1 class="r" style="--d:.3s;font-size:50px;white-space:nowrap">電源と消費電力・SoC・RFID・エンディアン</h1>
+    <p class="r" style="--d:.9s">単位を正しく扱い、用語を即答する</p>
+    <div class="chips" style="max-width:1060px"><div class="r" style="--d:1.6s">W＝勢い・Wh＝総量</div><div class="r" style="--d:2.0s">kWh は 1,000 で割る</div><div class="r" style="--d:2.3s">直流給電＝変換回数を減らす</div><div class="r" style="--d:2.6s">二次電池＝充電できる</div><div class="r" style="--d:3.0s">SoC＝1チップに集積</div><div class="r" style="--d:3.4s">RFID＝電波で一括読み取り</div><div class="r" style="--d:3.7s">リトル＝最下位バイトが小さい番地</div></div>
+    <p class="src r" style="--d:4.4s">対応：FE_G6_ハードウェア.md T7〜T8</p>
+  </section>
+
+  <!-- 2 なぜ電気が問われるのか -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE G6 T7 ｜ Step 1 電気の3つの制約</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ電気が問われるのか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 322" height="322" xmlns="http://www.w3.org/2000/svg" aria-label="コスト、発熱、動作時間の3枚の絵。データセンターの電気代、熱を冷やすための電力、減っていく電池"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a2y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="318.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="22.0" y="42.0" font-size="28" font-weight="700" style="fill:#ffb84d">① コスト</text></g><g class="ap" style="--a:3.60s"><text x="184.0" y="264.0" font-size="24" font-weight="700" text-anchor="middle">データセンターの電気代は</text></g><g class="ap" style="--a:4.40s"><text x="184.0" y="298.0" font-size="24" font-weight="700" text-anchor="middle">運用費の大きな割合を占める</text></g><g class="ap" style="--a:7.50s"><rect x="392.0" y="0.0" width="368.0" height="318.0" rx="14" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="414.0" y="42.0" font-size="28" font-weight="700" style="fill:#ff8a8a">② 発熱</text></g><g class="ap" style="--a:10.10s"><text x="576.0" y="264.0" font-size="24" font-weight="700" text-anchor="middle">使った電力はほぼ熱になる</text></g><g class="ap" style="--a:10.90s"><text x="576.0" y="298.0" font-size="24" font-weight="700" text-anchor="middle">→ 冷やすのにさらに電力</text></g><g class="ap" style="--a:14.50s"><rect x="784.0" y="0.0" width="368.0" height="318.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="806.0" y="42.0" font-size="28" font-weight="700" style="fill:#7dbcff">③ 動作時間</text></g><g class="ap" style="--a:17.10s"><text x="968.0" y="264.0" font-size="24" font-weight="700" text-anchor="middle">電池で動く機器は、消費電力が</text></g><g class="ap" style="--a:17.90s"><text x="968.0" y="298.0" font-size="24" font-weight="700" text-anchor="middle">大きいほど動作時間が短い</text></g><g class="pop" style="--a:1.80s"><rect x="40.0" y="76.0" width="56.0" height="130.0" rx="6" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><path d="M49,89 H72" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="84" cy="89" r="4" fill="#3ecf8e"/><path d="M49,115 H72" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="84" cy="115" r="4" fill="#3ecf8e"/><path d="M49,141 H72" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="84" cy="141" r="4" fill="#3ecf8e"/><path d="M49,167 H72" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="84" cy="167" r="4" fill="#3ecf8e"/><path d="M49,193 H72" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="84" cy="193" r="4" fill="#3ecf8e"/><rect x="106.0" y="76.0" width="56.0" height="130.0" rx="6" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><path d="M115,89 H138" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="150" cy="89" r="4" fill="#3ecf8e"/><path d="M115,115 H138" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="150" cy="115" r="4" fill="#3ecf8e"/><path d="M115,141 H138" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="150" cy="141" r="4" fill="#3ecf8e"/><path d="M115,167 H138" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="150" cy="167" r="4" fill="#3ecf8e"/><path d="M115,193 H138" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="150" cy="193" r="4" fill="#3ecf8e"/><rect x="172.0" y="76.0" width="56.0" height="130.0" rx="6" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><path d="M181,89 H204" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="216" cy="89" r="4" fill="#3ecf8e"/><path d="M181,115 H204" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="216" cy="115" r="4" fill="#3ecf8e"/><path d="M181,141 H204" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="216" cy="141" r="4" fill="#3ecf8e"/><path d="M181,167 H204" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="216" cy="167" r="4" fill="#3ecf8e"/><path d="M181,193 H204" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="216" cy="193" r="4" fill="#3ecf8e"/></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.40s" pathLength="1" d="M242,142 H284" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a2o)"/></g><g class="pop" style="--a:3.40s"><circle cx="326" cy="142" r="30" fill="#2b2211" stroke="#ffb84d" stroke-width="3.5"/><path d="M314,126 L326,142 L338,126 M326,142 V160 M315,144 H337 M315,152 H337" fill="none" stroke="#ffb84d" stroke-width="3.5" stroke-linecap="round"/></g><g class="pop" style="--a:8.30s"><path d="M432,141.5 h-9 M542,141.5 h9" stroke="#9fb0c6" stroke-width="3"/><path d="M432,163 h-9 M542,163 h9" stroke="#9fb0c6" stroke-width="3"/><path d="M432,184.5 h-9 M542,184.5 h9" stroke="#9fb0c6" stroke-width="3"/><rect x="432.0" y="120.0" width="110.0" height="86.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="487.0" y="171.6" font-size="24" font-weight="700" text-anchor="middle">装置</text></g><g class="ap" style="--a:8.60s"><path transform="translate(410,68) scale(1.1)" d="M10,0 L0,18 H8 L5,32 L18,12 H9 L14,0 z" fill="#ffb84d"/><text x="430.0" y="94.0" font-size="20" font-weight="700" style="fill:#ffb84d">電力</text></g><g class="ap" style="--a:9.60s"><g class="heat" style="--a:0.00s"><path d="M484,112 q8,-8.5 0,-17 t0,-17" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M500,112 q8,-8.5 0,-17 t0,-17" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M516,112 q8,-8.5 0,-17 t0,-17" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:9.60s"><text x="530.0" y="96.0" font-size="24" font-weight="700" style="fill:#ff8a8a">熱</text></g><g class="ap" style="--a:10.80s"><path class="draw" style="--a:10.80s;animation-duration:0.40s" pathLength="1" d="M560,162 H606" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a2s)"/></g><g class="pop" style="--a:11.20s"><circle cx="664" cy="162" r="46" fill="#17304d" stroke="#7dbcff" stroke-width="3.5"/><g class="fan"><path transform="rotate(0 664 162)" d="M664,162 q-22,-18 -4,-36 q22,8 4,36" fill="#7dbcff"/><path transform="rotate(120 664 162)" d="M664,162 q-22,-18 -4,-36 q22,8 4,36" fill="#7dbcff"/><path transform="rotate(240 664 162)" d="M664,162 q-22,-18 -4,-36 q22,8 4,36" fill="#7dbcff"/></g><text x="664.0" y="96.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">冷やす</text><path transform="translate(710,82) scale(1.1)" d="M10,0 L0,18 H8 L5,32 L18,12 H9 L14,0 z" fill="#ffb84d"/></g><g class="pop" style="--a:15.30s"><rect x="850" y="84" width="50" height="88" rx="9" fill="#0b121c" stroke="#7dbcff" stroke-width="3.5"/><path d="M869,163 h12" stroke="#7dbcff" stroke-width="3" stroke-linecap="round"/></g><g class="pop" style="--a:15.80s"><rect x="934" y="104" width="150" height="54" rx="9" fill="#0b121c"/><g class="drn" style="--a:17s;--td:5s;--e:.14"><rect x="940" y="110" width="138" height="42" rx="5" fill="#3ecf8e"/></g><rect x="934" y="104" width="150" height="54" rx="9" fill="none" stroke="#3ecf8e" stroke-width="3"/><rect x="1086" y="119.12" width="9" height="23.76" rx="3" fill="#3ecf8e"/></g><g class="ap" style="--a:17.00s"><text x="1009.0" y="190.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">電池が減っていく</text></g></svg><div class="why w14 r ln1" style="--d:21.0s"><span>ここがポイント</span>問われるのは物理の知識ではなく、<b class="o">単位を正しく扱えるか</b>。</div>
+  </section>
+
+  <!-- 3 W と Wh -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">FE G6 T7 ｜ Step 2 W（電力）と Wh（電力量）</div>
+    <h1 class="r h1s" style="--d:.3s">W と Wh：勢いと総量</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 358" height="358" xmlns="http://www.w3.org/2000/svg" aria-label="蛇口の開き具合がW、バケツにたまった水の量がWh。右にW、Wh、kWhの定義と2本の公式"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="500.0" height="358.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:1.20s"><path d="M24,70 H168 a26,26 0 0 1 26,26 V120 H156 V104 H24 z" fill="#8fa6c4" stroke="#dbe6f3" stroke-width="3" stroke-linejoin="round"/><rect x="104" y="42" width="16" height="28" fill="#8fa6c4" stroke="#dbe6f3" stroke-width="2.5"/><g class="knob"><rect x="74" y="28" width="76" height="16" rx="8" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g></g><g class="ap" style="--a:6.00s"><rect x="165" y="122" width="20" height="206" fill="#2f74c4"/><path class="mch" d="M175,124 V326" stroke="#cfe6ff" stroke-width="5"/></g><g class="ap" style="--a:11.5s"><clipPath id="bk3"><path d="M72,190 H278 L262,332 H88 z"/></clipPath><g clip-path="url(#bk3)"><g class="rise" style="--a:12s;--td:9s;--dy:118px"><rect x="60" y="214" width="230" height="130" fill="#2f86e0" fill-opacity=".92"/><path d="M60,214 H290" stroke="#cfe6ff" stroke-width="5"/></g></g></g><g class="ap" style="--a:1.20s"><path d="M68,186 H282 L264,336 H86 z" fill="none" stroke="#dbe6f3" stroke-width="4.5" stroke-linejoin="round"/></g><g class="ap" style="--a:6.40s"><text x="212.0" y="58.0" font-size="24" font-weight="700" style="fill:#ffb84d">W ＝ 蛇口の開き具合</text></g><g class="ap" style="--a:6.40s"><text x="212.0" y="90.0" font-size="22" font-weight="700" style="fill:#ffb84d">（出している勢い）</text></g><g class="ap" style="--a:12.40s"><text x="302.0" y="262.0" font-size="24" font-weight="700" style="fill:#7dbcff">Wh ＝ たまった</text><text x="302.0" y="294.0" font-size="24" font-weight="700" style="fill:#7dbcff">水の量</text><text x="302.0" y="326.0" font-size="22" font-weight="700" style="fill:#7dbcff">（勢い × 時間）</text></g><g class="ap" style="--a:11.60s"><circle cx="334" cy="168" r="34" fill="#0b121c" stroke="#dbe6f3" stroke-width="3"/><g class="hand" style="--a:12s;--td:9s;--ox:334px;--oy:168px"><path d="M334,168 V144" stroke="#ffb84d" stroke-width="4.5" stroke-linecap="round"/></g><circle cx="334" cy="168" r="4" fill="#fff"/><text x="380.0" y="164.0" font-size="20" font-weight="700" style="fill:#9fb0c6">出していた</text><text x="380.0" y="190.0" font-size="20" font-weight="700" style="fill:#9fb0c6">時間</text></g><g class="pop" style="--a:6.80s"><rect x="524.0" y="0.0" width="628.0" height="60.0" rx="12" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="546.0" y="40.0" font-size="30" style="fill:#ffb84d">W</text><text x="622.0" y="39.0" font-size="22" font-weight="700" style="fill:#9fb0c6">電力</text><text x="704.0" y="40.0" font-size="24" font-weight="700">1秒あたりに使う「勢い」</text></g><g class="pop" style="--a:13.00s"><rect x="524.0" y="70.0" width="628.0" height="60.0" rx="12" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="546.0 563.4" y="110.0" font-size="30" style="fill:#7dbcff">Wh</text><text x="622.0" y="109.0" font-size="22" font-weight="700" style="fill:#9fb0c6">電力量</text><text x="704.0" y="110.0" font-size="24" font-weight="700">W × 時間。使った総量</text></g><g class="pop" style="--a:22.00s"><rect x="524.0" y="140.0" width="628.0" height="60.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="546.0 563.4 580.8" y="180.0" font-size="30" style="fill:#3ecf8e">kWh</text><text x="622.0" y="179.0" font-size="22" font-weight="700" style="fill:#9fb0c6">電力量</text><text x="704.0" y="180.0" font-size="24" font-weight="700">Wh の1,000倍。電気料金の単位</text></g><g class="pop" style="--a:26.00s"><rect class="cpa" x="524" y="222" width="628" height="60" rx="12"/><text x="546.0" y="262.0" font-size="27" font-weight="700"><tspan style="fill:#3ecf8e">① </tspan><tspan style="fill:#3ecf8e">電力[W]</tspan><tspan> ＝ 電圧[V] × 電流[A]</tspan></text></g><g class="pop" style="--a:29.50s"><rect class="cpa" x="524" y="294" width="628" height="60" rx="12"/><text x="546.0" y="334.0" font-size="27" font-weight="700"><tspan style="fill:#3ecf8e">② </tspan><tspan style="fill:#3ecf8e">電力量[Wh]</tspan><tspan> ＝ 電力[W] × 時間[h]</tspan></text></g></svg><div class="why w14 r ln1" style="--d:33.5s"><span>ここがポイント</span>同じ勢いでも、<b class="o">長く出せば総量は増える</b>。W には時間の情報が入っていない。</div>
+  </section>
+
+  <!-- 4 計算例：電力量 -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE G6 T7 ｜ Step 2 計算例</div>
+    <h1 class="r h1s" style="--d:.3s">計算例：電力量</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="100Vで2A、1日8時間、20日間。200W、160時間、32,000Wh、最後に1,000で割って32kWh"><defs><marker id="a4s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a4o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a4p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a4y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="350.0" height="66.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="20.0" y="43.0" font-size="28" font-weight="700">100V で 2A</text><text x="196.0" y="42.0" font-size="22" font-weight="700" style="fill:#9fb0c6">を消費する装置</text></g><g class="pop" style="--a:1.70s"><rect x="0.0" y="78.0" width="350.0" height="66.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="20.0" y="121.0" font-size="28" font-weight="700">1日 8時間</text><text x="166.0" y="120.0" font-size="22" font-weight="700" style="fill:#9fb0c6">使う</text></g><g class="pop" style="--a:2.40s"><rect x="0.0" y="156.0" width="350.0" height="66.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="20.0" y="199.0" font-size="28" font-weight="700">20日間</text><text x="120.0" y="198.0" font-size="22" font-weight="700" style="fill:#9fb0c6">使う</text></g><g class="ap" style="--a:3.00s"><rect class="cpb" x="374" y="0" width="778" height="342" rx="12"/><path class="cph" d="M375,39 v-27 a11,11 0 0 1 11,-11 h754 a11,11 0 0 1 11,11 v27 z"/><text x="392.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算</text><text x="1136.0" y="27.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例：電力量は何 kWh か</text></g><rect class="cur" style="--a:5.00s;--z:13.00s" x="382" y="46" width="762" height="58" rx="8"/><g class="ap" style="--a:5.00s"><text x="392.0" y="85.0" font-size="22" font-weight="700" style="fill:#ffb84d">Step A</text></g><g class="ap" style="--a:5.30s"><text x="478.0" y="85.0" font-size="22" font-weight="700">電力</text></g><g class="ap" style="--a:6.40s"><text class="mn" xml:space="preserve" x="606.0 622.8 639.6 656.5 673.3 690.1 706.9 723.7 740.6" y="86.0" font-size="29" style="fill:#dbe6f3">100V × 2A</text></g><g class="ap" style="--a:8.60s"><text class="mn" xml:space="preserve" x="757.4 774.2 791.0 807.8 824.7 841.5 858.3" y="86.0" font-size="29" style="fill:#3ecf8e"> = 200W</text></g><rect class="cur" style="--a:13.00s;--z:21.00s" x="382" y="107" width="762" height="58" rx="8"/><g class="ap" style="--a:13.00s"><text x="392.0" y="146.0" font-size="22" font-weight="700" style="fill:#ffb84d">Step B</text></g><g class="ap" style="--a:13.30s"><text x="478.0" y="146.0" font-size="22" font-weight="700">使用時間</text></g><g class="ap" style="--a:14.40s"><text class="mn" xml:space="preserve" x="606.0 622.8 656.5 690.1 706.9 723.7 740.6 757.4 774.2" y="147.0" font-size="29" style="fill:#dbe6f3">8時間 × 20日</text></g><g class="ap" style="--a:16.60s"><text class="mn" xml:space="preserve" x="807.8 824.7 841.5 858.3 875.1 891.9 908.8 942.4" y="147.0" font-size="29" style="fill:#3ecf8e"> = 160時間</text></g><rect class="cur" style="--a:21.00s;--z:29.00s" x="382" y="168" width="762" height="58" rx="8"/><g class="ap" style="--a:21.00s"><text x="392.0" y="207.0" font-size="22" font-weight="700" style="fill:#ffb84d">Step C</text></g><g class="ap" style="--a:21.30s"><text x="478.0" y="207.0" font-size="22" font-weight="700">電力量</text></g><g class="ap" style="--a:22.40s"><text class="mn" xml:space="preserve" x="606.0 622.8 639.6 656.5 673.3 690.1 706.9 723.7 740.6 757.4 774.2" y="208.0" font-size="29" style="fill:#dbe6f3">200W × 160h</text></g><g class="ap" style="--a:24.60s"><text class="mn" xml:space="preserve" x="791.0 807.8 824.7 841.5 858.3 875.1 891.9 908.8 925.6 942.4 959.2" y="208.0" font-size="29" style="fill:#3ecf8e"> = 32,000Wh</text></g><rect class="cur" style="--a:29.00s;--z:43.00s" x="382" y="229" width="762" height="58" rx="8"/><g class="ap" style="--a:29.00s"><text x="392.0" y="268.0" font-size="22" font-weight="700" style="fill:#ffb84d">Step D</text></g><g class="ap" style="--a:29.30s"><text x="478.0" y="268.0" font-size="22" font-weight="700">kWhに直す</text></g><g class="ap" style="--a:30.40s"><text class="mn" xml:space="preserve" x="606.0 622.8 639.6 656.5 673.3 690.1 706.9 723.7 740.6 757.4 774.2 791.0 807.8 824.7" y="269.0" font-size="29" style="fill:#dbe6f3">32,000 ÷ 1,000</text></g><g class="ap" style="--a:32.60s"><text class="mn" xml:space="preserve" x="841.5 858.3 875.1 891.9 908.8 925.6 942.4 959.2" y="269.0" font-size="29" style="fill:#3ecf8e"> = 32kWh</text></g><rect class="use" style="--a:5.20s;--z:12.60s" x="4.0" y="4.0" width="342.0" height="58.0" rx="12"/><rect class="use" style="--a:13.20s;--z:20.60s" x="4.0" y="82.0" width="342.0" height="58.0" rx="12"/><rect class="use" style="--a:13.20s;--z:20.60s" x="4.0" y="160.0" width="342.0" height="58.0" rx="12"/><rect class="use" style="--a:21.20s;--z:28.60s" x="803.8" y="52.0" width="79.3" height="48.0" rx="12"/><rect class="use" style="--a:21.20s;--z:28.60s" x="854.3" y="113.0" width="129.7" height="48.0" rx="12"/><rect class="use" style="--a:29.20s;--z:36.00s" x="837.5" y="174.0" width="107.9" height="48.0" rx="12"/><g class="pop" style="--a:34.00s"><rect x="716.7" y="234.0" width="131.7" height="48.0" rx="8" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3.5"/></g><g class="ap" style="--a:34.40s"><path class="draw" style="--a:34.40s;animation-duration:0.40s" pathLength="1" d="M782.6,311 V285" fill="none" stroke="#ff8a8a" stroke-width="3" marker-end="url(#a4r)"/></g><g class="ap" style="--a:34.60s"><text x="802.6" y="332.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">この割り算を忘れる失点が最多</text></g><g class="pop" style="--a:37.00s"><rect class="cpa" x="0" y="236" width="350" height="106" rx="10"/></g><g class="ap" style="--a:37.20s"><text x="24.0" y="300.0" font-size="26" font-weight="700" style="fill:#3ecf8e">答え</text></g><g class="pop" style="--a:37.40s"><text class="mn" xml:space="preserve" x="144.4 172.2 200.1 227.9 255.8" y="308.0" font-size="48" style="fill:#fff">32kWh</text></g></svg><div class="why w14 r" style="--d:39.0s"><span>試験の鉄則</span><b class="o">W・Wh・kWh のどれを聞いているか</b>を、計算の前に確認する。「何 kWh か」なら、最後に 1,000 で割る。</div>
+  </section>
+
+  <!-- 5 直流給電 -->
+  <section class="slide" data-dur="50">
+    <div class="kicker r">FE G6 T7 ｜ Step 3 直流給電</div>
+    <h1 class="r h1s" style="--d:.3s">直流給電：変換の回数を減らす</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 370" height="370" xmlns="http://www.w3.org/2000/svg" aria-label="左：従来の交流給電は交流と直流の変換が3回。右：直流給電は変換が1回で、直流のまま配る"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><text x="0.0" y="28.0" font-size="26" font-weight="700" style="fill:#7dbcff">従来の交流給電</text></g><g class="pop" style="--a:21.00s"><rect x="431.2" y="-1.0" width="130.8" height="38.0" rx="19" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><text x="496.6" y="26.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">変換 3回</text></g><g class="pop" style="--a:1.40s"><rect x="0.0" y="42.0" width="400.0" height="44.0" rx="10" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="200.0" y="72.0" font-size="23" font-weight="700" text-anchor="middle"><tspan>商用電源</tspan><tspan style="fill:#7dbcff">（交流）</tspan></text></g><g class="pop" style="--a:5.60s"><rect x="0.0" y="136.0" width="400.0" height="44.0" rx="10" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="200.0" y="166.0" font-size="23" font-weight="700" text-anchor="middle"><tspan>蓄電池</tspan><tspan style="fill:#8ee6bf">（直流）</tspan></text></g><g class="pop" style="--a:11.60s"><rect x="0.0" y="230.0" width="400.0" height="44.0" rx="10" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="200.0" y="260.0" font-size="23" font-weight="700" text-anchor="middle"><tspan>サーバへ配電</tspan><tspan style="fill:#7dbcff">（交流）</tspan></text></g><g class="pop" style="--a:17.60s"><rect x="0.0" y="324.0" width="400.0" height="44.0" rx="10" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="200.0" y="354.0" font-size="23" font-weight="700" text-anchor="middle"><tspan>サーバ内部の回路</tspan><tspan style="fill:#8ee6bf">（直流）</tspan></text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.50s" pathLength="1" d="M200,88 V133" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a5o)"/></g><g class="ap" style="--a:3.30s"><text x="220.0" y="119.0" font-size="24" font-weight="700" style="fill:#ffb84d">① 交流→直流</text></g><g class="ap" style="--a:3.90s"><g class="heat" style="--a:0.00s"><path d="M18,124 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M34,124 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M50,124 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g><text x="68.0" y="118.0" font-size="20" font-weight="700" style="fill:#ff8a8a">数%が熱に</text></g><g class="ap" style="--a:9.00s"><path class="draw" style="--a:9.00s;animation-duration:0.50s" pathLength="1" d="M200,182 V227" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a5o)"/></g><g class="ap" style="--a:9.30s"><text x="220.0" y="213.0" font-size="24" font-weight="700" style="fill:#ffb84d">② 直流→交流</text></g><g class="ap" style="--a:9.90s"><g class="heat" style="--a:0.00s"><path d="M18,218 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M34,218 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M50,218 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g><text x="68.0" y="212.0" font-size="20" font-weight="700" style="fill:#ff8a8a">数%が熱に</text></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.50s" pathLength="1" d="M200,276 V321" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a5o)"/></g><g class="ap" style="--a:15.30s"><text x="220.0" y="307.0" font-size="24" font-weight="700" style="fill:#ffb84d">③ 交流→直流</text></g><g class="ap" style="--a:15.90s"><g class="heat" style="--a:0.00s"><path d="M18,312 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M34,312 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M50,312 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g><text x="68.0" y="306.0" font-size="20" font-weight="700" style="fill:#ff8a8a">数%が熱に</text></g><g class="ap" style="--a:3.80s"><text x="414.0" y="117.0" font-size="20" font-weight="700" style="fill:#9fb0c6">UPS が</text></g><g class="ap" style="--a:3.80s"><text x="414.0" y="143.0" font-size="20" font-weight="700" style="fill:#9fb0c6">蓄電池を充電</text></g><g class="ap" style="--a:9.80s"><text x="414.0" y="211.0" font-size="20" font-weight="700" style="fill:#9fb0c6">配るために</text></g><g class="ap" style="--a:9.80s"><text x="414.0" y="237.0" font-size="20" font-weight="700" style="fill:#9fb0c6">交流へ戻す</text></g><g class="ap" style="--a:15.80s"><text x="414.0" y="305.0" font-size="20" font-weight="700" style="fill:#9fb0c6">サーバの</text></g><g class="ap" style="--a:15.80s"><text x="414.0" y="331.0" font-size="20" font-weight="700" style="fill:#9fb0c6">電源ユニット</text></g><circle class="dot" r="7" style="fill:#ffb84d" data-path="200,88 200,134" data-anim="1.10s linear 23.00s infinite"/><circle class="dot" r="7" style="fill:#ffb84d" data-path="200,182 200,228" data-anim="1.10s linear 23.40s infinite"/><circle class="dot" r="7" style="fill:#ffb84d" data-path="200,276 200,322" data-anim="1.10s linear 23.80s infinite"/><path class="ap" style="--a:24s" d="M576,0 V368" stroke="#2c3d55" stroke-width="2"/><g class="ap" style="--a:25.00s"><text x="590.0" y="28.0" font-size="26" font-weight="700" style="fill:#8ee6bf">直流給電</text></g><g class="pop" style="--a:41.00s"><rect x="1021.2" y="-1.0" width="130.8" height="38.0" rx="19" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><text x="1086.6" y="26.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">変換 1回</text></g><g transform="translate(590,0)"><g class="pop" style="--a:25.60s"><rect x="0.0" y="42.0" width="400.0" height="44.0" rx="10" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="200.0" y="72.0" font-size="23" font-weight="700" text-anchor="middle"><tspan>商用電源</tspan><tspan style="fill:#7dbcff">（交流）</tspan></text></g><g class="ap" style="--a:28.00s"><path class="draw" style="--a:28.00s;animation-duration:0.50s" pathLength="1" d="M200,88 V133" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a5o)"/></g><g class="ap" style="--a:28.30s"><text x="220.0" y="119.0" font-size="24" font-weight="700" style="fill:#ffb84d">① 交流→直流</text></g><g class="ap" style="--a:28.90s"><g class="heat" style="--a:0.00s"><path d="M18,124 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M34,124 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/><path d="M50,124 q8,-7 0,-14 t0,-14" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g><text x="68.0" y="118.0" font-size="20" font-weight="700" style="fill:#ff8a8a">数%が熱に</text></g><g class="pop" style="--a:32.00s"><rect x="0.0" y="136.0" width="562.0" height="138.0" rx="12" fill="#12251f" stroke="#3ecf8e" stroke-width="3"/><text x="281.0" y="168.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">直流のまま配電</text></g><g class="pop" style="--a:33.40s"><rect x="20.0" y="188.0" width="220.0" height="66.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="130.0" y="229.0" font-size="24" font-weight="700" text-anchor="middle">蓄電池</text></g><g class="pop" style="--a:35.00s"><rect x="322.0" y="188.0" width="220.0" height="66.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="432.0" y="229.0" font-size="24" font-weight="700" text-anchor="middle">サーバへの配電</text></g><g class="ap" style="--a:34.40s"><path class="draw" style="--a:34.40s;animation-duration:0.40s" pathLength="1" d="M246,221 H314" fill="none" stroke="#8ee6bf" stroke-width="5" marker-end="url(#a5g)"/></g><g class="ap" style="--a:37.00s"><path class="draw" style="--a:37.00s;animation-duration:0.40s" pathLength="1" d="M200,278 V321" fill="none" stroke="#8ee6bf" stroke-width="5" marker-end="url(#a5g)"/></g><g class="ap" style="--a:37.30s"><text x="220.0" y="307.0" font-size="24" font-weight="700" style="fill:#8ee6bf">変換なし</text></g><g class="pop" style="--a:38.00s"><rect x="0.0" y="324.0" width="400.0" height="44.0" rx="10" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="200.0" y="354.0" font-size="23" font-weight="700" text-anchor="middle"><tspan>サーバ内部の回路</tspan><tspan style="fill:#8ee6bf">（直流）</tspan></text></g><circle class="dot" r="7" style="fill:#ffb84d" data-path="200,88 200,134" data-anim="1.10s linear 41.00s infinite"/><circle class="dot" r="7" style="fill:#3ecf8e" data-path="200,276 200,322" data-anim="1.10s linear 41.40s infinite"/></g></svg><div class="why w14 r ln1" style="--d:43.0s"><span>ここがポイント</span><b class="g">損失が減る ＋ 発熱が減る</b> → <b class="o">空調の電力も減る</b>（二重の効果）。</div>
+  </section>
+
+  <!-- 6 直流給電の正しい理解 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G6 T7 ｜ Step 3 利点は一点に絞る</div>
+    <h1 class="r h1s" style="--d:.3s">直流給電の正しい理解</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="交流で配ってきた理由と、コンピュータの内部回路は直流であること。下に電圧降下、絶縁、アークの3つの注意"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="564.0" height="122.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="110.0" y="46.0" font-size="24" font-weight="700" style="fill:#7dbcff">交流で配ってきた理由</text><text x="110.0" y="79.0" font-size="22" font-weight="700">変圧器で電圧を変えやすく、</text><text x="110.0" y="107.0" font-size="22" font-weight="700">長距離送電に向く</text></g><g class="pop" style="--a:1.60s"><path d="M52,24 L28,104 M52,24 L76,104 M40,64 H64 M34,84 H70 M30,40 H74 M36,54 H68" stroke="#7dbcff" stroke-width="4" stroke-linecap="round" fill="none"/></g><g class="ap" style="--a:6.00s"><rect x="588.0" y="0.0" width="564.0" height="122.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="706.0" y="46.0" font-size="24" font-weight="700" style="fill:#8ee6bf">コンピュータの内部回路</text><text x="706.0" y="79.0" font-size="22" font-weight="700">すべて直流で動く。距離の短い</text><text x="706.0" y="107.0" font-size="22" font-weight="700">データセンターは直流が合理的</text></g><g class="pop" style="--a:6.60s"><path d="M616,46.5 h-9 M682,46.5 h9" stroke="#3ecf8e" stroke-width="3"/><path d="M616,61 h-9 M682,61 h9" stroke="#3ecf8e" stroke-width="3"/><path d="M616,75.5 h-9 M682,75.5 h9" stroke="#3ecf8e" stroke-width="3"/><rect x="616.0" y="32.0" width="66.0" height="58.0" rx="8" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="649.0" y="68.9" font-size="22" font-weight="700" text-anchor="middle">DC</text></g><g class="ap" style="--a:11.00s"><text x="0.0" y="160.0" font-size="26" font-weight="700" style="fill:#ff8a8a">「万能な良いもの」ではない</text></g><g class="pop" style="--a:12.50s"><rect x="0.0" y="176.0" width="368.0" height="150.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="92.0" y="222.0" font-size="26" font-weight="700" style="fill:#ff8a8a">電圧降下</text><text x="24.0" y="268.0" font-size="23" font-weight="700">直流でも交流でも、</text><text x="24.0" y="303.0" font-size="23" font-weight="700">距離が延びれば発生する</text></g><g class="pop" style="--a:16.00s"><rect x="392.0" y="176.0" width="368.0" height="150.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="484.0" y="222.0" font-size="26" font-weight="700" style="fill:#ff8a8a">絶縁</text><text x="416.0" y="268.0" font-size="23" font-weight="700">感電・漏電を防ぐため、</text><text x="416.0" y="303.0" font-size="23" font-weight="700">どちらでも必要</text></g><g class="pop" style="--a:19.50s"><rect x="784.0" y="176.0" width="368.0" height="150.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="876.0" y="222.0" font-size="26" font-weight="700" style="fill:#ff8a8a">アーク（火花）</text><text x="808.0" y="268.0" font-size="23" font-weight="700">直流は消えにくく、</text><text x="808.0" y="303.0" font-size="23" font-weight="700">遮断が難しい</text></g><g class="ap" style="--a:13.00s"><path d="M24,200 V232 H74 M28,204 L70,226" stroke="#ff8a8a" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g><g class="ap" style="--a:16.50s"><path d="M442,196 l22,8 v14 q0,16 -22,24 q-22,-8 -22,-24 v-14 z" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round"/></g><g class="ap" style="--a:20.00s"><g class="heat"><path transform="translate(826,200) scale(1.3)" d="M10,0 L0,18 H8 L5,32 L18,12 H9 L14,0 z" fill="#ffb84d"/></g><path d="M808,220 h12 M850,220 h12" stroke="#ff8a8a" stroke-width="5" stroke-linecap="round"/></g></svg><div class="why w14 r" style="--d:24.0s"><span>ここがポイント</span>利点は<b class="o">「交流と直流の変換回数が減ることによる損失の低減」</b>の一点。</div>
+  </section>
+
+  <!-- 7 一次電池と二次電池 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G6 T7 ｜ Step 4 一次電池と二次電池</div>
+    <h1 class="r h1s" style="--d:.3s">一次電池 と 二次電池</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 332" height="332" xmlns="http://www.w3.org/2000/svg" aria-label="左：一次電池は使い切りで4種類。右：二次電池は繰り返し充電でき3種類。ノートPC、スマートフォン、UPSの蓄電池は二次電池"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="564.0" height="332.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/></g><g class="ap" style="--a:1.20s"><text x="24.0" y="42.0" font-size="28" font-weight="700"><tspan style="fill:#ffd27a">一次電池</tspan><tspan>  ＝ 使い切り</tspan></text></g><g class="ap" style="--a:1.80s"><text x="24.0" y="76.0" font-size="22" font-weight="700" style="fill:#9fb0c6">充電できない</text></g><g class="pop" style="--a:2.40s"><rect x="24" y="96" width="234" height="62" rx="9" fill="#0b121c"/><g class="drn" style="--a:6.0s;--td:4s;--e:.05"><rect x="30" y="102" width="222" height="50" rx="5" fill="#ffd27a" fill-opacity=".5"/></g><rect x="24" y="96" width="234" height="62" rx="9" fill="none" stroke="#ffd27a" stroke-width="3"/><rect x="260" y="113.36" width="9" height="27.28" rx="3" fill="#ffd27a"/><text x="141.0" y="136.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">マンガン乾電池</text></g><g class="pop" style="--a:3.20s"><rect x="288" y="96" width="234" height="62" rx="9" fill="#0b121c"/><g class="drn" style="--a:6.3s;--td:4s;--e:.05"><rect x="294" y="102" width="222" height="50" rx="5" fill="#ffd27a" fill-opacity=".5"/></g><rect x="288" y="96" width="234" height="62" rx="9" fill="none" stroke="#ffd27a" stroke-width="3"/><rect x="524" y="113.36" width="9" height="27.28" rx="3" fill="#ffd27a"/><text x="405.0" y="136.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">アルカリ乾電池</text></g><g class="pop" style="--a:4.00s"><rect x="24" y="178" width="234" height="62" rx="9" fill="#0b121c"/><g class="drn" style="--a:6.6s;--td:4s;--e:.05"><rect x="30" y="184" width="222" height="50" rx="5" fill="#ffd27a" fill-opacity=".5"/></g><rect x="24" y="178" width="234" height="62" rx="9" fill="none" stroke="#ffd27a" stroke-width="3"/><rect x="260" y="195.36" width="9" height="27.28" rx="3" fill="#ffd27a"/><text x="141.0" y="218.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">リチウム一次電池</text></g><g class="pop" style="--a:4.80s"><rect x="288" y="178" width="234" height="62" rx="9" fill="#0b121c"/><g class="drn" style="--a:6.9s;--td:4s;--e:.05"><rect x="294" y="184" width="222" height="50" rx="5" fill="#ffd27a" fill-opacity=".5"/></g><rect x="288" y="178" width="234" height="62" rx="9" fill="none" stroke="#ffd27a" stroke-width="3"/><rect x="524" y="195.36" width="9" height="27.28" rx="3" fill="#ffd27a"/><text x="405.0" y="218.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">酸化銀電池</text></g><g class="pop" style="--a:10.60s"><rect x="24.0" y="264.0" width="516.0" height="48.0" rx="24" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><text x="282.0" y="297.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">使い切ったら終わり</text></g><g class="ap" style="--a:12.00s"><rect x="588.0" y="0.0" width="564.0" height="332.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:12.20s"><text x="612.0" y="42.0" font-size="28" font-weight="700"><tspan style="fill:#3ecf8e">二次電池</tspan><tspan>  ＝ 繰り返し充電できる</tspan></text></g><g class="ap" style="--a:12.80s"><text x="612.0" y="76.0" font-size="22" font-weight="700" style="fill:#9fb0c6">蓄電池ともいう</text></g><g class="pop" style="--a:13.20s"><rect x="612" y="96" width="238" height="62" rx="9" fill="#0b121c"/><g class="chg" style="--a:17.0s"><rect x="618" y="102" width="226" height="50" rx="5" fill="#3ecf8e" fill-opacity=".5"/></g><rect x="612" y="96" width="238" height="62" rx="9" fill="none" stroke="#3ecf8e" stroke-width="3"/><rect x="852" y="113.36" width="9" height="27.28" rx="3" fill="#3ecf8e"/><text x="731.0" y="136.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">リチウムイオン電池</text></g><g class="pop" style="--a:14.00s"><rect x="872" y="96" width="238" height="62" rx="9" fill="#0b121c"/><g class="chg" style="--a:17.3s"><rect x="878" y="102" width="226" height="50" rx="5" fill="#3ecf8e" fill-opacity=".5"/></g><rect x="872" y="96" width="238" height="62" rx="9" fill="none" stroke="#3ecf8e" stroke-width="3"/><rect x="1112" y="113.36" width="9" height="27.28" rx="3" fill="#3ecf8e"/><text x="991.0" y="136.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">ニッケル水素電池</text></g><g class="pop" style="--a:14.80s"><rect x="612" y="178" width="238" height="62" rx="9" fill="#0b121c"/><g class="chg" style="--a:17.6s"><rect x="618" y="184" width="226" height="50" rx="5" fill="#3ecf8e" fill-opacity=".5"/></g><rect x="612" y="178" width="238" height="62" rx="9" fill="none" stroke="#3ecf8e" stroke-width="3"/><rect x="852" y="195.36" width="9" height="27.28" rx="3" fill="#3ecf8e"/><text x="731.0" y="218.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">鉛蓄電池</text></g><g class="ap" style="--a:17.00s"><g transform="translate(958,210)"><path d="M-26,-14 A30,30 0 0 1 26,-14 M26,14 A30,30 0 0 1 -26,14" fill="none" stroke="#3ecf8e" stroke-width="5" stroke-linecap="round"/><path d="M34,-22 L29,-3 L14,-15 z M-34,22 L-29,3 L-14,15 z" fill="#3ecf8e"/><path transform="translate(-10,-17) scale(1.05)" d="M10,0 L0,18 H8 L5,32 L18,12 H9 L14,0 z" fill="#ffb84d"/></g><text x="1004.0" y="204.0" font-size="22" font-weight="700" style="fill:#8ee6bf">充電して、</text><text x="1004.0" y="232.0" font-size="22" font-weight="700" style="fill:#8ee6bf">また使う</text></g><g class="pop" style="--a:20.60s"><rect x="612.0" y="264.0" width="516.0" height="48.0" rx="24" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><text x="870.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">ノートPC・スマートフォン・UPS の蓄電池</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>覚え方</span><b class="o">「二次 ＝ 2回目以降も使える」</b>と覚えると取り違えない。</div>
+  </section>
+
+  <!-- 8 電池容量 mAh -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G6 T7 ｜ Step 4 電池容量 mAh</div>
+    <h1 class="r h1s" style="--d:.3s">電池容量 mAh：電流 × 時間</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 332" height="332" xmlns="http://www.w3.org/2000/svg" aria-label="容量2,000mAhの電池。100mAなら20時間、50mAなら40時間動く"><g class="pop" style="--a:1.00s"><rect class="cpa" x="0" y="0" width="1152" height="58" rx="12"/><text x="576.0" y="39.0" font-size="27" font-weight="700" text-anchor="middle"><tspan style="fill:#3ecf8e">容量[mAh]</tspan><tspan> ＝ 取り出せる電流[mA] × 時間[h]</tspan></text></g><g class="ap" style="--a:4.00s"><rect class="cpb" x="0" y="74" width="560" height="254" rx="12"/><path class="cph" d="M1,113 v-27 a11,11 0 0 1 11,-11 h536 a11,11 0 0 1 11,11 v27 z"/><text x="18.0" y="101.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算</text><text x="544.0" y="101.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例：容量 2,000mAh の電池</text></g><rect class="cur" style="--a:6.00s;--z:16.00s" x="8" y="120" width="544" height="94" rx="8"/><g class="ap" style="--a:6.00s"><text x="24.0" y="152.0" font-size="22" font-weight="700" style="fill:#ffb84d">常に 100mA を消費する機器</text></g><g class="ap" style="--a:7.40s"><text class="mn" xml:space="preserve" x="24.0 39.7 55.3 71.0 86.6 102.3 118.0 133.6 149.3 164.9 180.6 196.3 211.9 227.6 243.2 258.9" y="194.0" font-size="27" style="fill:#dbe6f3">2,000mAh ÷ 100mA</text></g><g class="ap" style="--a:9.00s"><text class="mn" xml:space="preserve" x="274.6 290.2 305.9 321.5 337.2 352.9 384.2" y="194.0" font-size="27" style="fill:#fff"> = 20時間</text></g><rect class="cur" style="--a:16.00s;--z:30.00s" x="8" y="222" width="544" height="94" rx="8"/><g class="ap" style="--a:16.00s"><text x="24.0" y="254.0" font-size="22" font-weight="700" style="fill:#3ecf8e">50mA に抑えられれば</text></g><g class="ap" style="--a:17.40s"><text class="mn" xml:space="preserve" x="24.0 39.7 55.3 71.0 86.6 102.3 118.0 133.6 149.3 164.9 180.6 196.3 211.9 227.6 243.2 258.9" y="296.0" font-size="27" style="fill:#dbe6f3">2,000mAh ÷ 50mA </text></g><g class="ap" style="--a:19.00s"><text class="mn" xml:space="preserve" x="274.6 290.2 305.9 321.5 337.2 352.9 384.2" y="296.0" font-size="27" style="fill:#fff"> = 40時間</text></g><g class="ap" style="--a:4.00s"><rect x="584.0" y="74.0" width="568.0" height="254.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="pop" style="--a:5.00s"><rect x="606" y="92" width="96" height="44" rx="9" fill="#0b121c"/><g class="drn" style="--a:10.0s;--td:3s;--e:.04"><rect x="611" y="97" width="86" height="34" rx="5" fill="#ffb84d"/></g><rect x="606" y="92" width="96" height="44" rx="9" fill="none" stroke="#ffb84d" stroke-width="3"/><rect x="704" y="104.32" width="9" height="19.36" rx="3" fill="#ffb84d"/><text x="654.0" y="164.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">100mA</text></g><path class="ap" style="--a:5s" d="M740,116 H1116" stroke="#26354b" stroke-width="40"/><g class="grx" style="--a:10.0s;--td:3s"><rect x="740" y="96" width="188" height="40" rx="4" fill="#ffb84d"/></g><g class="ap" style="--a:13.00s"><text x="916.0" y="125.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#101a28">20時間</text></g><g class="pop" style="--a:5.40s"><rect x="606" y="188" width="96" height="44" rx="9" fill="#0b121c"/><g class="drn" style="--a:20.0s;--td:6s;--e:.04"><rect x="611" y="193" width="86" height="34" rx="5" fill="#3ecf8e"/></g><rect x="606" y="188" width="96" height="44" rx="9" fill="none" stroke="#3ecf8e" stroke-width="3"/><rect x="704" y="200.32" width="9" height="19.36" rx="3" fill="#3ecf8e"/><text x="654.0" y="260.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">50mA</text></g><path class="ap" style="--a:5s" d="M740,212 H1116" stroke="#26354b" stroke-width="40"/><g class="grx" style="--a:20.0s;--td:6s"><rect x="740" y="192" width="376" height="40" rx="4" fill="#3ecf8e"/></g><g class="ap" style="--a:26.00s"><text x="1104.0" y="221.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#101a28">40時間</text></g><g class="ap" style="--a:5.00s"><path d="M740,274 v10" stroke="#9fb0c6" stroke-width="3"/><text x="740.0" y="308.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">0</text></g><g class="ap" style="--a:5.00s"><path d="M928,274 v10" stroke="#9fb0c6" stroke-width="3"/><text x="928.0" y="308.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">20時間</text></g><g class="ap" style="--a:5.00s"><path d="M1116,274 v10" stroke="#9fb0c6" stroke-width="3"/><text x="1104.0" y="308.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">40時間</text></g><path class="ap" style="--a:5s" d="M740,274 H1116" stroke="#9fb0c6" stroke-width="3"/></svg><div class="why w14 r" style="--d:29.0s"><span>ここがポイント</span>消費電流が半分なら動作時間は2倍。<b class="o">省電力のために PWM を使う</b>（オンかオフしかなく、効率が高い）。</div>
+  </section>
+
+  <!-- 9 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G6</div>
+    <h1 class="r" style="--d:.3s;font-size:60px;white-space:nowrap">T8 集積と識別の周辺技術</h1>
+    <p class="r" style="--d:.9s">用語の意味さえ知っていれば、即答できる</p>
+    <div class="dv r" style="--d:1.6s"><div>T7 電源と消費電力</div><div class="on">T8 集積と識別の周辺技術</div></div>
+  </section>
+
+  <!-- 10 SoC -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G6 T8 ｜ Step 1 SoC</div>
+        <h1 class="r" style="--d:.3s">SoC：1チップにまとめる</h1>
+        <ul class="terms"><li class="r" style="--d:1.4s;--c:#dbe6f3"><b>従来</b><em>機能ごとに別々のチップを基板に載せる</em></li><li class="r" style="--d:9.4s;--c:#ff8a8a"><b>基板が大きい・配線が長い</b><em>信号が遅く、電力も余分にかかる</em></li><li class="r" style="--d:15.4s;--c:#8ee6bf"><b>SoC（System on a Chip）</b><em>1つのチップの中にすべてを集積する</em></li></ul>
+        <div class="why r" style="--d:30.0s"><span>ここがポイント</span>チップ内部の配線は圧倒的に短い。だから<b class="o">小型・低消費電力・低コスト</b>。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g10" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="広い基板にCPU、メモリ、GPU、通信の4つのチップが長い配線でつながる。4つが寄り集まって1つのチップになる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 11 SoCとシングルチップマイコン -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G6 T8 ｜ Step 1 似た用語との関係</div>
+    <h1 class="r h1s" style="--d:.3s">シングルチップマイコン と SoC</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 324" height="324" xmlns="http://www.w3.org/2000/svg" aria-label="左：シングルチップマイコンはCPU、メモリ、入出力ポート。右：SoCはさらにGPU、通信、画像処理まで集積"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="564.0" height="322.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/></g><g class="ap" style="--a:1.20s"><text x="24.0" y="40.0" font-size="27" font-weight="700" style="fill:#7dbcff">シングルチップマイコン</text></g><g class="ap" style="--a:1.60s"><text x="24.0" y="72.0" font-size="22" font-weight="700" style="fill:#9fb0c6">マイクロコントローラともいう</text></g><g class="ap" style="--a:12.00s"><rect x="588.0" y="0.0" width="564.0" height="322.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:12.20s"><text x="612.0" y="40.0" font-size="27" font-weight="700" style="fill:#ffb84d">SoC</text></g><g class="ap" style="--a:12.60s"><text x="612.0" y="72.0" font-size="22" font-weight="700" style="fill:#9fb0c6">System on a Chip</text></g><g class="pop" style="--a:2.00s"><path d="M55.25,104 v-10 M55.25,244 v10" stroke="#7dbcff" stroke-width="4"/><path d="M86.5,104 v-10 M86.5,244 v10" stroke="#7dbcff" stroke-width="4"/><path d="M117.75,104 v-10 M117.75,244 v10" stroke="#7dbcff" stroke-width="4"/><path d="M149,104 v-10 M149,244 v10" stroke="#7dbcff" stroke-width="4"/><path d="M180.25,104 v-10 M180.25,244 v10" stroke="#7dbcff" stroke-width="4"/><path d="M211.5,104 v-10 M211.5,244 v10" stroke="#7dbcff" stroke-width="4"/><path d="M242.75,104 v-10 M242.75,244 v10" stroke="#7dbcff" stroke-width="4"/><rect x="24.0" y="104.0" width="250.0" height="140.0" rx="8" fill="#0b121c" stroke="#7dbcff" stroke-width="3"/></g><g class="pop" style="--a:2.80s"><rect x="34.0" y="114.0" width="112.0" height="56.0" rx="6" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="90.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle">CPU</text></g><g class="pop" style="--a:3.60s"><rect x="152.0" y="114.0" width="112.0" height="56.0" rx="6" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="208.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle">メモリ</text></g><g class="pop" style="--a:4.40s"><rect x="34.0" y="178.0" width="230.0" height="56.0" rx="6" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="149.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle">入出力ポート</text></g><g class="ap" style="--a:5.60s"><text x="294.0" y="146.0" font-size="22" font-weight="700">制御に必要な</text></g><g class="ap" style="--a:5.60s"><text x="294.0" y="176.0" font-size="22" font-weight="700">最小限の機能を</text></g><g class="ap" style="--a:5.60s"><text x="294.0" y="206.0" font-size="22" font-weight="700">1チップに</text></g><g class="pop" style="--a:13.00s"><path d="M648.25,104 v-10 M648.25,244 v10" stroke="#ff9900" stroke-width="4"/><path d="M684.5,104 v-10 M684.5,244 v10" stroke="#ff9900" stroke-width="4"/><path d="M720.75,104 v-10 M720.75,244 v10" stroke="#ff9900" stroke-width="4"/><path d="M757,104 v-10 M757,244 v10" stroke="#ff9900" stroke-width="4"/><path d="M793.25,104 v-10 M793.25,244 v10" stroke="#ff9900" stroke-width="4"/><path d="M829.5,104 v-10 M829.5,244 v10" stroke="#ff9900" stroke-width="4"/><path d="M865.75,104 v-10 M865.75,244 v10" stroke="#ff9900" stroke-width="4"/><rect x="612.0" y="104.0" width="290.0" height="140.0" rx="8" fill="#0b121c" stroke="#ff9900" stroke-width="3"/></g><g class="pop" style="--a:13.80s"><rect x="622.0" y="114.0" width="86.0" height="56.0" rx="6" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="665.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle">CPU</text></g><g class="pop" style="--a:14.50s"><rect x="713.0" y="114.0" width="86.0" height="56.0" rx="6" fill="#2b2211" stroke="#ff9900" stroke-width="2"/><text x="756.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle">GPU</text></g><g class="pop" style="--a:15.20s"><rect x="804.0" y="114.0" width="88.0" height="56.0" rx="6" fill="#2b2211" stroke="#ff9900" stroke-width="2"/><text x="848.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle">通信</text></g><g class="pop" style="--a:15.90s"><rect x="622.0" y="178.0" width="130.0" height="56.0" rx="6" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="687.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle">メモリ</text></g><g class="pop" style="--a:16.60s"><rect x="757.0" y="178.0" width="135.0" height="56.0" rx="6" fill="#2b2211" stroke="#ff9900" stroke-width="2"/><text x="824.5" y="214.0" font-size="22" font-weight="700" text-anchor="middle">画像処理</text></g><g class="ap" style="--a:18.00s"><text x="922.0" y="146.0" font-size="22" font-weight="700">GPU・通信・</text></g><g class="ap" style="--a:18.00s"><text x="922.0" y="176.0" font-size="22" font-weight="700">画像処理など</text></g><g class="ap" style="--a:18.00s"><text x="922.0" y="206.0" font-size="22" font-weight="700">高度な機能まで</text></g><g class="pop" style="--a:8.00s"><rect x="24.0" y="266.0" width="516.0" height="42.0" rx="21" fill="#17304d" stroke="#7dbcff" stroke-width="2.5"/><text x="282.0" y="295.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">家電の制御・センサーの読み取り</text></g><g class="pop" style="--a:20.00s"><rect x="612.0" y="266.0" width="516.0" height="42.0" rx="21" fill="#2b2211" stroke="#ff9900" stroke-width="2.5"/><text x="870.0" y="295.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">スマートフォンなど、汎用に近い用途</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>Point</span>SoC は<b class="o">チップの構成方式の名前</b>で、OS の有無とは関係ない。「OS を持たない小型コンピュータのこと」は<b class="r">誤り</b>。</div>
+  </section>
+
+  <!-- 12 RFID -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G6 T8 ｜ Step 2 RFID</div>
+        <h1 class="r" style="--d:.3s">RFID：電波でモノを識別する</h1>
+        <ul class="terms"><li class="r" style="--d:1.4s;--c:#8ee6bf"><b>Radio Frequency ＝ 電波</b><em>何を使うか</em></li><li class="r" style="--d:3.4s;--c:#8ee6bf"><b>IDentification ＝ 識別</b><em>何をするか</em></li><li class="r" style="--d:9.0s;--c:#ffd9a0"><b>ICタグを、非接触で読み書き</b><em>電波なので、箱を開けずにまとめて読める</em></li><li class="r" style="--d:19.6s;--c:#ff8a8a"><b>バーコードは</b><em>表面のラベルを1つずつ、光学的に読み取る</em></li></ul>
+        <div class="why r" style="--d:33.5s"><span>ここがポイント</span>RFID は見通しが不要。<b class="o">箱の中でも読める</b>。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g12" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左：閉じた箱の中のタグ付き商品を、読み取り機が電波でまとめて読む。右：バーコードは見えるラベルを1つずつ読む"></svg></div>
+    </div>
+  </section>
+
+  <!-- 13 RFIDとバーコード -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G6 T8 ｜ Step 2 バーコードとの比較</div>
+    <h1 class="r h1s" style="--d:.3s">RFID と バーコード</h1>
+    <table class="t13"><tr class="r" style="--d:.8s"><th></th><th style="--c:#3ecf8e">RFID</th><th style="--c:#9fb0c6">バーコード・二次元コード</th></tr><tr class="r" style="--d:2.0s"><td>読み取り方法</td><td><span class="cg">電波（非接触）</span></td><td>光学的に読み取る</td></tr><tr class="r" style="--d:5.6s"><td>見通し</td><td><span class="cg hlt" style="--h:6.6s">不要（箱の中でも読める）</span></td><td>必要（表面が見えないと読めない）</td></tr><tr class="r" style="--d:9.2s"><td>同時読み取り</td><td><span class="cg hlt" style="--h:10.2s">複数を一括で可能</span></td><td>1つずつ</td></tr><tr class="r" style="--d:12.8s"><td>情報の書換え</td><td><span class="cg">可能</span></td><td>不可（印刷し直しが必要）</td></tr><tr class="r" style="--d:16.4s"><td>コスト</td><td>高い（タグに回路が必要）</td><td>安い（印刷するだけ）</td></tr></table><div class="tg13"><div class="r" style="--d:20.5s;--c:#3ecf8e;flex:none;width:744px"><b>パッシブタグ ＝ 電池なし</b>読み取り機の電波を電力に変えて動く（交通系ICカード、商品タグ）</div><div class="r" style="--d:24.5s;--c:#ff9900;flex:1"><b>アクティブタグ ＝ 電池内蔵</b>タグの中に電池を持っている</div></div><div class="why w14 r ln1" style="--d:28.5s"><span>試験の鉄則</span><b class="o">箱を開けずに、中の複数の商品をまとめて読める</b>。「1つずつ」「カメラで」はバーコード側。</div>
+  </section>
+
+  <!-- 14 エンディアン -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE G6 T8 ｜ Step 3 エンディアン</div>
+    <h1 class="r h1s" style="--d:.3s">エンディアン：バイトを並べる順序</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 364" height="364" xmlns="http://www.w3.org/2000/svg" aria-label="12345678を1バイトずつに分け、ビッグエンディアンは1000番地から12、34、56、78、リトルエンディアンは78、56、34、12と置く"><defs><marker id="a14s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a14o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a14b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a14g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a14p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a14r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a14y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><text x="338.0" y="34.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">32ビットのデータ</text></g><g class="ap" style="--a:1.00s"><text x="338.0" y="66.0" font-size="22" font-weight="700" text-anchor="end">12345678（16進数）</text></g><g class="ap" style="--a:1.20s"><g class="ff" style="--a:3.4s;--dx:12.0px;--dy:0px"><rect x="358.0" y="8.0" width="100.0" height="62.0" rx="9" fill="#5a3c0c" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="386.0 408.0" y="51.5" font-size="38" style="fill:#fff">12</text></g></g><g class="ap" style="--a:1.20s"><g class="ff" style="--a:3.4s;--dx:4.0px;--dy:0px"><rect x="467.0" y="8.0" width="100.0" height="62.0" rx="9" fill="#43346b" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="495.0 517.0" y="51.5" font-size="38" style="fill:#fff">34</text></g></g><g class="ap" style="--a:1.20s"><g class="ff" style="--a:3.4s;--dx:-4.0px;--dy:0px"><rect x="576.0" y="8.0" width="100.0" height="62.0" rx="9" fill="#1c4a7d" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="604.0 626.0" y="51.5" font-size="38" style="fill:#fff">56</text></g></g><g class="ap" style="--a:1.20s"><g class="ff" style="--a:3.4s;--dx:-12.0px;--dy:0px"><rect x="685.0" y="8.0" width="100.0" height="62.0" rx="9" fill="#1b5a42" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="713.0 735.0" y="51.5" font-size="38" style="fill:#fff">78</text></g></g><g class="ap" style="--a:4.00s"><text x="805.0" y="34.0" font-size="22" font-weight="700" style="fill:#9fb0c6">1バイト ＝ 16進2桁</text></g><g class="ap" style="--a:4.00s"><text x="805.0" y="66.0" font-size="22" font-weight="700" style="fill:#9fb0c6">ずつに分ける</text></g><g class="ap" style="--a:6.00s"><path class="draw" style="--a:6.00s;animation-duration:0.40s" pathLength="1" d="M408,100 V78" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a14o)"/></g><g class="ap" style="--a:6.20s"><text x="408.0" y="122.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffb84d">最上位バイト（big end）</text></g><g class="ap" style="--a:8.00s"><path class="draw" style="--a:8.00s;animation-duration:0.40s" pathLength="1" d="M735,100 V78" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a14g)"/></g><g class="ap" style="--a:8.20s"><text x="735.0" y="122.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">最下位バイト（little end）</text></g><g class="ap" style="--a:11.00s"><rect x="0.0" y="140.0" width="564.0" height="222.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:11.20s"><text x="20.0" y="174.0" font-size="25" font-weight="700" style="fill:#ffb84d">ビッグエンディアン：最上位バイトから</text></g><g class="ap" style="--a:11.80s"><text x="20.0" y="216.0" font-size="22" font-weight="700" style="fill:#9fb0c6">番地</text></g><g class="ap" style="--a:11.80s"><text x="20.0" y="276.0" font-size="22" font-weight="700" style="fill:#9fb0c6">値</text></g><g class="ap" style="--a:11.80s"><text x="144.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1000</text></g><g class="ap" style="--a:11.80s"><rect x="92.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:11.90s"><text x="257.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1001</text></g><g class="ap" style="--a:11.90s"><rect x="205.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:12.00s"><text x="370.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1002</text></g><g class="ap" style="--a:12.00s"><rect x="318.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:12.10s"><text x="483.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1003</text></g><g class="ap" style="--a:12.10s"><rect x="431.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:13.95s"><g class="ff" style="--a:14.00s;--dx:263.5px;--dy:-223.0px"><rect x="94.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#5a3c0c" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="122.5 144.5" y="274.5" font-size="38" style="fill:#fff">12</text></g></g><g class="ap" style="--a:15.75s"><g class="ff" style="--a:15.80s;--dx:259.5px;--dy:-223.0px"><rect x="207.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#43346b" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="235.5 257.5" y="274.5" font-size="38" style="fill:#fff">34</text></g></g><g class="ap" style="--a:17.55s"><g class="ff" style="--a:17.60s;--dx:255.5px;--dy:-223.0px"><rect x="320.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#1c4a7d" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="348.5 370.5" y="274.5" font-size="38" style="fill:#fff">56</text></g></g><g class="ap" style="--a:19.35s"><g class="ff" style="--a:19.40s;--dx:251.5px;--dy:-223.0px"><rect x="433.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#1b5a42" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="461.5 483.5" y="274.5" font-size="38" style="fill:#fff">78</text></g></g><g class="ap" style="--a:22.20s"><text x="92.0" y="336.0" font-size="22" font-weight="700" style="fill:#ffb84d">人間が数字を読むのと同じ並び</text></g><g class="ap" style="--a:24.00s"><rect x="588.0" y="140.0" width="564.0" height="222.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:24.20s"><text x="608.0" y="174.0" font-size="25" font-weight="700" style="fill:#8ee6bf">リトルエンディアン：最下位バイトから</text></g><g class="ap" style="--a:24.80s"><text x="608.0" y="216.0" font-size="22" font-weight="700" style="fill:#9fb0c6">番地</text></g><g class="ap" style="--a:24.80s"><text x="608.0" y="276.0" font-size="22" font-weight="700" style="fill:#9fb0c6">値</text></g><g class="ap" style="--a:24.80s"><text x="732.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1000</text></g><g class="ap" style="--a:24.80s"><rect x="680.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:24.90s"><text x="845.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1001</text></g><g class="ap" style="--a:24.90s"><rect x="793.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:25.00s"><text x="958.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1002</text></g><g class="ap" style="--a:25.00s"><rect x="906.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:25.10s"><text x="1071.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1003</text></g><g class="ap" style="--a:25.10s"><rect x="1019.0" y="226.0" width="105.0" height="72.0" rx="9" fill="#0b121c" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:26.95s"><g class="ff" style="--a:27.00s;--dx:2.5px;--dy:-223.0px"><rect x="682.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#1b5a42" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="710.5 732.5" y="274.5" font-size="38" style="fill:#fff">78</text></g></g><g class="ap" style="--a:28.95s"><g class="ff" style="--a:29.00s;--dx:-219.5px;--dy:-223.0px"><rect x="795.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#1c4a7d" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="823.5 845.5" y="274.5" font-size="38" style="fill:#fff">56</text></g></g><g class="ap" style="--a:30.95s"><g class="ff" style="--a:31.00s;--dx:-441.5px;--dy:-223.0px"><rect x="908.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#43346b" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="936.5 958.5" y="274.5" font-size="38" style="fill:#fff">34</text></g></g><g class="ap" style="--a:32.95s"><g class="ff" style="--a:33.00s;--dx:-663.5px;--dy:-223.0px"><rect x="1021.5" y="231.0" width="100.0" height="62.0" rx="9" fill="#5a3c0c" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="1049.5 1071.5" y="274.5" font-size="38" style="fill:#fff">12</text></g></g><g class="ap" style="--a:36.00s"><text x="680.0" y="336.0" font-size="22" font-weight="700" style="fill:#8ee6bf">人間の読み方と逆順に見える</text></g></svg><div class="why w14 r ln1" style="--d:39.0s"><span>ここがポイント</span>複数バイトを置くとき、<b class="o">どちらの端のバイトから先に置くか</b>の取り決め。</div>
+  </section>
+
+  <!-- 15 覚え方と使われ方 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">FE G6 T8 ｜ Step 3 リトル側だけ覚える</div>
+    <h1 class="r h1s" style="--d:.3s">覚え方と使われ方</h1>
+    <div class="why r big15" style="--d:1s"><span>試験の鉄則</span>エンド＝端。<b class="o">「リトル ＝ 小さい端 ＝ 最下位バイトが小さい番地」</b><br>ビッグはその逆で、自動的に決まる。</div>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 276" height="276" xmlns="http://www.w3.org/2000/svg" aria-label="リトルエンディアンでは1000番地に78が入る。Intel系CPUはリトル、ネットワークバイトオーダはビッグで、間でバイト順の変換が必要"><defs><marker id="a15s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a15o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a15b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a15g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a15p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a15r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a15y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:6.00s"><text x="0.0" y="36.0" font-size="30" font-weight="700" style="fill:#8ee6bf">リトル</text></g><g class="ap" style="--a:6.00s"><text x="0.0" y="68.0" font-size="22" font-weight="700" style="fill:#8ee6bf">エンディアン</text></g><g class="ap" style="--a:6.40s"><text x="280.0" y="24.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">1000</text></g><g class="pop" style="--a:6.60s"><rect x="230.0" y="34.0" width="100.0" height="62.0" rx="9" fill="#1b5a42" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="258.0 280.0" y="77.5" font-size="38" style="fill:#fff">78</text></g><g class="ap" style="--a:6.40s"><text x="393.0" y="24.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1001</text></g><g class="pop" style="--a:6.90s"><rect x="343.0" y="34.0" width="100.0" height="62.0" rx="9" fill="#1c4a7d" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="371.0 393.0" y="77.5" font-size="38" style="fill:#fff">56</text></g><g class="ap" style="--a:6.40s"><text x="506.0" y="24.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1002</text></g><g class="pop" style="--a:7.20s"><rect x="456.0" y="34.0" width="100.0" height="62.0" rx="9" fill="#43346b" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="484.0 506.0" y="77.5" font-size="38" style="fill:#fff">34</text></g><g class="ap" style="--a:6.40s"><text x="619.0" y="24.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1003</text></g><g class="pop" style="--a:7.50s"><rect x="569.0" y="34.0" width="100.0" height="62.0" rx="9" fill="#5a3c0c" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="597.0 619.0" y="77.5" font-size="38" style="fill:#fff">12</text></g><g class="pop" style="--a:9.00s"><rect x="222.0" y="-2.0" width="116.0" height="106.0" rx="12" fill="none" stroke="#ffb84d" stroke-width="4"/></g><g class="ap" style="--a:9.40s"><text x="700.0" y="50.0" font-size="24" font-weight="700" style="fill:#ffb84d">← 小さい番地（1000）に</text></g><g class="ap" style="--a:9.40s"><text x="733.0" y="84.0" font-size="24" font-weight="700" style="fill:#ffb84d">最下位バイト 78 が入る</text></g><g class="ap" style="--a:12.50s"><rect x="0.0" y="122.0" width="410.0" height="150.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="pop" style="--a:13.00s"><path d="M34,177.5 h-9 M108,177.5 h9" stroke="#3ecf8e" stroke-width="3"/><path d="M34,195 h-9 M108,195 h9" stroke="#3ecf8e" stroke-width="3"/><path d="M34,212.5 h-9 M108,212.5 h9" stroke="#3ecf8e" stroke-width="3"/><rect x="34.0" y="160.0" width="74.0" height="70.0" rx="8" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="71.0" y="203.6" font-size="24" font-weight="700" text-anchor="middle">x86</text></g><g class="ap" style="--a:13.00s"><text x="134.0" y="172.0" font-size="22" font-weight="700" style="fill:#9fb0c6">Intel系CPU（x86）</text></g><g class="ap" style="--a:14.00s"><text x="134.0" y="214.0" font-size="28" font-weight="700" style="fill:#8ee6bf">リトルエンディアン</text></g><g class="ap" style="--a:14.00s"><text x="134.0" y="248.0" font-size="20" font-weight="700">最下位バイトから</text></g><g class="ap" style="--a:16.50s"><rect x="742.0" y="122.0" width="410.0" height="150.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="pop" style="--a:17.00s"><circle cx="804" cy="197" r="36" fill="#2b2211" stroke="#ffb84d" stroke-width="3.5"/><path d="M768,197 H840 M804,161 q-26,36 0,72 M804,161 q26,36 0,72" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:17.00s"><text x="860.0" y="172.0" font-size="22" font-weight="700" style="fill:#9fb0c6">ネットワークバイトオーダ</text></g><g class="ap" style="--a:18.00s"><text x="860.0" y="214.0" font-size="28" font-weight="700" style="fill:#ffb84d">ビッグエンディアン</text></g><g class="ap" style="--a:18.00s"><text x="860.0" y="248.0" font-size="20" font-weight="700">最上位バイトから</text></g><g class="ap" style="--a:20.00s"><path class="draw" style="--a:20.00s;animation-duration:0.60s" pathLength="1" d="M420,176 H730" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a15s)"/></g><g class="ap" style="--a:20.40s"><path class="draw" style="--a:20.40s;animation-duration:0.60s" pathLength="1" d="M732,218 H422" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a15s)"/></g><g class="ap" style="--a:21.00s"><text x="576.0" y="162.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">バイト順の変換が必要</text></g><g class="ap" style="--a:22.40s"><text x="576.0" y="254.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">忘れると数値が壊れる</text></g><circle class="dot" r="8" style="fill:#3ecf8e" data-path="424,176 722,176" data-anim="2.00s linear 22.00s infinite"/><circle class="dot" r="8" style="fill:#ffb84d" data-path="728,218 430,218" data-anim="2.00s linear 22.60s infinite"/></svg>
+  </section>
+
+  <!-- 16 どれ？ -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">FE G6 T7〜T8 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="7つの説明に、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a16s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a16o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a16b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a16g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a16p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a16r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a16y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.60s"><g class="hd2" style="--a:33.40s"><rect x="848.0" y="264.0" width="304.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/><text x="808.0" y="309.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">答えのカード</text></g></g><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="46.0" font-size="22" font-weight="700">電力 × 時間</text></g><g class="ap" style="--a:1.60s"><rect x="320.0" y="0.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:4.20s"><path class="draw" style="--a:4.20s;animation-duration:0.40s" pathLength="1" d="M268,37 H315" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.15s"><rect x="0.0" y="88.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="121.0" font-size="22" font-weight="700">「何 kWh か」で</text><text x="18.0" y="149.0" font-size="22" font-weight="700">最後にすること</text></g><g class="ap" style="--a:1.60s"><rect x="320.0" y="88.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:8.50s"><path class="draw" style="--a:8.50s;animation-duration:0.40s" pathLength="1" d="M268,125 H315" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="176.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="209.0" font-size="22" font-weight="700">交流と直流の</text><text x="18.0" y="237.0" font-size="22" font-weight="700">変換回数を減らす</text></g><g class="ap" style="--a:1.60s"><rect x="320.0" y="176.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:12.80s"><path class="draw" style="--a:12.80s;animation-duration:0.40s" pathLength="1" d="M268,213 H315" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.45s"><rect x="0.0" y="264.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="297.0" font-size="22" font-weight="700">繰り返し充電して</text><text x="18.0" y="325.0" font-size="22" font-weight="700">使える</text></g><g class="ap" style="--a:1.60s"><rect x="320.0" y="264.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:17.10s"><path class="draw" style="--a:17.10s;animation-duration:0.40s" pathLength="1" d="M268,301 H315" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.60s"><rect x="588.0" y="0.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="33.0" font-size="22" font-weight="700">CPU・GPU・通信まで</text><text x="606.0" y="61.0" font-size="22" font-weight="700">1チップに集積</text></g><g class="ap" style="--a:1.60s"><rect x="908.0" y="0.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:21.40s"><path class="draw" style="--a:21.40s;animation-duration:0.40s" pathLength="1" d="M856,37 H903" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.75s"><rect x="588.0" y="88.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="121.0" font-size="22" font-weight="700">電波で非接触・</text><text x="606.0" y="149.0" font-size="22" font-weight="700">複数を一括読み取り</text></g><g class="ap" style="--a:1.60s"><rect x="908.0" y="88.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:25.70s"><path class="draw" style="--a:25.70s;animation-duration:0.40s" pathLength="1" d="M856,125 H903" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.90s"><rect x="588.0" y="176.0" width="262.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="209.0" font-size="22" font-weight="700">最下位バイトを</text><text x="606.0" y="237.0" font-size="22" font-weight="700">小さい番地に置く</text></g><g class="ap" style="--a:1.60s"><rect x="908.0" y="176.0" width="244.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:30.00s"><path class="draw" style="--a:30.00s;animation-duration:0.40s" pathLength="1" d="M856,213 H903" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><g class="ap" style="--a:1.80s"><g class="ff" style="--a:3.60s;--dx:558px;--dy:264px"><rect x="320.0" y="0.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="442.0" y="46.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">電力量（Wh）</text></g></g><g class="ap" style="--a:6.10s"><g class="ff" style="--a:7.90s;--dx:558px;--dy:176px"><rect x="320.0" y="88.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="442.0" y="134.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">1,000 で割る</text></g></g><g class="ap" style="--a:10.40s"><g class="ff" style="--a:12.20s;--dx:558px;--dy:88px"><rect x="320.0" y="176.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="442.0" y="222.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">直流給電</text></g></g><g class="ap" style="--a:14.70s"><g class="ff" style="--a:16.50s;--dx:558px;--dy:0px"><rect x="320.0" y="264.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="442.0" y="310.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">二次電池</text></g></g><g class="ap" style="--a:19.00s"><g class="ff" style="--a:20.80s;--dx:-30px;--dy:264px"><rect x="908.0" y="0.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1030.0" y="46.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">SoC</text></g></g><g class="ap" style="--a:23.30s"><g class="ff" style="--a:25.10s;--dx:-30px;--dy:176px"><rect x="908.0" y="88.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1030.0" y="134.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">RFID</text></g></g><g class="ap" style="--a:27.60s"><g class="ff" style="--a:29.40s;--dx:-30px;--dy:88px"><rect x="908.0" y="176.0" width="244.0" height="74.0" rx="10" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="1030.0" y="222.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">リトルエンディアン</text></g></g></svg><div class="why w14 r" style="--d:34.5s"><span>ここがポイント</span>T8 の用語は<b class="o">意味さえ知っていれば即答できる</b>。計算は最後に単位を見直す。</div>
+  </section>
+
+  <!-- 17 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE G6 T7〜T8 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">単位は正しく、用語は即答</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#ffb84d"><i>1</i><span>W は勢い、Wh は W × 時間。kWh は 1,000 で割る</span></div><div class="sm r" style="--d:3.2s;--c:#3ecf8e"><i>2</i><span>直流給電の利点は、変換回数が減ることによる損失の低減</span></div><div class="sm r" style="--d:5.4s;--c:#ffd27a"><i>3</i><span>一次電池は使い切り、二次電池は充電できる。動作時間＝容量[mAh] ÷ 電流[mA]</span></div><div class="sm r" style="--d:7.6s;--c:#7dbcff"><i>4</i><span>SoC は機能を1チップに集積（小型・低消費電力・低コスト）。RFID は電波で一括読み取り</span></div><div class="sm r" style="--d:9.8s;--c:#cdb0ff"><i>5</i><span>ビッグは最上位バイトから、リトルは最下位バイトから</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：G6 T7〜T8</small>電源・集積と識別の周辺技術</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>G7 データベース</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_G6_ハードウェア.md T7〜T8</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE G6 T7〜T8）の部品 ---------- */
+  var mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1)+'s ease-in-out '+t+'s both}'); return g; }
+  function label(par,xy,str,fs,col,an){ return text(par,xy,str,{fs:fs,bold:true,anchor:an||'middle',fill:col||'#ffffff'}); }
+  function gone(par,z){ var g=mk('g',{'class':'gone'},par); g.style.setProperty('--z',z+'s'); return g; }
+
+  /* ---------- スライド10：4つのチップ → SoC ---------- */
+  function build10(svg){
+    var o=new Iso(0,0,1,1), g, c, b, K=[['CPU','#ffb84d','#ffe0b0'],['メモリ','#7dbcff','#e6f3ff'],['GPU','#b78cff','#ecdfff'],['通信','#5fd6a3','#d8fbea']];
+    var S=70, H=22, X=[14,112,210,308], Y=58, W=392, D=186;
+    g=lv(svg,'bd',.6); o.box(g,{x:0,y:0,z:-12,w:W,d:D,h:12,col:solidCol('#2f5d4e'),edge:'#8fc7b2'});
+    /* 長い配線：バス1本と、各チップへの枝 */
+    g=lv(svg,'wr',5.4,YE_); var bus=156; line([[X[0]+35,bus,0],[X[3]+35,bus,0]]); X.forEach(function(x){ line([[x+35,Y+S,0],[x+35,bus,0]]); });
+    function line(L){ pl(g,sp(o,L),'#ffd27a',4); }
+    K.forEach(function(k,i){ g=lv(svg,'c'+i,1.4+i*.7,k[1]); chip(g,X[i],Y,0,k); });
+    function chip(par,x,y,z,k){ o.box(par,{x:x,y:y,z:z,w:S,d:S,h:H,col:solidCol(k[1]),edge:k[2]}); c=o.p(x+S/2,y+S/2,z+H); label(par,[c[0],c[1]+7],k[0],k[0].length>2&&k[0]!=='CPU'&&k[0]!=='GPU'?19:21,'#101a28'); }
+    dot(svg,lv(svg,'d0',7),sp(o,[[X[0]+35,Y+S,2],[X[0]+35,bus,2],[X[3]+35,bus,2],[X[3]+35,Y+S,2]]),{dur:4,del:7,r:6,col:'#ff8a8a'});
+    c=o.p(W/2,0,0); g=lv(svg,'t0',1,SUB); pill(g,[c[0]+92,c[1]-92],'従来：別々のチップ',{fs:21,stroke:SUB,fill:'#dbe6f3'});
+    g=lv(svg,'t1',9.4,RD); c=o.p(W,D,0); label(g,[c[0]+46,c[1]+12],'基板が大きい',20,'#ff8a8a','start'); label(g,[c[0]+46,c[1]+39],'配線が長い',20,'#ff8a8a','start');
+    /* SoC：4つの写しが寄り集まって1つのチップになる */
+    var PX=120, PY=272, T=16;
+    g=lv(svg,'sb',T-.6,GR); o.box(g,{x:PX-16,y:PY-16,z:-12,w:2*S+32,d:2*S+32,h:12,col:solidCol('#2f5d4e'),edge:'#8fc7b2'});
+    [0,1,2,3].forEach(function(i){ var x=PX+(i%2)*S, y=PY+(i>1?S:0), a=o.p(X[i],Y,0), e=o.p(x,y,0); g=lv(svg,'s'+i,T+i*1.1,K[i][1]); g.style.animationDuration='.2s'; b=mk('g',{},g); chip(b,x,y,0,K[i]); mv(svg,b,a[0]-e[0],a[1]-e[1],T+.2+i*1.1,1.6); });
+    g=lv(svg,'ol',T+6,OR); mk('polygon',{'class':'hl',points:o.pts([[PX,PY,H],[PX+2*S,PY,H],[PX+2*S,PY+2*S,H],[PX,PY+2*S,H]]),fill:'none',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round'},g);
+    dot(svg,lv(svg,'d1',T+8),sp(o,[[PX+S*.5,PY+S,H],[PX+S*1.5,PY+S,H]]),{dur:.9,del:T+8,r:5,col:GR});
+    c=o.p(PX+2*S+16,PY+2*S+16,0); g=lv(svg,'t2',T+6.4,GR); label(g,[c[0]+156,c[1]-22],'SoC＝1チップ',25,'#8ee6bf','start');
+    g=lv(svg,'t3',T+8,GR); label(g,[c[0]+156,c[1]+7],'小型・低消費電力',20,'#ffffff','start'); label(g,[c[0]+156,c[1]+33],'低コスト',20,'#ffffff','start');
+  }
+  var YE_='#ffd27a';
+  /* ---------- スライド12：RFID と バーコード ---------- */
+  function build12(svg){
+    var o=new Iso(0,0,1,1), g, c, b, B=170, H=112, T=9;
+    /* 箱（奥の面 → 中の商品 → 手前の透ける面） */
+    g=lv(svg,'bb',.8); mk('polygon',{points:o.pts([[0,0,0],[B,0,0],[B,B,0],[0,B,0]]),fill:'#3a2f22',stroke:'#c79a5b','stroke-width':2},g);
+    mk('polygon',{points:o.pts([[0,0,0],[B,0,0],[B,0,H],[0,0,H]]),fill:'#5a4527',stroke:'#c79a5b','stroke-width':2},g); mk('polygon',{points:o.pts([[0,0,0],[0,B,0],[0,B,H],[0,0,H]]),fill:'#4c3a21',stroke:'#c79a5b','stroke-width':2},g);
+    var I=[[18,18],[72,18],[122,26],[18,76],[72,76],[122,90],[26,126],[80,128]].filter(function(q,i){ return i!==2&&i!==6&&i!==5; });
+    I.forEach(function(q,i){ g=lv(svg,'it'+i,1.6+i*.4); o.box(g,{x:q[0],y:q[1],z:0,w:38,d:34,h:44,col:solidCol('#8fa6c4'),edge:'#ffffff'}); tagAt(g,q,'#5b6b82'); g=lv(svg,'ig'+i,T+2,GR); tagAt(g,q,'#3ecf8e',true); });
+    function tagAt(par,q,col,on){ mk('polygon',{'class':on?'hl':'',points:o.pts([[q[0]+8,q[1]+7,44],[q[0]+30,q[1]+7,44],[q[0]+30,q[1]+27,44],[q[0]+8,q[1]+27,44]]),fill:col,stroke:on?'#fff':'#0f1722','stroke-width':on?2:1.2},par); }
+    g=lv(svg,'bf',4); var f={fill:'#c79a5b','fill-opacity':.2,stroke:'#ffd9a0','stroke-width':3,'stroke-linejoin':'round'};
+    [[[0,B,0],[B,B,0],[B,B,H],[0,B,H]],[[B,0,0],[B,B,0],[B,B,H],[B,0,H]],[[0,0,H],[B,0,H],[B,B,H],[0,B,H]]].forEach(function(L){ f.points=o.pts(L); mk('polygon',f,g); });
+    c=o.p(0,0,H); g=lv(svg,'l0',4.4); label(g,[c[0],c[1]-16],'閉じたままの箱',21,'#ffd9a0');
+    /* 読み取り機と電波 */
+    c=o.p(0,B,H/2); var rx=c[0]-150, ry=c[1]-4;
+    g=lv(svg,'rd',5.4,GR); mk('rect',{x:f1(rx-34),y:f1(ry-46),width:54,height:78,rx:9,fill:'#16302f',stroke:GR,'stroke-width':3},g); mk('rect',{x:f1(rx-25),y:f1(ry-36),width:36,height:26,rx:4,fill:'#0b121c',stroke:'#8ee6bf','stroke-width':2},g);
+    mk('rect',{x:f1(rx-18),y:f1(ry+32),width:22,height:36,rx:5,fill:'#16302f',stroke:GR,'stroke-width':3},g); label(g,[rx-7,ry+96],'読み取り機',20,'#8ee6bf');
+    [0,1,2,3].forEach(function(i){ g=lv(svg,'wv'+i,T-1+i*.25,GR); var r=26+i*25, p=mk('path',{'class':'wv'+i,d:'M'+f1(rx+16+r*.72)+','+f1(ry-8-r*.69)+' A'+r+','+r+' 0 0 1 '+f1(rx+16+r*.72)+','+f1(ry-8+r*.69),fill:'none',stroke:GR,'stroke-width':5,'stroke-linecap':'round'},g);
+      dyn.push('.slide.active #g12 .wv'+i+'{animation:wv12 1.6s linear '+(T+i*.25)+'s infinite}'); });
+    dyn.push('@keyframes wv12{0%,100%{opacity:1}50%{opacity:.35}}');
+    c=[rx+66,ry-100]; g=lv(svg,'l1',T,GR); label(g,[c[0]-28,c[1]],'電波',22,'#8ee6bf');
+    c=o.p(B,0,H); g=lv(svg,'l2',T+3,GR); pill(g,[c[0]+76,c[1]-34],'RFID：一括で読める',{fs:21,stroke:GR,fill:'#8ee6bf'}); 
+    /* バーコード：表のラベルを1つずつ */
+    var X=[238,320,402], Y=60, U=20;
+    X.forEach(function(x,i){ g=lv(svg,'bi'+i,U+i*.3); o.box(g,{x:x,y:Y,z:0,w:56,d:44,h:56,col:solidCol('#8fa6c4'),edge:'#ffffff'}); 
+      mk('polygon',{points:o.pts([[x+6,Y+44,12],[x+50,Y+44,12],[x+50,Y+44,44],[x+6,Y+44,44]]),fill:'#fff'},g); [10,15,18,25,29,35,38,45].forEach(function(k,j){ pl(g,[o.p(x+k,Y+44,16),o.p(x+k,Y+44,40)],'#101a28',j%3?2:3.2); });
+      var z0=U+2+i*3.4; g=lv(svg,'bm'+i,z0,RD); b=i<2?gone(g,z0+3):g; var M=o.p(x+28,Y+44,28), Q=o.p(x+28,Y+150,28);
+      mk('polygon',{points:[Q[0]+8,Q[1]-6,M[0]-19,M[1]-17,M[0]+19,M[1]+9].map(f1).join(' '),fill:RD,'fill-opacity':.45,stroke:'#ff8a8a','stroke-width':1.5},b);
+      mk('rect',{x:f1(Q[0]-22),y:f1(Q[1]-13),width:32,height:22,rx:5,fill:'#3a1f27',stroke:'#ff8a8a','stroke-width':3},b); mk('rect',{x:f1(Q[0]-20),y:f1(Q[1]+9),width:14,height:26,rx:4,fill:'#3a1f27',stroke:'#ff8a8a','stroke-width':3},b);
+      g=lv(svg,'bn'+i,z0+1,OR); c=o.p(x+28,Y+22,56); label(g,[c[0],c[1]+8],String(i+1),23,'#101a28'); });
+    c=o.p(X[1]+28,Y+150,0); g=lv(svg,'l3',U+.6,RD); label(g,[c[0]-66,c[1]+36],'バーコード：',21,'#ff8a8a'); label(g,[c[0]-66,c[1]+63],'見えるラベルを1つずつ',21,'#ff8a8a');
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build10(E('g10')); fitView([E('g10')],6); build12(E('g12')); fitView([E('g12')],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
