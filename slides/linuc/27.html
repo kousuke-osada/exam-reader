@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>ローカライゼーションと国際化：ロケール・LANG と LC_ALL・localectl・iconv（LinuC 1.08 T7）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（1.08 T7 ローカライゼーションと国際化）の部品 =====
+     色：LANG＝緑、個別の LC_*＝青、LC_ALL＝オレンジ、localectl（システム全体）＝紫 */
+  code,.fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  code{color:#ffc266;white-space:nowrap}
+  .fsv .mn{white-space:pre}
+  /* 端末：コマンドを1文字ずつ打つ */
+  .fsv .ty{clip-path:inset(-20% 100% -20% 0)}
+  .slide.active .fsv .ty{animation:ty var(--td) steps(var(--n)) var(--a) both}
+  @keyframes ty{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% 0 -20% 0)}}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .fsv{width:430px}
+  /* 2. 間の文字が数字に畳まれる */
+  .fsv .col{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .col{animation:col 1.3s ease-in var(--a) both}
+  @keyframes col{0%{opacity:0;transform:none}10%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
+  /* 5. 調べる札が落ちて、決まる層で止まる */
+  .slide.active .fsv .fall{animation:fall var(--td) cubic-bezier(.5,0,.8,.6) var(--a) both}
+  @keyframes fall{from{transform:translateY(var(--dy))}to{transform:none}}
+  /* 8. 出題範囲外の札 */
+  .oos{position:absolute;right:64px;top:62px;border:2px solid var(--sub);border-radius:999px;padding:3px 18px;font-size:20px;font-weight:700;color:var(--sub)}
+  /* 12. 変換器の歯車 */
+  .fsv .spin{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .spin{animation:spin 6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  /* 14. カードが飛んで入る */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1（102試験）｜ 1.08 T7</div>
+    <h1 class="r" style="--d:.3s;font-size:70px">ローカライゼーションと国際化</h1>
+    <p class="r" style="--d:.9s">言語・文字コード・地域の設定</p>
+    <div class="chips" style="max-width:1060px">
+      <div class="r" style="--d:1.6s">i18n と l10n</div><div class="r" style="--d:2.0s">ja_JP.UTF-8</div><div class="r" style="--d:2.3s">LANG</div><div class="r" style="--d:2.6s">LC_ALL ＞ LC_* ＞ LANG</div><div class="r" style="--d:3.0s">locale／locale -a</div><div class="r" style="--d:3.4s">localectl</div><div class="r" style="--d:3.7s">iconv -f -t</div><div class="r" style="--d:4.0s">文字化け</div>
+    </div>
+    <p class="src r" style="--d:4.4s">対応：LinuC_102_1.08_システム管理.md T7</p>
+  </section>
+
+  <!-- 2 i18n と l10n -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.08 T7 ｜ Step 1 i18n（国際化）とは</div>
+    <h1 class="r h1s" style="--d:.3s">i18n と l10n</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="internationalization の先頭 i と末尾 n の間の18文字を数えて畳むと i18n。localization は間が10文字で l10n"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a2y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker><marker id="a2y2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffb84d"/></marker></defs><g class="ap" style="--a:1.00s"><text x="0.0" y="24.0" font-size="24" font-weight="700" style="fill:#4da3ff">国際化（internationalization）</text></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#1b2c44" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="10.2" y="69.0" font-size="27" style="fill:#4da3ff">i</text></g><g class="ap" style="--a:1.33s"><rect x="40.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="50.2" y="69.0" font-size="27" style="fill:#dbe6f3">n</text></g><g class="ap" style="--a:1.36s"><rect x="80.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="90.2" y="69.0" font-size="27" style="fill:#dbe6f3">t</text></g><g class="ap" style="--a:1.39s"><rect x="120.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="130.2" y="69.0" font-size="27" style="fill:#dbe6f3">e</text></g><g class="ap" style="--a:1.42s"><rect x="160.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="170.2" y="69.0" font-size="27" style="fill:#dbe6f3">r</text></g><g class="ap" style="--a:1.45s"><rect x="200.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="210.2" y="69.0" font-size="27" style="fill:#dbe6f3">n</text></g><g class="ap" style="--a:1.48s"><rect x="240.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="250.2" y="69.0" font-size="27" style="fill:#dbe6f3">a</text></g><g class="ap" style="--a:1.51s"><rect x="280.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="290.2" y="69.0" font-size="27" style="fill:#dbe6f3">t</text></g><g class="ap" style="--a:1.54s"><rect x="320.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="330.2" y="69.0" font-size="27" style="fill:#dbe6f3">i</text></g><g class="ap" style="--a:1.57s"><rect x="360.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="370.2" y="69.0" font-size="27" style="fill:#dbe6f3">o</text></g><g class="ap" style="--a:1.60s"><rect x="400.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="410.2" y="69.0" font-size="27" style="fill:#dbe6f3">n</text></g><g class="ap" style="--a:1.63s"><rect x="440.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="450.2" y="69.0" font-size="27" style="fill:#dbe6f3">a</text></g><g class="ap" style="--a:1.66s"><rect x="480.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="490.2" y="69.0" font-size="27" style="fill:#dbe6f3">l</text></g><g class="ap" style="--a:1.69s"><rect x="520.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="530.2" y="69.0" font-size="27" style="fill:#dbe6f3">i</text></g><g class="ap" style="--a:1.72s"><rect x="560.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="570.2" y="69.0" font-size="27" style="fill:#dbe6f3">z</text></g><g class="ap" style="--a:1.75s"><rect x="600.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="610.2" y="69.0" font-size="27" style="fill:#dbe6f3">a</text></g><g class="ap" style="--a:1.78s"><rect x="640.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="650.2" y="69.0" font-size="27" style="fill:#dbe6f3">t</text></g><g class="ap" style="--a:1.81s"><rect x="680.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="690.2" y="69.0" font-size="27" style="fill:#dbe6f3">i</text></g><g class="ap" style="--a:1.84s"><rect x="720.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="730.2" y="69.0" font-size="27" style="fill:#dbe6f3">o</text></g><g class="ap" style="--a:1.87s"><rect x="760.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#1b2c44" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="770.2" y="69.0" font-size="27" style="fill:#4da3ff">n</text></g><g class="ap" style="--a:3.22s"><text x="58.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">1</text></g><g class="ap" style="--a:3.44s"><text x="98.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">2</text></g><g class="ap" style="--a:3.66s"><text x="138.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">3</text></g><g class="ap" style="--a:3.88s"><text x="178.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">4</text></g><g class="ap" style="--a:4.10s"><text x="218.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">5</text></g><g class="ap" style="--a:4.32s"><text x="258.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">6</text></g><g class="ap" style="--a:4.54s"><text x="298.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">7</text></g><g class="ap" style="--a:4.76s"><text x="338.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">8</text></g><g class="ap" style="--a:4.98s"><text x="378.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">9</text></g><g class="ap" style="--a:5.20s"><text x="418.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">10</text></g><g class="ap" style="--a:5.42s"><text x="458.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">11</text></g><g class="ap" style="--a:5.64s"><text x="498.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">12</text></g><g class="ap" style="--a:5.86s"><text x="538.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">13</text></g><g class="ap" style="--a:6.08s"><text x="578.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">14</text></g><g class="ap" style="--a:6.30s"><text x="618.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">15</text></g><g class="ap" style="--a:6.52s"><text x="658.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">16</text></g><g class="ap" style="--a:6.74s"><text x="698.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">17</text></g><g class="ap" style="--a:6.96s"><text x="738.0" y="104.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">18</text></g><g class="ap" style="--a:7.56s"><path class="draw" style="--a:7.56s;animation-duration:1.00s" pathLength="1" d="M814,60 H948" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a2b)"/></g><g class="col" style="--a:7.76s;--dx:982px;--dy:0px"><rect x="40.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="50.2" y="69.0" font-size="27" style="fill:#ffd27a">n</text></g><g class="col" style="--a:7.76s;--dx:942px;--dy:0px"><rect x="80.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="90.2" y="69.0" font-size="27" style="fill:#ffd27a">t</text></g><g class="col" style="--a:7.76s;--dx:902px;--dy:0px"><rect x="120.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="130.2" y="69.0" font-size="27" style="fill:#ffd27a">e</text></g><g class="col" style="--a:7.76s;--dx:862px;--dy:0px"><rect x="160.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="170.2" y="69.0" font-size="27" style="fill:#ffd27a">r</text></g><g class="col" style="--a:7.76s;--dx:822px;--dy:0px"><rect x="200.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="210.2" y="69.0" font-size="27" style="fill:#ffd27a">n</text></g><g class="col" style="--a:7.76s;--dx:782px;--dy:0px"><rect x="240.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="250.2" y="69.0" font-size="27" style="fill:#ffd27a">a</text></g><g class="col" style="--a:7.76s;--dx:742px;--dy:0px"><rect x="280.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="290.2" y="69.0" font-size="27" style="fill:#ffd27a">t</text></g><g class="col" style="--a:7.76s;--dx:702px;--dy:0px"><rect x="320.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="330.2" y="69.0" font-size="27" style="fill:#ffd27a">i</text></g><g class="col" style="--a:7.76s;--dx:662px;--dy:0px"><rect x="360.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="370.2" y="69.0" font-size="27" style="fill:#ffd27a">o</text></g><g class="col" style="--a:7.76s;--dx:622px;--dy:0px"><rect x="400.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="410.2" y="69.0" font-size="27" style="fill:#ffd27a">n</text></g><g class="col" style="--a:7.76s;--dx:582px;--dy:0px"><rect x="440.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="450.2" y="69.0" font-size="27" style="fill:#ffd27a">a</text></g><g class="col" style="--a:7.76s;--dx:542px;--dy:0px"><rect x="480.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="490.2" y="69.0" font-size="27" style="fill:#ffd27a">l</text></g><g class="col" style="--a:7.76s;--dx:502px;--dy:0px"><rect x="520.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="530.2" y="69.0" font-size="27" style="fill:#ffd27a">i</text></g><g class="col" style="--a:7.76s;--dx:462px;--dy:0px"><rect x="560.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="570.2" y="69.0" font-size="27" style="fill:#ffd27a">z</text></g><g class="col" style="--a:7.76s;--dx:422px;--dy:0px"><rect x="600.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="610.2" y="69.0" font-size="27" style="fill:#ffd27a">a</text></g><g class="col" style="--a:7.76s;--dx:382px;--dy:0px"><rect x="640.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="650.2" y="69.0" font-size="27" style="fill:#ffd27a">t</text></g><g class="col" style="--a:7.76s;--dx:342px;--dy:0px"><rect x="680.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="690.2" y="69.0" font-size="27" style="fill:#ffd27a">i</text></g><g class="col" style="--a:7.76s;--dx:302px;--dy:0px"><rect x="720.0" y="38.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="730.2" y="69.0" font-size="27" style="fill:#ffd27a">o</text></g><g class="ap" style="--a:8.16s"><rect x="958.0" y="28.0" width="164.0" height="64.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="977.4" y="79.0" font-size="54" style="fill:#4da3ff">i</text><text class="mn" xml:space="preserve" x="1071.3" y="79.0" font-size="54" style="fill:#4da3ff">n</text></g><g class="pop" style="--a:8.86s"><text class="mn" xml:space="preserve" x="1008.7 1040.0" y="79.0" font-size="54" style="fill:#ffd27a">18</text></g><g class="ap" style="--a:9.36s"><text x="1040.0" y="122.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffd27a">間に 18 文字</text></g><g class="ap" style="--a:9.96s"><text x="0.0" y="142.0" font-size="25" font-weight="700">＝ どの国の言語・文字コード・地域でも使えるように作る</text></g><g class="ap" style="--a:13.40s"><path d="M0,162 H1152" stroke="#2c3d55" stroke-width="2"/></g><g class="ap" style="--a:13.60s"><text x="0.0" y="198.0" font-size="24" font-weight="700" style="fill:#ffb84d">ローカライゼーション（localization）</text></g><g class="ap" style="--a:13.90s"><rect x="0.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#1b2c44" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="10.2" y="243.0" font-size="27" style="fill:#ffb84d">l</text></g><g class="ap" style="--a:13.93s"><rect x="40.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="50.2" y="243.0" font-size="27" style="fill:#dbe6f3">o</text></g><g class="ap" style="--a:13.96s"><rect x="80.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="90.2" y="243.0" font-size="27" style="fill:#dbe6f3">c</text></g><g class="ap" style="--a:13.99s"><rect x="120.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="130.2" y="243.0" font-size="27" style="fill:#dbe6f3">a</text></g><g class="ap" style="--a:14.02s"><rect x="160.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="170.2" y="243.0" font-size="27" style="fill:#dbe6f3">l</text></g><g class="ap" style="--a:14.05s"><rect x="200.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="210.2" y="243.0" font-size="27" style="fill:#dbe6f3">i</text></g><g class="ap" style="--a:14.08s"><rect x="240.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="250.2" y="243.0" font-size="27" style="fill:#dbe6f3">z</text></g><g class="ap" style="--a:14.11s"><rect x="280.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="290.2" y="243.0" font-size="27" style="fill:#dbe6f3">a</text></g><g class="ap" style="--a:14.14s"><rect x="320.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="330.2" y="243.0" font-size="27" style="fill:#dbe6f3">t</text></g><g class="ap" style="--a:14.17s"><rect x="360.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="370.2" y="243.0" font-size="27" style="fill:#dbe6f3">i</text></g><g class="ap" style="--a:14.20s"><rect x="400.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="410.2" y="243.0" font-size="27" style="fill:#dbe6f3">o</text></g><g class="ap" style="--a:14.23s"><rect x="440.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#1b2c44" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="450.2" y="243.0" font-size="27" style="fill:#ffb84d">n</text></g><g class="ap" style="--a:15.82s"><text x="58.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">1</text></g><g class="ap" style="--a:16.04s"><text x="98.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">2</text></g><g class="ap" style="--a:16.26s"><text x="138.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">3</text></g><g class="ap" style="--a:16.48s"><text x="178.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">4</text></g><g class="ap" style="--a:16.70s"><text x="218.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">5</text></g><g class="ap" style="--a:16.92s"><text x="258.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">6</text></g><g class="ap" style="--a:17.14s"><text x="298.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">7</text></g><g class="ap" style="--a:17.36s"><text x="338.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">8</text></g><g class="ap" style="--a:17.58s"><text x="378.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">9</text></g><g class="ap" style="--a:17.80s"><text x="418.0" y="278.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffd27a">10</text></g><g class="ap" style="--a:18.40s"><path class="draw" style="--a:18.40s;animation-duration:1.00s" pathLength="1" d="M494,234 H948" fill="none" stroke="#ffb84d" stroke-width="3" marker-end="url(#a2y2)"/></g><g class="col" style="--a:18.60s;--dx:982px;--dy:0px"><rect x="40.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="50.2" y="243.0" font-size="27" style="fill:#ffd27a">o</text></g><g class="col" style="--a:18.60s;--dx:942px;--dy:0px"><rect x="80.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="90.2" y="243.0" font-size="27" style="fill:#ffd27a">c</text></g><g class="col" style="--a:18.60s;--dx:902px;--dy:0px"><rect x="120.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="130.2" y="243.0" font-size="27" style="fill:#ffd27a">a</text></g><g class="col" style="--a:18.60s;--dx:862px;--dy:0px"><rect x="160.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="170.2" y="243.0" font-size="27" style="fill:#ffd27a">l</text></g><g class="col" style="--a:18.60s;--dx:822px;--dy:0px"><rect x="200.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="210.2" y="243.0" font-size="27" style="fill:#ffd27a">i</text></g><g class="col" style="--a:18.60s;--dx:782px;--dy:0px"><rect x="240.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="250.2" y="243.0" font-size="27" style="fill:#ffd27a">z</text></g><g class="col" style="--a:18.60s;--dx:742px;--dy:0px"><rect x="280.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="290.2" y="243.0" font-size="27" style="fill:#ffd27a">a</text></g><g class="col" style="--a:18.60s;--dx:702px;--dy:0px"><rect x="320.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="330.2" y="243.0" font-size="27" style="fill:#ffd27a">t</text></g><g class="col" style="--a:18.60s;--dx:662px;--dy:0px"><rect x="360.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="370.2" y="243.0" font-size="27" style="fill:#ffd27a">i</text></g><g class="col" style="--a:18.60s;--dx:622px;--dy:0px"><rect x="400.0" y="212.0" width="36.0" height="44.0" rx="6" fill="#2b2616" stroke="#ffd27a" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="410.2" y="243.0" font-size="27" style="fill:#ffd27a">o</text></g><g class="ap" style="--a:19.00s"><rect x="958.0" y="202.0" width="164.0" height="64.0" rx="12" fill="#131d2b" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="977.4" y="253.0" font-size="54" style="fill:#ffb84d">l</text><text class="mn" xml:space="preserve" x="1071.3" y="253.0" font-size="54" style="fill:#ffb84d">n</text></g><g class="pop" style="--a:19.70s"><text class="mn" xml:space="preserve" x="1008.7 1040.0" y="253.0" font-size="54" style="fill:#ffd27a">10</text></g><g class="ap" style="--a:20.20s"><text x="1040.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffd27a">間に 10 文字</text></g><g class="ap" style="--a:20.80s"><text x="0.0" y="316.0" font-size="25" font-weight="700">＝ 実際に日本語・日本時間などへ合わせる</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span>i18n で<b class="o">使えるように作り</b>、l10n で<b class="o">実際に合わせる</b>。数字は、先頭と末尾の間にある文字の数。</div>
+  </section>
+
+  <!-- 3 ロケール -->
+  <section class="slide" data-dur="36">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.08 T7 ｜ Step 2 ロケールとは</div>
+        <h1 class="r" style="--d:.3s">ロケール＝設定パック</h1>
+        <ul class="terms"><li class="r rb" style="--d:2.4s">「言語・文字コード・地域」を<br>ひとまとめにした設定</li></ul>
+        <svg class="fsv r" style="--d:.5s;width:430px;flex:none" viewBox="0 0 430 232" height="232" xmlns="http://www.w3.org/2000/svg" aria-label="ja_JP.UTF-8 の文字列。ja が言語、JP が地域、UTF-8 が文字コード"><g class="ap" style="--a:18.00s"><text class="mn" xml:space="preserve" x="8.0 44.0 79.9 115.9 151.8 187.8 223.8 259.7 295.7 331.6 367.6" y="66.0" font-size="62" style="fill:#fff">ja_JP.UTF-8</text></g><g class="ap" style="--a:19.60s"><rect x="5.0" y="12.0" width="77.9" height="70.0" rx="8" fill="none" stroke="#7dbcff" stroke-width="3"/></g><g class="ap" style="--a:19.90s"><path d="M44.0,84 v18" stroke="#7dbcff" stroke-width="3"/><text x="44.0" y="130.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">言語</text><text x="44.0" y="160.0" font-size="20" font-weight="700" text-anchor="middle">日本語</text></g><g class="ap" style="--a:22.00s"><rect x="112.9" y="12.0" width="77.9" height="70.0" rx="8" fill="none" stroke="#5fdba6" stroke-width="3"/></g><g class="ap" style="--a:22.30s"><path d="M151.8,84 v18" stroke="#5fdba6" stroke-width="3"/><text x="151.8" y="130.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#5fdba6">地域</text><text x="151.8" y="160.0" font-size="20" font-weight="700" text-anchor="middle">日本</text></g><g class="ap" style="--a:24.40s"><rect x="220.8" y="12.0" width="185.8" height="70.0" rx="8" fill="none" stroke="#c3a4ff" stroke-width="3"/></g><g class="ap" style="--a:24.70s"><path d="M313.7,84 v18" stroke="#c3a4ff" stroke-width="3"/><text x="313.7" y="130.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#c3a4ff">文字コード</text><text x="313.7" y="160.0" font-size="20" font-weight="700" text-anchor="middle">文字の表し方の規格</text></g><g class="ap" style="--a:27.00s"><rect x="4.0" y="180.0" width="418.0" height="46.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="213.0" y="211.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffd27a">言語_地域.文字コード</text></g></svg>
+        <div class="why r" style="--d:29s"><span>ここがポイント</span>ロケールは、<b class="o">PC の言語・文字コード・地域をまとめた「設定パック」</b>のようなもの。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="ja_JP.UTF-8 と書かれた箱のふたが開き、ja＝言語（日本語）、JP＝地域（日本）、UTF-8＝文字コードの3つが出てくる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 LANG と LC_* -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.08 T7 ｜ Step 2 環境変数</div>
+    <h1 class="r h1s" style="--d:.3s">LANG と LC_*</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="LANGは全体の既定値、LC_ALLはすべてを強制上書き、LC_CTYPEは文字の種類・文字コード、LC_TIMEは日付・時刻の表示形式"><g class="pop" style="--a:1.40s"><rect x="0.0" y="0.0" width="566.0" height="132.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="3"/><g transform="translate(62,66)" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><circle r="34"/><ellipse rx="15" ry="34"/><path d="M-34,0 H34 M-29,-17 H29 M-29,17 H29"/></g><text class="mn" xml:space="preserve" x="124.0 142.6 161.1 179.7" y="46.0" font-size="32" style="fill:#3ecf8e">LANG</text><text x="124.0" y="84.0" font-size="24" font-weight="700">全体の既定値</text><text x="124.0" y="116.0" font-size="22" font-weight="700" style="fill:#9fb0c6">ほかに指定が無いときに使う</text></g><g class="pop" style="--a:8.40s"><rect x="586.0" y="0.0" width="566.0" height="132.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="3"/><g transform="translate(648,66)" fill="none" stroke="#ffb84d" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M-34,20 L0,36 L34,20 M-34,6 L0,22 L34,6" stroke-opacity=".5"/><path d="M0,-34 L34,-18 L0,-2 L-34,-18 z" fill="#ffb84d" fill-opacity=".45"/></g><text class="mn" xml:space="preserve" x="710.0 728.6 747.1 765.7 784.2 802.8" y="46.0" font-size="32" style="fill:#ffb84d">LC_ALL</text><text x="710.0" y="84.0" font-size="24" font-weight="700">すべてを強制上書き</text><text x="710.0" y="116.0" font-size="22" font-weight="700" style="fill:#9fb0c6">すべての LC_* が対象</text></g><g class="pop" style="--a:9.80s"><rect x="1046.0" y="16.0" width="90.0" height="36.0" rx="18" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="1091.0" y="41.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">最優先</text></g><g class="ap" style="--a:14.60s"><rect x="0.0" y="150.0" width="1152.0" height="184.0" rx="14" fill="none" stroke="#4a607f" stroke-width="2.5" stroke-dasharray="9 7"/><text x="20.0" y="182.0" font-size="22" font-weight="700" style="fill:#7dbcff">個別の LC_*：1つの分野だけを決める</text></g><g class="pop" style="--a:16.40s"><rect x="16.0" y="196.0" width="540.0" height="124.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="3"/><text x="78.0" y="273.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#4da3ff">Aあ</text><text class="mn" xml:space="preserve" x="140.0 158.6 177.1 195.7 214.2 232.8 251.4 269.9" y="250.0" font-size="32" style="fill:#4da3ff">LC_CTYPE</text><text x="140.0" y="288.0" font-size="24" font-weight="700">文字の種類・文字コード</text></g><g class="pop" style="--a:22.00s"><rect x="596.0" y="196.0" width="540.0" height="124.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="3"/><g transform="translate(658,258)" fill="none" stroke="#4da3ff" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><rect x="-32" y="-26" width="64" height="58" rx="7"/><path d="M-32,-8 H32 M-16,-36 V-18 M16,-36 V-18"/><circle cx="0" cy="12" r="13"/><path d="M0,4 V12 H7"/></g><text class="mn" xml:space="preserve" x="720.0 738.6 757.1 775.7 794.2 812.8 831.4" y="250.0" font-size="32" style="fill:#4da3ff">LC_TIME</text><text x="720.0" y="288.0" font-size="24" font-weight="700">日付・時刻の表示形式</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span><code>export LANG=ja_JP.UTF-8</code> で、日本語・UTF-8 に設定できる。</div>
+  </section>
+
+  <!-- 5 優先順位 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.08 T7 ｜ Step 2 優先順位</div>
+    <h1 class="r h1s" style="--d:.3s">優先順位：LC_ALL ＞ LC_* ＞ LANG</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="3つの層。LC_ALLが空なら札はLC_TIMEで止まり、無ければLANGで決まる。LC_ALLが設定されていればそこで決まり、下の層は上書きされる"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.20s"><text x="0.0" y="28.0" font-size="24" font-weight="700">LC_ALL が空のとき（例）</text></g><g class="ap" style="--a:1.60s"><rect x="386.0" y="2.0" width="180.0" height="38.0" rx="8" fill="none" stroke="#ffd27a" stroke-width="1.8" stroke-dasharray="6 5"/></g><g class="ap" style="--a:1.60s"><text x="476.0" y="28.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8b98ab">日付の表示形式</text></g><g class="ap" style="--a:1.50s"><rect x="0.0" y="108.0" width="566.0" height="50.0" rx="8" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="9 7"/><text class="mn" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0" y="142.0" font-size="25" style="fill:#9fb0c6">LC_ALL=</text><text x="476.0" y="141.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">空なので素通り</text></g><g class="ap" style="--a:1.80s"><rect x="0.0" y="202.0" width="566.0" height="50.0" rx="8" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5 161.0 175.5 190.0 204.5 219.0 233.5 248.0 262.5 277.0" y="236.0" font-size="25" style="fill:#dbe6f3">LC_TIME=ja_JP.UTF-8</text></g><g class="ap" style="--a:2.10s"><rect x="0.0" y="296.0" width="566.0" height="50.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5 161.0 175.5 190.0 204.5 219.0 233.5" y="330.0" font-size="25" style="fill:#dbe6f3">LANG=en_US.UTF-8</text></g><g class="ap" style="--a:1.80s"><g class="fall" style="--a:5.0s;--td:1.6s;--dy:-160px"><rect x="386.0" y="162.0" width="180.0" height="38.0" rx="8" fill="#2b2616" stroke="#ffd27a" stroke-width="2.5"/><text x="476.0" y="188.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffd27a">日付の表示形式</text></g></g><g class="ap" style="--a:6.80s"><text x="476.0" y="235.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ここで決まる</text></g><g class="ap" style="--a:6.80s"><rect x="-1.0" y="201.0" width="568.0" height="52.0" rx="9" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="ap" style="--a:11.00s"><text x="376.0" y="282.0" font-size="21" font-weight="700" text-anchor="end">LC_TIME も無ければ LANG で決まる</text><path d="M476,256 V292" stroke="#3ecf8e" stroke-width="3" stroke-dasharray="6 5" marker-end="url(#a5g)"/></g><path class="r" style="--d:16s" d="M576,0 V346" stroke="#2c3d55" stroke-width="2"/><g class="ap" style="--a:17.00s"><text x="586.0" y="28.0" font-size="24" font-weight="700">LC_ALL を設定したとき（例）</text></g><g class="ap" style="--a:17.40s"><rect x="972.0" y="2.0" width="180.0" height="38.0" rx="8" fill="none" stroke="#ffd27a" stroke-width="1.8" stroke-dasharray="6 5"/></g><g class="ap" style="--a:17.40s"><text x="1062.0" y="28.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8b98ab">日付の表示形式</text></g><g class="ap" style="--a:17.30s"><rect x="586.0" y="108.0" width="566.0" height="50.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="602.0 616.5 631.0 645.5 660.0 674.5 689.0 703.5 718.0 732.5 747.0 761.5 776.0 790.5 805.0 819.5 834.0 848.5" y="142.0" font-size="25" style="fill:#dbe6f3">LC_ALL=en_US.UTF-8</text></g><g class="ap" style="--a:17.60s"><g class="dimv" style="--a:23.6s"><rect x="586.0" y="202.0" width="566.0" height="50.0" rx="8" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="602.0 616.5 631.0 645.5 660.0 674.5 689.0 703.5 718.0 732.5 747.0 761.5 776.0 790.5 805.0 819.5 834.0 848.5 863.0" y="236.0" font-size="25" style="fill:#dbe6f3">LC_TIME=ja_JP.UTF-8</text></g></g><g class="ap" style="--a:17.90s"><g class="dimv" style="--a:23.6s"><rect x="586.0" y="296.0" width="566.0" height="50.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="602.0 616.5 631.0 645.5 660.0 674.5 689.0 703.5 718.0 732.5 747.0 761.5 776.0 790.5 805.0 819.5" y="330.0" font-size="25" style="fill:#dbe6f3">LANG=ja_JP.UTF-8</text></g></g><g class="ap" style="--a:17.60s"><g class="fall" style="--a:20.6s;--td:0.7s;--dy:-66px"><rect x="972.0" y="68.0" width="180.0" height="38.0" rx="8" fill="#2b2616" stroke="#ffd27a" stroke-width="2.5"/><text x="1062.0" y="94.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffd27a">日付の表示形式</text></g></g><g class="ap" style="--a:21.50s"><text x="1062.0" y="141.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ここで決まる</text></g><g class="ap" style="--a:21.50s"><rect x="585.0" y="107.0" width="568.0" height="52.0" rx="9" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="ap" style="--a:24.00s"><text x="962.0" y="188.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#ffb84d">下の層は、すべて上書きされる</text></g></svg><div class="why w14 r" style="--d:29.0s"><span>試験の鉄則</span><b class="o"><code>LC_ALL</code> ＞ 個別の <code>LC_*</code> ＞ <code>LANG</code></b>。個別指定が無ければ <code>LANG</code> が使われる。</div>
+  </section>
+
+  <!-- 6 locale で確かめる -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.08 T7 ｜ Step 5 実際に試す</div>
+    <h1 class="r h1s" style="--d:.3s">locale で確かめる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 308" height="308" xmlns="http://www.w3.org/2000/svg" aria-label="localeの出力でLC_ALLが空なので、LANGの値en_US.UTF-8が既定として使われる。locale -a から utf を含むものを検索すると3つ出る"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="640" height="304" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h614 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:1.30s"><text class="mn" xml:space="preserve" x="20.0" y="72.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.8 61.8 75.7 89.6 103.5 117.4" y="72.0" font-size="24" style="fill:#dbe6f3;--a:1.60s;--td:0.50s;--n:6">locale</text><g class="ap" style="--a:8.60s"><rect x="16.0" y="84.9" width="228.7" height="30.2" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:3.00s"><text class="mn" xml:space="preserve" x="20.0 33.9 47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8" y="107.0" font-size="24" style="fill:#dbe6f3">LANG=en_US.UTF-8</text></g><g class="ap" style="--a:3.40s"><text class="mn" xml:space="preserve" x="20.0 33.9 47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8 242.7 256.6 270.6 284.5 298.4 312.3" y="142.0" font-size="24" style="fill:#9fb0c6">LC_CTYPE="en_US.UTF-8"</text></g><g class="ap" style="--a:3.80s"><text class="mn" xml:space="preserve" x="20.0 33.9 47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8 242.7 256.6 270.6 284.5 298.4" y="177.0" font-size="24" style="fill:#9fb0c6">LC_TIME="en_US.UTF-8"</text></g><g class="ap" style="--a:4.20s"><text class="mn" xml:space="preserve" x="20.0 33.9 47.8" y="212.0" font-size="24" style="fill:#9fb0c6">...</text></g><g class="ap" style="--a:6.40s"><rect x="16.0" y="224.9" width="103.4" height="30.2" rx="6" fill="none" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:6.80s"><text x="150.0" y="247.0" font-size="22" font-weight="700" style="fill:#ffb84d">← 空（何も入っていない）</text></g><g class="ap" style="--a:4.60s"><text class="mn" xml:space="preserve" x="20.0 33.9 47.8 61.8 75.7 89.6 103.5" y="247.0" font-size="24" style="fill:#dbe6f3">LC_ALL=</text></g><g class="ap" style="--a:9.00s"><text x="286.0" y="107.0" font-size="22" font-weight="700" style="fill:#3ecf8e">← 既定として使われる</text></g><g class="ap" style="--a:7.60s"><path class="draw" style="--a:7.60s;animation-duration:1.20s" pathLength="1" d="M390,239 H590 V99 H498" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a6g)"/></g><g class="ap" style="--a:14.00s"><rect x="660" y="0" width="492" height="304" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M661,35 v-22 a12,12 0 0 1 12,-12 h466 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="680" cy="18" r="6" fill="#ff5d5d"/><circle cx="700" cy="18" r="6" fill="#ffd27a"/><circle cx="720" cy="18" r="6" fill="#3ecf8e"/><text x="740.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:15.10s"><text class="mn" xml:space="preserve" x="678.0" y="72.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="703.5 716.3 729.0 741.8 754.6 767.3 780.1 792.8 805.6 818.4 831.1 843.9 856.6 869.4 882.2 894.9 907.7 920.4 933.2 946.0 958.7 971.5 984.2" y="72.0" font-size="22" style="fill:#dbe6f3;--a:15.40s;--td:1.15s;--n:23">locale -a | grep -i utf</text><g class="ap" style="--a:18.00s"><text class="mn" xml:space="preserve" x="678.0 691.9 705.8 719.8 733.7 747.6 761.5" y="107.0" font-size="24" style="fill:#dbe6f3">C.UTF-8</text></g><g class="ap" style="--a:18.50s"><text class="mn" xml:space="preserve" x="678.0 691.9 705.8 719.8 733.7 747.6 761.5 775.4 789.4 803.3" y="142.0" font-size="24" style="fill:#dbe6f3">en_US.utf8</text></g><g class="ap" style="--a:19.00s"><text class="mn" xml:space="preserve" x="678.0 691.9 705.8 719.8 733.7 747.6 761.5 775.4 789.4 803.3" y="177.0" font-size="24" style="fill:#dbe6f3">ja_JP.utf8</text></g><g class="ap" style="--a:21.00s"><rect x="676.0" y="224.0" width="460.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="906.0" y="262.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">使えるロケールのうち UTF-8 のもの</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>ここがポイント</span><code>locale</code> は<b class="o">現在の設定</b>、<code>locale -a</code> は<b class="o">利用可能なロケールの一覧</b>。<code>LC_ALL</code> が空なので、<code>LANG</code> の値が既定として使われている。</div>
+  </section>
+
+  <!-- 7 export LANG= -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.08 T7 ｜ Step 3 一時と恒久</div>
+    <h1 class="r h1s" style="--d:.3s">export LANG= は今のシェルだけ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="今だけの export LANG= はログアウトで消え、恒久の localectl set-locale は残る。時刻、ロケール、サービス、マウント、別名の5分野の今だけと恒久の道具"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="560.0" y="0.0" width="170.0" height="108.0" rx="12" fill="#172233" stroke="#5a7090" stroke-width="2" stroke-dasharray="8 6"/><text x="645.0" y="44.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffd27a">ログアウト</text><text x="645.0" y="76.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffd27a">再起動</text></g><g class="pop" style="--a:2.00s"><rect x="0.0" y="7.0" width="96.0" height="42.0" rx="21" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="48.0" y="35.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">今だけ</text></g><g class="ap" style="--a:2.40s"><text class="mn" xml:space="preserve" x="130.0 143.9 157.8 171.8 185.7 199.6 213.5 227.4 241.4 255.3 269.2 283.1" y="36.0" font-size="24" style="fill:#dbe6f3">export LANG=</text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.50s" pathLength="1" d="M440,28 H540" fill="none" stroke="#4da3ff" stroke-width="5"/></g><g class="pop" style="--a:3.60s"><circle cx="545" cy="28" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><path d="M538,21 l14,14 m0,-14 l-14,14" stroke="#ff5d5d" stroke-width="4"/></g><g class="ap" style="--a:4.00s"><path d="M740,28 H900" fill="none" stroke="#5a7090" stroke-width="3" stroke-dasharray="8 7"/></g><g class="ap" style="--a:4.40s"><text x="916.0" y="36.0" font-size="24" font-weight="700" style="fill:#ff8a8a">消える</text></g><g class="pop" style="--a:6.00s"><rect x="0.0" y="59.0" width="74.0" height="42.0" rx="21" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="37.0" y="87.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">恒久</text></g><g class="ap" style="--a:6.40s"><text class="mn" xml:space="preserve" x="130.0 143.9 157.8 171.8 185.7 199.6 213.5 227.4 241.4 255.3 269.2 283.1 297.0 311.0 324.9 338.8 352.7 366.6 380.6 394.5" y="88.0" font-size="24" style="fill:#dbe6f3">localectl set-locale</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.50s" pathLength="1" d="M440,80 H556" fill="none" stroke="#3ecf8e" stroke-width="5"/></g><g class="ap" style="--a:8.00s"><path class="draw" style="--a:8.00s;animation-duration:0.60s" pathLength="1" d="M734,80 H900" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a7g)"/></g><g class="ap" style="--a:8.60s"><text x="916.0" y="88.0" font-size="24" font-weight="700" style="fill:#3ecf8e">そのまま残る</text></g><g class="ap" style="--a:10.40s"><text x="20.0" y="148.0" font-size="21" font-weight="700" style="fill:#9fb0c6">分野</text><text x="300.0" y="148.0" font-size="23" font-weight="700" style="fill:#7dbcff">今だけ</text><text x="690.0" y="148.0" font-size="23" font-weight="700" style="fill:#3ecf8e">恒久</text></g><g class="ap" style="--a:11.40s"><rect x="0.0" y="158.0" width="1152.0" height="35.0" rx="7" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="183.0" font-size="22" font-weight="700">時刻</text><text class="mn" xml:space="preserve" x="300.0 312.8 325.5 338.3 351.0 363.8 376.6" y="183.0" font-size="22" style="fill:#dbe6f3">date -s</text><text class="mn" xml:space="preserve" x="690.0 702.8 715.5 728.3 741.0 753.8 766.6 779.3 792.1 804.8 817.6 830.4 843.1 855.9 868.6 881.4 894.2 906.9 919.7 932.4 945.2 958.0 970.7 983.5" y="183.0" font-size="22" style="fill:#dbe6f3">timedatectl set-timezone</text></g><g class="ap" style="--a:13.40s"><rect x="0.0" y="197.0" width="1152.0" height="35.0" rx="7" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="222.0" font-size="22" font-weight="700">ロケール</text><text class="mn" xml:space="preserve" x="300.0 312.8 325.5 338.3 351.0 363.8 376.6 389.3 402.1 414.8 427.6 440.4" y="222.0" font-size="22" style="fill:#dbe6f3">export LANG=</text><text class="mn" xml:space="preserve" x="690.0 702.8 715.5 728.3 741.0 753.8 766.6 779.3 792.1 804.8 817.6 830.4 843.1 855.9 868.6 881.4 894.2 906.9 919.7 932.4" y="222.0" font-size="22" style="fill:#dbe6f3">localectl set-locale</text></g><g class="ap" style="--a:22.00s"><rect x="0.0" y="197.0" width="1152.0" height="35.0" rx="7" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3.5"/></g><g class="ap" style="--a:15.40s"><rect x="0.0" y="236.0" width="1152.0" height="35.0" rx="7" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="261.0" font-size="22" font-weight="700">サービス</text><text class="mn" xml:space="preserve" x="300.0 312.8 325.5 338.3 351.0 363.8 376.6 389.3 402.1 414.8 427.6 440.4 453.1 465.9 478.6" y="261.0" font-size="22" style="fill:#dbe6f3">systemctl start</text><text class="mn" xml:space="preserve" x="690.0 702.8 715.5 728.3 741.0 753.8 766.6 779.3 792.1 804.8 817.6 830.4 843.1 855.9 868.6 881.4" y="261.0" font-size="22" style="fill:#dbe6f3">systemctl enable</text></g><g class="ap" style="--a:17.40s"><rect x="0.0" y="275.0" width="1152.0" height="35.0" rx="7" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="300.0" font-size="22" font-weight="700">マウント</text><text class="mn" xml:space="preserve" x="300.0 312.8 325.5 338.3 351.0" y="300.0" font-size="22" style="fill:#dbe6f3">mount</text><text class="mn" xml:space="preserve" x="690.0 702.8 715.5 728.3 741.0 753.8 766.6 779.3 792.1 804.8" y="300.0" font-size="22" style="fill:#dbe6f3">/etc/fstab</text></g><g class="ap" style="--a:19.40s"><rect x="0.0" y="314.0" width="1152.0" height="35.0" rx="7" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="339.0" font-size="22" font-weight="700">別名</text><text class="mn" xml:space="preserve" x="300.0 312.8 325.5 338.3 351.0" y="339.0" font-size="22" style="fill:#dbe6f3">alias</text><text class="mn" xml:space="preserve" x="690.0 702.8 715.5 728.3 741.0 753.8 766.6 779.3 792.1" y="339.0" font-size="22" style="fill:#dbe6f3">~/.bashrc</text></g></svg><div class="why w14 r ln1" style="--d:24.0s"><span>ここがポイント</span><code>export LANG=</code> は、<b class="o">ログアウトすれば消え、他のユーザーやサービスには影響しない</b>。</div>
+  </section>
+
+  <!-- 8 localectl -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.08 T7 ｜ Step 3 localectl</div>
+    <div class="oos r" style="--d:.8s">公式の出題範囲外（参考）</div>
+    <h1 class="r h1s" style="--d:.3s">localectl：システム全体の恒久設定</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 358" height="358" xmlns="http://www.w3.org/2000/svg" aria-label="localectl の4つの使い方と、localectl status の出力。System Locale の設定は /etc/locale.conf に保存され再起動しても維持される"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a8y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.20s"><rect x="0.0" y="0.0" width="1152.0" height="39.0" rx="8" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="18.0 31.3 44.7 58.0 71.4 84.7 98.0 111.4 124.7 138.1 151.4 164.7 178.1 191.4 204.8 218.1" y="27.0" font-size="23" style="fill:#dbe6f3">localectl status</text><text x="700.0" y="27.0" font-size="22" font-weight="700">現在のシステムロケールを表示</text></g><g class="ap" style="--a:3.80s"><rect x="0.0" y="45.0" width="1152.0" height="39.0" rx="8" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="18.0 31.3 44.7 58.0 71.4 84.7 98.0 111.4 124.7 138.1 151.4 164.7 178.1 191.4 204.8 218.1 231.4 244.8 258.1 271.5 284.8 298.1" y="72.0" font-size="23" style="fill:#dbe6f3">localectl list-locales</text><text x="700.0" y="72.0" font-size="22" font-weight="700">利用可能なロケール一覧を表示</text></g><g class="ap" style="--a:6.40s"><rect x="0.0" y="90.0" width="1152.0" height="39.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="18.0 31.3 44.7 58.0 71.4 84.7 98.0 111.4 124.7 138.1 151.4 164.7 178.1 191.4 204.8 218.1 231.4 244.8 258.1 271.5 284.8 298.1 311.5 324.8 338.2 351.5 364.8 378.2 391.5 404.9 418.2 431.5 444.9 458.2 471.6 484.9 498.2 511.6 524.9 538.3 551.6 564.9" y="117.0" font-size="23" style="fill:#ffb84d">sudo localectl set-locale LANG=ja_JP.UTF-8</text><text x="700.0" y="117.0" font-size="22" font-weight="700">システム全体の既定ロケールを設定</text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="135.0" width="1152.0" height="39.0" rx="8" fill="#131d2b" stroke="#2c3d55" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="18.0 31.3 44.7 58.0 71.4 84.7 98.0 111.4 124.7 138.1 151.4 164.7 178.1 191.4 204.8 218.1 231.4 244.8 258.1 271.5 284.8 298.1 311.5 324.8 338.2 351.5 364.8 378.2 391.5 404.9 418.2" y="162.0" font-size="23" style="fill:#dbe6f3">sudo localectl set-keymap jp106</text><text x="700.0" y="162.0" font-size="22" font-weight="700">キーボード配列を設定</text></g><g class="ap" style="--a:12.00s"><rect x="0" y="192" width="640" height="164" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,227 v-22 a12,12 0 0 1 12,-12 h614 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="210" r="6" fill="#ff5d5d"/><circle cx="40" cy="210" r="6" fill="#ffd27a"/><circle cx="60" cy="210" r="6" fill="#3ecf8e"/><text x="80.0" y="217.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:12.70s"><text class="mn" xml:space="preserve" x="18.0" y="256.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9" y="256.0" font-size="22" style="fill:#dbe6f3;--a:13.00s;--td:0.80s;--n:16">localectl status</text><g class="ap" style="--a:19.00s"><rect x="243.7" y="265.8" width="210.2" height="27.7" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:15.00s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2 337.0 349.8 362.5 375.3 388.0 400.8 413.6 426.3 439.1" y="286.0" font-size="22" style="fill:#dbe6f3">   System Locale: LANG=ja_JP.UTF-8</text></g><g class="ap" style="--a:15.40s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7" y="315.0" font-size="22" style="fill:#9fb0c6">       VC Keymap: jp106</text></g><g class="ap" style="--a:15.80s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4" y="344.0" font-size="22" style="fill:#9fb0c6">      X11 Layout: jp</text></g><g class="ap" style="--a:20.00s"><path class="draw" style="--a:20.00s;animation-duration:0.70s" pathLength="1" d="M460,278 H700" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a8p)"/></g><g class="ap" style="--a:20.80s"><rect x="706.0" y="192.0" width="446.0" height="164.0" rx="12" fill="#1b1730" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="726.0 739.9 753.8 767.8 781.7 795.6 809.5 823.4 837.4 851.3 865.2 879.1 893.0 907.0 920.9 934.8" y="230.0" font-size="24" style="fill:#d3baff">/etc/locale.conf</text><text x="964.0" y="229.0" font-size="22" font-weight="700">に保存</text><rect x="726.0" y="246.0" width="406.0" height="46.0" rx="6" fill="#0b0f18" stroke="#5b4a86" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="742.0 755.9 769.8 783.8 797.7 811.6 825.5 839.4 853.4 867.3 881.2 895.1 909.0 923.0 936.9 950.8" y="278.0" font-size="24" style="fill:#dbe6f3">LANG=ja_JP.UTF-8</text><text x="726.0" y="332.0" font-size="24" font-weight="700" style="fill:#3ecf8e">再起動しても維持される</text></g></svg><div class="why w14 r ln1" style="--d:27.0s"><span>ここがポイント</span><code>timedatectl</code> がタイムゾーンを管理するのと<b class="o">同じ立ち位置</b>。System Locale が「システム全体の既定値」。</div>
+  </section>
+
+  <!-- 9 有効範囲を比べる -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.08 T7 ｜ Step 3 有効範囲</div>
+    <h1 class="r h1s" style="--d:.3s">有効範囲を比べる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="3重の囲み。内側から、今のシェルと子プロセス、そのユーザーのシェル、システム全体。対応する4つの設定方法と効果が続く期間"><g class="pop" style="--a:18.00s"><rect x="0.0" y="0.0" width="440.0" height="350.0" rx="20" fill="#161a2e" stroke="#b78cff" stroke-width="3.5"/></g><g class="pop" style="--a:9.00s"><rect x="34.0" y="92.0" width="372.0" height="236.0" rx="20" fill="#14263c" stroke="#4da3ff" stroke-width="3.5"/></g><g class="pop" style="--a:1.60s"><rect x="68.0" y="180.0" width="304.0" height="126.0" rx="20" fill="#2b2211" stroke="#ff9900" stroke-width="3.5"/></g><g class="ap" style="--a:18.40s"><text x="220.0" y="34.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#d3baff">③④ システム全体</text></g><g class="ap" style="--a:18.60s"><text x="220.0" y="68.0" font-size="22" font-weight="700" text-anchor="middle">全ユーザー・サービス</text></g><g class="ap" style="--a:9.40s"><text x="220.0" y="128.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">② そのユーザーのシェル</text></g><g class="ap" style="--a:2.00s"><text x="220.0" y="232.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffb84d">① 今のシェルと</text></g><g class="ap" style="--a:2.00s"><text x="220.0" y="264.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffb84d">その子プロセスのみ</text></g><g class="ap" style="--a:3.00s"><rect x="470.0" y="0.0" width="682.0" height="80.0" rx="12" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="486.0" y="49.0" font-size="28" font-weight="700" style="fill:#ffb84d">①</text><text class="mn" xml:space="preserve" x="530.0 543.3 556.7 570.0 583.4 596.7 610.0 623.4 636.7 650.1 663.4 676.7 690.1 703.4 716.8 730.1 743.4 756.8 770.1 783.5 796.8 810.1 823.5" y="33.0" font-size="23" style="fill:#dbe6f3">export LANG=ja_JP.UTF-8</text><text x="530.0" y="66.0" font-size="22" font-weight="700">シェルを閉じるまで</text></g><g class="ap" style="--a:10.40s"><rect x="470.0" y="90.0" width="682.0" height="80.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="486.0" y="139.0" font-size="28" font-weight="700" style="fill:#7dbcff">②</text><text class="mn" xml:space="preserve" x="530.0 543.3 556.7 570.0 583.4 596.7 610.0 623.4 636.7" y="123.0" font-size="23" style="fill:#dbe6f3">~/.bashrc</text><text x="662.1" y="122.0" font-size="21" font-weight="700" style="fill:#9fb0c6">に export LANG=... を記述</text><text x="530.0" y="156.0" font-size="22" font-weight="700">次回ログイン以降も</text></g><g class="ap" style="--a:19.40s"><rect x="470.0" y="180.0" width="682.0" height="80.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="486.0" y="229.0" font-size="28" font-weight="700" style="fill:#d3baff">③</text><text class="mn" xml:space="preserve" x="530.0 543.3 556.7 570.0 583.4 596.7 610.0 623.4 636.7 650.1 663.4 676.7 690.1 703.4 716.8 730.1 743.4 756.8 770.1 783.5 796.8 810.1 823.5 836.8 850.2 863.5 876.8 890.2 903.5 916.9 930.2 943.5 956.9 970.2" y="213.0" font-size="23" style="fill:#dbe6f3">sudo localectl set-locale LANG=...</text><text x="530.0" y="246.0" font-size="22" font-weight="700" style="fill:#3ecf8e">再起動後も維持される</text></g><g class="ap" style="--a:24.00s"><rect x="470.0" y="270.0" width="682.0" height="80.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="486.0" y="319.0" font-size="28" font-weight="700" style="fill:#d3baff">④</text><text class="mn" xml:space="preserve" x="530.0 543.3 556.7 570.0 583.4 596.7 610.0 623.4 636.7 650.1 663.4 676.7 690.1 703.4 716.8 730.1" y="303.0" font-size="23" style="fill:#dbe6f3">/etc/locale.conf</text><text x="755.4" y="302.0" font-size="21" font-weight="700" style="fill:#9fb0c6">localectl が書き込む実体</text><text x="530.0" y="336.0" font-size="22" font-weight="700" style="fill:#3ecf8e">再起動後も維持される</text></g></svg><div class="why w14 r ln1" style="--d:28.0s"><span>試験の鉄則</span><code>export LANG=</code> は<b class="o">そのシェルだけの一時設定</b>、<code>localectl set-locale</code> は<b class="o">システム全体の恒久設定</b>。</div>
+  </section>
+
+  <!-- 10 1回だけ変える -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.08 T7 ｜ Step 3 一時的な切り替え</div>
+    <h1 class="r h1s" style="--d:.3s">そのコマンド1回だけ変える</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 338" height="338" xmlns="http://www.w3.org/2000/svg" aria-label="LANG=C を前に付けた ls は英語のエラー、付けない ls は日本語のエラーになる。ロケールは実行中だけ変わり、また日本語に戻る"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="200" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:4.00s"><rect x="41.5" y="49.8" width="82.6" height="27.7" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:1.30s"><text class="mn" xml:space="preserve" x="20.0" y="70.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 275.2 288.0 300.7 313.5" y="70.0" font-size="22" style="fill:#dbe6f3;--a:1.60s;--td:1.10s;--n:22">LANG=C ls /no_such_dir</text><g class="ap" style="--a:4.40s"><text x="400.0" y="70.0" font-size="22" font-weight="700" style="fill:#ffb84d">← コマンドの前に書く</text></g><g class="ap" style="--a:6.00s"><text class="mn" xml:space="preserve" x="20.0 32.8 45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 275.2 288.0 300.7 313.5 326.2 339.0 351.8 364.5 377.3 390.0 402.8 415.6 428.3 441.1 453.8 466.6 479.4 492.1 504.9 517.6 530.4 543.2 555.9 568.7 581.4 594.2 607.0 619.7 632.5 645.2 658.0 670.8 683.5 696.3 709.0 721.8 734.6 747.3 760.1" y="103.0" font-size="22" style="fill:#7dbcff">ls: cannot access '/no_such_dir': No such file or directory</text></g><g class="ap" style="--a:6.60s"><text x="840.0" y="103.0" font-size="22" font-weight="700" style="fill:#7dbcff">← 英語</text></g><g class="ap" style="--a:9.70s"><text class="mn" xml:space="preserve" x="20.0" y="144.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2" y="144.0" font-size="22" style="fill:#dbe6f3;--a:10.00s;--td:0.75s;--n:15">ls /no_such_dir</text><g class="ap" style="--a:11.40s"><text x="400.0" y="144.0" font-size="22" font-weight="700" style="fill:#9fb0c6">← 前に何も書かない</text></g><g class="ap" style="--a:12.60s"><text class="mn" xml:space="preserve" x="20.0 32.8 45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 288.0 313.5 339.0 364.5 390.0 415.6 441.1 466.6 492.1 517.6 530.4 543.2 568.7 594.2 619.7 645.2 670.8 696.3 721.8 747.3 772.8 798.4 823.9 849.4 874.9 900.4 926.0 951.5 977.0 1002.5 1028.0 1053.6 1079.1" y="177.0" font-size="22" style="fill:#5fdba6">ls: '/no_such_dir' にアクセスできません: そのようなファイルやディレクトリはありません</text></g><g class="ap" style="--a:16.00s"><text x="0.0" y="238.0" font-size="21" font-weight="700" style="fill:#9fb0c6">コマンドが動くときのロケール</text></g><g class="ap" style="--a:16.40s"><rect x="0.0" y="252.0" width="330.0" height="54.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="165.0" y="288.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#5fdba6">ふだん：日本語</text></g><g class="ap" style="--a:18.40s"><rect x="350.0" y="252.0" width="452.0" height="54.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="576.0" y="288.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">LANG=C を付けた ls だけ英語</text></g><g class="ap" style="--a:21.40s"><rect x="822.0" y="252.0" width="330.0" height="54.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="987.0" y="288.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#5fdba6">次の ls は日本語</text></g><g class="ap" style="--a:19.00s"><text x="576.0" y="334.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1つ目の ls の実行中</text></g></svg><div class="why w14 r" style="--d:24.5s"><span>ここがポイント</span>コマンドの前に書くと、<b class="o">その実行中だけロケールが変わる</b>。エラーを英語で出して検索したいときに便利。</div>
+  </section>
+
+  <!-- 11 文字化け -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.08 T7 ｜ Step 4 文字化け</div>
+    <h1 class="r h1s" style="--d:.3s">文字化けはなぜ起きるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 326" height="326" xmlns="http://www.w3.org/2000/svg" aria-label="Shift-JISで書いた文章を、UTF-8で読むと文字化けし、Shift-JISで読むと正しく読める"><defs><marker id="a11s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a11o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a11g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a11p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a11r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a11y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.20s"><text x="140.0" y="26.0" font-size="24" font-weight="700" text-anchor="middle">書いた時</text><g fill="#ffb84d" fill-opacity=".28" stroke="#ffb84d" stroke-width="5"><circle cx="100" cy="80" r="30"/><circle cx="180" cy="80" r="30"/><path d="M130,80 q10,-12 20,0 M70,80 l-16,-10 M210,80 l16,-10" fill="none" stroke-linecap="round"/></g><text x="140.0" y="142.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">Shift-JIS</text></g><g class="drop" style="--a:3.40s"><path d="M10,166 h236 l24,24 v72 h-260 z" fill="#101a28" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><path d="M246,166 v24 h24" fill="none" stroke="#ffb84d" stroke-width="2.5"/><text x="140.0" y="227.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#fff">こんにちは</text></g><g class="ap" style="--a:3.80s"><text x="140.0" y="292.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">「こんにちは」と書いた（例）</text></g><g class="ap" style="--a:6.00s"><text x="566.0" y="26.0" font-size="24" font-weight="700" text-anchor="middle">読む時</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.70s" pathLength="1" d="M280,214 L450,98" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a11s)"/></g><g class="ap" style="--a:7.80s"><g fill="#b78cff" fill-opacity=".28" stroke="#b78cff" stroke-width="5"><circle cx="526" cy="84" r="30"/><circle cx="606" cy="84" r="30"/><path d="M556,84 q10,-12 20,0 M496,84 l-16,-10 M636,84 l16,-10" fill="none" stroke-linecap="round"/></g><text x="566.0" y="150.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#d3baff">UTF-8</text></g><g class="ap" style="--a:9.00s"><path class="draw" style="--a:9.00s;animation-duration:0.60s" pathLength="1" d="M678,84 H800" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a11r)"/></g><g class="pop" style="--a:9.60s"><path d="M812,42 h316 l24,24 v50 h-340 z" fill="#101a28" stroke="#ff5d5d" stroke-width="3" stroke-linejoin="round"/><path d="M1128,42 v24 h24" fill="none" stroke="#ff5d5d" stroke-width="2.5"/><text x="982.0" y="92.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">����ɂ���</text></g><g class="ap" style="--a:10.40s"><text x="982.0" y="150.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">コードが食い違う → 文字化け</text></g><circle class="dot" r="7" style="fill:#ff5d5d" data-path="280,214 450,94 678,84 800,84" data-anim="3.00s linear 11.00s infinite"/><g class="ap" style="--a:16.00s"><path class="draw" style="--a:16.00s;animation-duration:0.70s" pathLength="1" d="M280,214 L450,262" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a11s)"/></g><g class="ap" style="--a:16.80s"><g fill="#ffb84d" fill-opacity=".28" stroke="#ffb84d" stroke-width="5"><circle cx="526" cy="248" r="30"/><circle cx="606" cy="248" r="30"/><path d="M556,248 q10,-12 20,0 M496,248 l-16,-10 M636,248 l16,-10" fill="none" stroke-linecap="round"/></g><text x="566.0" y="314.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">Shift-JIS</text></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.60s" pathLength="1" d="M678,248 H800" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a11g)"/></g><g class="pop" style="--a:18.60s"><path d="M812,206 h316 l24,24 v50 h-340 z" fill="#101a28" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"/><path d="M1128,206 v24 h24" fill="none" stroke="#3ecf8e" stroke-width="2.5"/><text x="982.0" y="256.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#fff">こんにちは</text></g><g class="ap" style="--a:19.40s"><text x="982.0" y="314.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">コードが同じ → 正しく読める</text></g><circle class="dot" r="7" style="fill:#3ecf8e" data-path="280,214 450,258 678,248 800,248" data-anim="3.00s linear 20.00s infinite"/></svg><div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span><b class="o">書いた時の文字コードと、読む時の文字コードが食い違う</b>と起きる。</div>
+  </section>
+
+  <!-- 12 iconv -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.08 T7 ｜ Step 4 iconv</div>
+    <h1 class="r h1s" style="--d:.3s">iconv：文字コードを変換する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="iconv -f SHIFT-JIS -t UTF-8 old.txt &gt; new.txt の読み方と、文字化けしたファイルが変換器を通って読めるようになる様子"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a12y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="122.0" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="80.1 102.1 124.2 146.2 168.3 190.3 212.3 234.4 256.4 278.5 300.5 322.5 344.6 366.6 388.7 410.7 432.7 454.8 476.8 498.9 520.9 542.9 565.0 587.0 609.1 631.1 653.1 675.2 697.2 719.3 741.3 763.3 785.4 807.4 829.5 851.5 873.5 895.6 917.6 939.7 961.7 983.7 1005.8 1027.8 1049.9" y="52.0" font-size="38" style="fill:#dbe6f3;--a:1.40s;--td:1.80s;--n:45">iconv -f SHIFT-JIS -t UTF-8 old.txt &gt; new.txt</text><g class="ap" style="--a:5.00s"><rect x="207.3" y="14.0" width="274.5" height="54.0" rx="8" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:5.30s"><text x="344.6" y="101.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffb84d">-f（from）変換元</text></g><g class="ap" style="--a:9.00s"><rect x="493.9" y="14.0" width="186.3" height="54.0" rx="8" fill="none" stroke="#5fdba6" stroke-width="3"/></g><g class="ap" style="--a:9.30s"><text x="587.0" y="101.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#5fdba6">-t（to）変換先</text></g><g class="ap" style="--a:13.00s"><rect x="868.5" y="14.0" width="208.4" height="54.0" rx="8" fill="none" stroke="#7dbcff" stroke-width="3"/></g><g class="ap" style="--a:13.30s"><text x="972.7" y="101.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">新しいファイルへ</text></g><g class="pop" style="--a:16.40s"><path d="M0,170 h286 l24,24 v66 h-310 z" fill="#101a28" stroke="#ff5d5d" stroke-width="3" stroke-linejoin="round"/><path d="M286,170 v24 h24" fill="none" stroke="#ff5d5d" stroke-width="2.5"/><text x="155.0" y="228.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">����ɂ���</text></g><g class="ap" style="--a:16.60s"><text class="mn" xml:space="preserve" x="106.3 120.2 134.1 148.0 162.0 175.9 189.8" y="158.0" font-size="24" style="fill:#ffb84d">old.txt</text><text x="155.0" y="292.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">Shift-JIS</text><text x="155.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">UTF-8 で読むと文字化け（例）</text></g><g class="ap" style="--a:19.00s"><path class="draw" style="--a:19.00s;animation-duration:0.60s" pathLength="1" d="M320,215 H436" fill="none" stroke="#ffb84d" stroke-width="3" marker-end="url(#a12y)"/></g><g class="ap" style="--a:18.00s"><rect x="446.0" y="150.0" width="260.0" height="130.0" rx="16" fill="#14263c" stroke="#4da3ff" stroke-width="3"/><g class="spin"><polygon points="552.0,215.0 551.2,222.8 540.1,226.6 537.3,231.9 540.3,243.3 534.2,248.3 523.6,243.1 517.9,244.8 512.0,255.0 504.2,254.2 500.4,243.1 495.1,240.3 483.7,243.3 478.7,237.2 483.9,226.6 482.2,220.9 472.0,215.0 472.8,207.2 483.9,203.4 486.7,198.1 483.7,186.7 489.8,181.7 500.4,186.9 506.1,185.2 512.0,175.0 519.8,175.8 523.6,186.9 528.9,189.7 540.3,186.7 545.3,192.8 540.1,203.4 541.8,209.1" fill="#24405f" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="512" cy="215" r="12" fill="#0f1722" stroke="#7dbcff" stroke-width="2.5"/></g><text class="mn" xml:space="preserve" x="575.6 594.2 612.7 631.3 649.8" y="226.0" font-size="32" style="fill:#cfe6ff">iconv</text><text x="576.0" y="314.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">文字コードを変換</text></g><g class="ap" style="--a:21.40s"><path class="draw" style="--a:21.40s;animation-duration:0.60s" pathLength="1" d="M716,215 H832" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a12g)"/></g><g class="pop" style="--a:22.40s"><path d="M842,170 h286 l24,24 v66 h-310 z" fill="#101a28" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"/><path d="M1128,170 v24 h24" fill="none" stroke="#3ecf8e" stroke-width="2.5"/><text x="997.0" y="228.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#fff">こんにちは</text></g><g class="ap" style="--a:22.80s"><text class="mn" xml:space="preserve" x="948.3 962.2 976.1 990.0 1004.0 1017.9 1031.8" y="158.0" font-size="24" style="fill:#7dbcff">new.txt</text><text x="997.0" y="292.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#5fdba6">UTF-8</text><text x="997.0" y="322.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">正しく読める</text></g><circle class="dot" r="7" style="fill:#ffb84d" data-path="320,215 440,215" data-anim="1.60s linear 20.00s infinite"/><circle class="dot" r="7" style="fill:#3ecf8e" data-path="716,215 836,215" data-anim="1.60s linear 22.60s infinite"/></svg><div class="why w14 r" style="--d:27.0s"><span>ここがポイント</span><code>-f</code> は変換元（from）、<code>-t</code> は変換先（to）。<b class="o">正しい文字コードへ変換すれば、文字化けは直る</b>。</div>
+  </section>
+
+  <!-- 13 恒久設定を確かめる -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.08 T7 ｜ Step 5 実際に試す</div>
+    <h1 class="r h1s" style="--d:.3s">確かめる：恒久設定</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 360" height="360" xmlns="http://www.w3.org/2000/svg" aria-label="localectl status は en_US.UTF-8。set-locale で ja_JP.UTF-8 に変えると status も /etc/locale.conf も ja_JP.UTF-8 になる"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="700" height="358" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h674 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="18.0" y="68.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9" y="68.0" font-size="22" style="fill:#dbe6f3;--a:1.40s;--td:0.80s;--n:16">localectl status</text><g class="ap" style="--a:4.40s"><rect x="307.5" y="78.8" width="146.4" height="27.7" rx="6" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:3.00s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2 337.0 349.8 362.5 375.3 388.0 400.8 413.6 426.3 439.1" y="99.0" font-size="22" style="fill:#dbe6f3">   System Locale: LANG=en_US.UTF-8</text></g><g class="ap" style="--a:3.30s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4" y="130.0" font-size="22" style="fill:#9fb0c6">       VC Keymap: us</text></g><g class="ap" style="--a:3.60s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4" y="161.0" font-size="22" style="fill:#9fb0c6">      X11 Layout: us</text></g><g class="ap" style="--a:4.60s"><rect x="722.0" y="44.0" width="430.0" height="122.0" rx="10" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="740.0" y="100.0" font-size="24" font-weight="700" style="fill:#7dbcff">変更前</text><text x="740.0" y="130.0" font-size="22" font-weight="700">システム全体は英語（en_US）</text></g><g class="ap" style="--a:7.70s"><text class="mn" xml:space="preserve" x="18.0" y="200.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2 337.0 349.8 362.5 375.3 388.0 400.8 413.6 426.3 439.1 451.8 464.6 477.4 490.1 502.9 515.6 528.4 541.2 553.9 566.7" y="200.0" font-size="22" style="fill:#dbe6f3;--a:8.00s;--td:1.80s;--n:42">sudo localectl set-locale LANG=ja_JP.UTF-8</text><g class="ap" style="--a:10.40s"><rect x="722.0" y="176.0" width="430.0" height="38.0" rx="10" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="740.0" y="204.0" font-size="24" font-weight="700" style="fill:#ffb84d">変更する（恒久）</text></g><g class="ap" style="--a:12.70s"><text class="mn" xml:space="preserve" x="18.0" y="239.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9" y="239.0" font-size="22" style="fill:#dbe6f3;--a:13.00s;--td:0.80s;--n:16">localectl status</text><g class="ap" style="--a:16.00s"><rect x="307.5" y="249.8" width="146.4" height="27.7" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:14.80s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2 337.0 349.8 362.5 375.3 388.0 400.8 413.6 426.3 439.1" y="270.0" font-size="22" style="fill:#dbe6f3">   System Locale: LANG=ja_JP.UTF-8</text></g><g class="ap" style="--a:16.20s"><rect x="722.0" y="222.0" width="430.0" height="56.0" rx="10" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="740.0" y="259.0" font-size="24" font-weight="700" style="fill:#3ecf8e">変更後：日本語になった</text></g><g class="ap" style="--a:18.70s"><text class="mn" xml:space="preserve" x="18.0" y="309.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0" y="309.0" font-size="22" style="fill:#dbe6f3;--a:19.00s;--td:1.00s;--n:20">cat /etc/locale.conf</text><g class="ap" style="--a:22.00s"><rect x="14.0" y="319.8" width="210.2" height="27.7" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:20.80s"><text class="mn" xml:space="preserve" x="18.0 30.8 43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4" y="340.0" font-size="22" style="fill:#dbe6f3">LANG=ja_JP.UTF-8</text></g><g class="ap" style="--a:22.40s"><rect x="722.0" y="286.0" width="430.0" height="72.0" rx="10" fill="#131d2b" stroke="#d3baff" stroke-width="2.5"/><text x="740.0" y="331.0" font-size="24" font-weight="700" style="fill:#d3baff">設定の実体が書き込まれたファイル</text></g></svg><div class="why w14 r ln1" style="--d:25.0s"><span>ここがポイント</span>システム全体の既定ロケールの変更は <code>localectl</code>。<b class="o">再起動後も維持される</b>。</div>
+  </section>
+
+  <!-- 14 どれ？ -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.08 T7 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 300" height="300" xmlns="http://www.w3.org/2000/svg" aria-label="6つの説明に、地域、LC_ALL、locale -a、export LANG=、localectl set-locale、iconv のカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a14s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a14o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a14b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a14g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a14p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a14r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a14y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="246.0" height="88.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="123.0" y="52.0" font-size="21" font-weight="700" text-anchor="middle">ja_JP.UTF-8 の「JP」</text></g><g class="ap" style="--a:1.40s"><rect x="294.0" y="0.0" width="272.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.30s"><path class="draw" style="--a:3.30s;animation-duration:0.50s" pathLength="1" d="M251,44 H288" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a14s)"/></g><g class="ap" style="--a:1.15s"><rect x="0.0" y="104.0" width="246.0" height="88.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="123.0" y="156.0" font-size="21" font-weight="700" text-anchor="middle">最優先の変数</text></g><g class="ap" style="--a:1.40s"><rect x="294.0" y="104.0" width="272.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:7.50s"><path class="draw" style="--a:7.50s;animation-duration:0.50s" pathLength="1" d="M251,148 H288" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a14s)"/></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="208.0" width="246.0" height="88.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="123.0" y="260.0" font-size="21" font-weight="700" text-anchor="middle">利用可能なロケール一覧</text></g><g class="ap" style="--a:1.40s"><rect x="294.0" y="208.0" width="272.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:11.70s"><path class="draw" style="--a:11.70s;animation-duration:0.50s" pathLength="1" d="M251,252 H288" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a14s)"/></g><g class="ap" style="--a:1.45s"><rect x="586.0" y="0.0" width="246.0" height="88.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="709.0" y="52.0" font-size="21" font-weight="700" text-anchor="middle">今のシェルだけ変える</text></g><g class="ap" style="--a:1.40s"><rect x="880.0" y="0.0" width="272.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:15.90s"><path class="draw" style="--a:15.90s;animation-duration:0.50s" pathLength="1" d="M837,44 H874" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a14s)"/></g><g class="ap" style="--a:1.60s"><rect x="586.0" y="104.0" width="246.0" height="88.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="709.0" y="156.0" font-size="21" font-weight="700" text-anchor="middle">システム全体を恒久的に</text></g><g class="ap" style="--a:1.40s"><rect x="880.0" y="104.0" width="272.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:20.10s"><path class="draw" style="--a:20.10s;animation-duration:0.50s" pathLength="1" d="M837,148 H874" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a14s)"/></g><g class="ap" style="--a:1.75s"><rect x="586.0" y="208.0" width="246.0" height="88.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="709.0" y="260.0" font-size="21" font-weight="700" text-anchor="middle">Shift-JIS を UTF-8 に</text></g><g class="ap" style="--a:1.40s"><rect x="880.0" y="208.0" width="272.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:24.30s"><path class="draw" style="--a:24.30s;animation-duration:0.50s" pathLength="1" d="M837,252 H874" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a14s)"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:3.60s;--dx:146px;--dy:-100px"><rect x="294.0" y="0.0" width="272.0" height="88.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="430.0" y="54.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">地域</text></g></g><g class="ap" style="--a:6.20s"><g class="ff" style="--a:7.80s;--dx:146px;--dy:-204px"><rect x="294.0" y="104.0" width="272.0" height="88.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="384.8 399.8 414.9 430.0 445.1 460.2" y="157.0" font-size="26" style="fill:#ffb84d">LC_ALL</text></g></g><g class="ap" style="--a:10.40s"><g class="ff" style="--a:12.00s;--dx:146px;--dy:-308px"><rect x="294.0" y="208.0" width="272.0" height="88.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="362.1 377.2 392.3 407.4 422.5 437.5 452.6 467.7 482.8" y="261.0" font-size="26" style="fill:#7dbcff">locale -a</text></g></g><g class="ap" style="--a:14.60s"><g class="ff" style="--a:16.20s;--dx:-440px;--dy:-100px"><rect x="880.0" y="0.0" width="272.0" height="88.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="925.5 940.6 955.7 970.8 985.8 1000.9 1016.0 1031.1 1046.2 1061.2 1076.3 1091.4" y="53.0" font-size="26" style="fill:#7dbcff">export LANG=</text></g></g><g class="ap" style="--a:18.80s"><g class="ff" style="--a:20.40s;--dx:-440px;--dy:-204px"><rect x="880.0" y="104.0" width="272.0" height="88.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="894.2 906.4 918.6 930.7 942.9 955.1 967.3 979.5 991.6 1003.8 1016.0 1028.2 1040.4 1052.5 1064.7 1076.9 1089.1 1101.3 1113.4 1125.6" y="157.0" font-size="21" style="fill:#d3baff">localectl set-locale</text></g></g><g class="ap" style="--a:23.00s"><g class="ff" style="--a:24.60s;--dx:-440px;--dy:-308px"><rect x="880.0" y="208.0" width="272.0" height="88.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="901.2 913.9 926.7 939.4 952.2 965.0 977.7 990.5 1003.2 1016.0 1028.8 1041.5 1054.3 1067.0 1079.8 1092.6 1105.3 1118.1" y="245.0" font-size="22" style="fill:#3ecf8e">iconv -f SHIFT-JIS</text><text class="mn" xml:space="preserve" x="965.0 977.7 990.5 1003.2 1016.0 1028.8 1041.5 1054.3" y="276.0" font-size="22" style="fill:#3ecf8e">-t UTF-8</text></g></g></svg><div class="why w14 r" style="--d:30.0s"><span>ここがポイント</span>「今のシェルだけ」は <code>export LANG=</code>、「システム全体」は <code>localectl</code>。<b class="o">範囲の言葉で見分ける</b>。</div>
+  </section>
+
+  <!-- 15 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">1.08 T7 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">まとめ：言語・文字コード・地域の設定</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#4da3ff"><i>1</i><span>ロケール＝言語_地域.文字コード（<code>ja_JP.UTF-8</code>）</span></div><div class="sm r" style="--d:3.2s;--c:#ff9900"><i>2</i><span>優先順位は <code>LC_ALL</code> ＞ 個別の <code>LC_*</code> ＞ <code>LANG</code></span></div><div class="sm r" style="--d:5.4s;--c:#3ecf8e"><i>3</i><span><code>locale</code> で確認、<code>locale -a</code> で一覧</span></div><div class="sm r" style="--d:7.6s;--c:#b78cff"><i>4</i><span><code>export LANG=</code> は今のシェルだけ。恒久設定は <code>localectl</code>（<code>/etc/locale.conf</code>）</span></div><div class="sm r" style="--d:9.8s;--c:#ff5d5d"><i>5</i><span>文字化けは文字コードの食い違い。<code>iconv -f 元 -t 先</code> で変換</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：1.08 T7</small>ローカライゼーションと国際化</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>1.09 重要なシステムサービス</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：LinuC_102_1.08_システム管理.md T7</p>
+  </section>
+
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- 等角図の部品：壁の面に貼る四角（表札・窓・扉） ---------- */
+  function faceL(o,par,Y,x0,x1,z0,z1,f,s){ return mk('polygon',{points:o.pts([[x0,Y,z0],[x1,Y,z0],[x1,Y,z1],[x0,Y,z1]]),fill:f,stroke:s||'none','stroke-width':2},par); }
+  function faceR(o,par,X,y0,y1,z0,z1,f,s){ return mk('polygon',{points:o.pts([[X,y0,z0],[X,y1,z0],[X,y1,z1],[X,y0,z1]]),fill:f,stroke:s||'none','stroke-width':2},par); }
+  /* ---------- この回（LinuC 1.08 T7）の部品 ---------- */
+  var mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d,op){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)'+(op?';opacity:0':'')+'}'+(op?'25%{opacity:1}':'')+'to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1.8)+'s ease-in-out '+t+'s both}'); return g; }
+  /* ---------- スライド3：設定パックの箱が開き、3つの設定が出てくる ---------- */
+  function build3(svg){
+    var o=new Iso(0,0,1,1), B=180, h=B/2, H=104, UP=58, F=212, SP=152, W=108, IH=58, g, b, c, top=o.p(0,0,H);
+    g=lv(svg,'bx',.6); o.box(g,{x:-h,y:-h,z:0,w:B,d:B,h:H,col:solidCol('#6f8fb8'),edge:'#dbe6f3',ew:3});
+    mk('polygon',{points:o.pts([[-h+12,-h+12,H],[h-12,-h+12,H],[h-12,h-12,H],[-h+12,h-12,H]]),fill:'#0d1826',stroke:'#9fb0c6','stroke-width':1.5},g);
+    b=mk('g',{},g); o.box(b,{x:-h-4,y:-h-4,z:H+UP,w:B+8,d:B+8,h:14,col:solidCol('#8fb0dc'),edge:'#eef3f9',ew:3}); mv(svg,b,0,UP,4,1.4);
+    text(b,add(o.p(0,0,H+UP+14),0,9),'ロケール',{fs:26,bold:true,anchor:'middle',fill:'#0f1722'});
+    g=lv(svg,'nm',1.6,OR); c=o.p(h,h,H/2+4); mk('rect',{'class':'hl',x:f1(c[0]-104),y:f1(c[1]-24),width:208,height:48,rx:10,fill:BG,stroke:OR,'stroke-width':2.5},g);
+    text(g,add(c,0,10),'ja_JP.UTF-8',{fs:29,bold:true,anchor:'middle',fill:'#ffd27a',cls:'mn'});
+    [['ja','言語','日本語',BL,'#7dbcff','#dcecff'],['JP','地域','日本',GR,'#5fdba6','#d9f8e9'],['UTF-8','文字コード','文字の表し方の規格',PU,'#c3a4ff','#efe6ff']].forEach(function(r,k){
+      var x=(k-1)*SP+F, y=-(k-1)*SP+F, t=6.4+k*3.4, q=o.p(x,y,IH); g=lv(svg,'it'+k,t,r[3]); b=mk('g',{},g);
+      o.box(b,{x:x-W/2,y:y-W/2,z:0,w:W,d:W,h:IH,col:solidCol(r[4]),edge:r[5],hl:true}); text(b,add(q,0,11),r[0],{fs:32,bold:true,anchor:'middle',fill:'#0f1722',cls:'mn'});
+      mv(svg,b,top[0]-q[0],top[1]-q[1]-20,t,1.7,true);
+      var p=o.p(x,y,0), L=lv(svg,'lb'+k,t+1.8,r[3]); text(L,add(p,0,W/2+34),r[1],{fs:27,bold:true,anchor:'middle',fill:r[4]}); text(L,add(p,0,W/2+64),r[2],{fs:23,bold:true,anchor:'middle'}); });
+  }
+  var g3=document.getElementById('g3'); build3(g3); fitView([g3],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
