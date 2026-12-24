@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>オープンソースの文化とコミュニティ：OSS と無料の違い・GPL／LGPL／MIT・コピーレフト・デュアルライセンス・コミュニティ開発（LinuC 1.11）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（1.11 オープンソースの文化）の部品 =====
+     色：GPL＝赤、LGPL＝黄橙、MIT・Apache・BSD＝緑、AGPL＝紫、商用・会社＝青 */
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw 1.4s ease-in-out var(--a) both}
+  .slide.active .fsv .ff{animation:ff 1.2s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .fsv .flip{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .flip{animation:flip 2.2s ease-in-out var(--a) both}
+  @keyframes flip{0%{transform:translateX(-640px) scaleX(-1);opacity:0}15%{opacity:1}60%{transform:translateX(-60px) scaleX(-1)}100%{transform:none;opacity:1}}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  .dv{display:flex;gap:12px;margin-top:44px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  /* 表（用語・3段階） */
+  table.t7 td,table.t7 th{padding:8px 16px;vertical-align:middle;font-size:22px}
+  table.t7 th{color:var(--sub);font-size:20px;padding:5px 16px}
+  table.t7 td:first-child{width:280px;color:var(--c)}
+  table.t12{table-layout:fixed}
+  table.t12 td,table.t12 th{padding:8px 16px;vertical-align:middle;font-size:23px;font-weight:700}
+  table.t12 td{height:72px} table.t12 th{height:78px;border-top:5px solid var(--c);color:var(--c);font-size:25px}
+  table.t12 th small{display:block;font-size:19px;color:var(--text)}
+  table.t12 th:first-child{border-top-color:transparent}
+  table.t12 td:first-child{width:220px;font-size:21px;color:var(--text);white-space:normal}
+  table.t12 td small{display:block;font-size:19px;color:var(--sub);font-weight:700}
+  .cr{color:#ff8a8a} .cy{color:#ffb84d} .cg{color:var(--green)}
+  .sum14{gap:9px} .sm{font-size:22px;padding:8px 18px} .sm i{width:36px;height:36px}
+  .fin{margin-top:16px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:12px 24px;font-size:26px;font-weight:700;text-align:center;color:var(--green)}
+  .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1（102試験）｜ 1.11</div>
+    <h1 class="r" style="--d:.3s;font-size:56px">オープンソースの文化とコミュニティ</h1>
+    <p class="r" style="--d:.9s">レシピを公開し、みんなで育てる</p>
+    <div class="chips" style="max-width:1080px;margin-top:32px">
+      <div class="r" style="--d:1.5s">閲覧・改変・再配布</div><div class="r" style="--d:1.9s">無料と自由は別軸</div><div class="r" style="--d:2.2s">FSF と OSI</div><div class="r" style="--d:2.5s">GPL＝コピーレフト</div><div class="r" style="--d:2.9s">LGPL</div><div class="r" style="--d:3.2s">MIT／Apache／BSD</div><div class="r" style="--d:3.6s">配布したときに発動</div><div class="r" style="--d:3.9s">デュアルライセンス</div><div class="r" style="--d:4.3s">Issue とプルリクエスト</div>
+    </div>
+    <p class="src r" style="--d:5.4s">対応：LinuC_102_1.11_オープンソース文化.md</p>
+  </section>
+
+  <!-- 2 レシピを公開する -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.11 ｜ 基礎知識</div>
+        <h1 class="r" style="--d:.3s">オープンソース＝<br>レシピを公開する</h1>
+        <ul class="terms"><li class="r" style="--d:2.0s;--c:#9fb0c6"><b>クローズドソース</b><em>秘伝のレシピは金庫の中</em></li><li class="r" style="--d:10.0s;--c:#3ecf8e"><b>オープンソース（OSS）</b><em>ソースコード（レシピ）を公開。<br>誰でも「閲覧」「改変」「再配布」できる</em></li></ul>
+        <div class="why r" style="--d:27.0s"><span>ここがポイント</span>OSS＝ソースコードが公開され、<b class="o">誰でも閲覧・改変・再配布できる</b>ソフトウェア。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="2つの厨房。左のクローズドソースはレシピが金庫の中。右のオープンソースは壁にレシピが貼られ、客が読み、書き足し、写しを持ち帰る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 2つの軸 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.11 T1 ｜ Step 2 別軸</div>
+    <h1 class="r h1s" style="--d:.3s">「無料」と「自由」は別の軸</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 388" height="388" xmlns="http://www.w3.org/2000/svg" aria-label="横軸は無料か有料か、縦軸はコードが自由か非公開か。Rocky Linux は無料で自由、RHEL は有料で自由、無料アプリは無料で非公開、多くの市販ソフトは有料で非公開"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.40s"><text x="676.0" y="20.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">お金がかかるか</text><path d="M220,13 H580" fill="none" stroke="#ff9900" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M772,13 H1134" fill="none" stroke="#ff9900" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a3o)"/></g><g class="ap" style="--a:2.00s"><text x="435.0" y="51.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff9900">無料</text></g><g class="ap" style="--a:2.40s"><text x="917.0" y="51.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff9900">有料</text></g><g class="ap" style="--a:4.00s"><text x="0.0" y="186.0" font-size="20" font-weight="700" style="fill:#3ecf8e">コードを自由に</text><text x="0.0" y="213.0" font-size="20" font-weight="700" style="fill:#3ecf8e">扱えるか</text></g><g class="ap" style="--a:4.60s"><text x="0.0" y="106.0" font-size="30" font-weight="700" style="fill:#3ecf8e">自由</text><text x="0.0" y="138.0" font-size="20" font-weight="700" style="fill:#3ecf8e">公開・改変可</text></g><g class="ap" style="--a:5.20s"><text x="0.0" y="310.0" font-size="30" font-weight="700" style="fill:#9fb0c6">非公開</text><text x="0.0" y="342.0" font-size="20" font-weight="700" style="fill:#9fb0c6">見られない</text></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:1.00s" pathLength="1" d="M182,378 V70" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a3g)"/></g><g class="ap" style="--a:2.60s"><rect x="200.0" y="62.0" width="470.0" height="156.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/></g><g class="drop" style="--a:8.00s"><g><rect x="222" y="80" width="94" height="120" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M223,111 h92 v-22 a8,8 0 0 0 -8,-8 h-76 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="269.0" y="103.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">コード</text><path d="M236,128 h66" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M236,145 h66" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M236,162 h40.92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M236,179 h66" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><text x="338.0" y="132.0" font-size="25" font-weight="700">Rocky Linux</text><text x="338.0" y="168.0" font-size="20" font-weight="700" style="fill:#3ecf8e">無料 ・ 自由</text></g></g><g class="ap" style="--a:3.00s"><rect x="682.0" y="62.0" width="470.0" height="156.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/></g><g class="drop" style="--a:13.00s"><g><rect x="704" y="80" width="94" height="120" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M705,111 h92 v-22 a8,8 0 0 0 -8,-8 h-76 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="751.0" y="103.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">コード</text><path d="M718,128 h66" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M718,145 h66" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M718,162 h40.92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M718,179 h66" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><text x="820.0" y="132.0" font-size="28" font-weight="700">RHEL</text><text x="820.0" y="168.0" font-size="20" font-weight="700" style="fill:#3ecf8e">有料 ・ 自由</text></g></g><g class="ap" style="--a:3.40s"><rect x="200.0" y="230.0" width="470.0" height="156.0" rx="14" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2"/></g><g class="drop" style="--a:18.00s"><g><rect x="222" y="248" width="94" height="120" rx="8" fill="#26344a" stroke="#8fa3bd" stroke-width="2.5"/><path d="M223,279 h92 v-22 a8,8 0 0 0 -8,-8 h-76 a8,8 0 0 0 -8,8 z" fill="#46587a"/><text x="269.0" y="271.0" font-size="18" font-weight="700" text-anchor="middle">コード</text><path d="M256.0,321.0 v-11.7 a13.0,13.0 0 0 1 26.0,0 v11.7" fill="none" stroke="#ffd27a" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round" /><rect x="248.2" y="321.0" width="41.6" height="31.2" rx="5.2" fill="#ffd27a"/><circle cx="269.0" cy="335.3" r="5.2" fill="#1b2433"/><text x="338.0" y="300.0" font-size="25" font-weight="700">無料アプリ・無料体験版</text><text x="338.0" y="336.0" font-size="20" font-weight="700" style="fill:#9fb0c6">無料 ・ 非公開</text></g></g><g class="ap" style="--a:3.80s"><rect x="682.0" y="230.0" width="470.0" height="156.0" rx="14" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2"/></g><g class="drop" style="--a:23.00s"><g><rect x="704" y="248" width="94" height="120" rx="8" fill="#26344a" stroke="#8fa3bd" stroke-width="2.5"/><path d="M705,279 h92 v-22 a8,8 0 0 0 -8,-8 h-76 a8,8 0 0 0 -8,8 z" fill="#46587a"/><text x="751.0" y="271.0" font-size="18" font-weight="700" text-anchor="middle">コード</text><path d="M738.0,321.0 v-11.7 a13.0,13.0 0 0 1 26.0,0 v11.7" fill="none" stroke="#ffd27a" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round" /><rect x="730.2" y="321.0" width="41.6" height="31.2" rx="5.2" fill="#ffd27a"/><circle cx="751.0" cy="335.3" r="5.2" fill="#1b2433"/><text x="820.0" y="300.0" font-size="28" font-weight="700">多くの市販ソフト</text><text x="820.0" y="336.0" font-size="20" font-weight="700" style="fill:#9fb0c6">有料 ・ 非公開</text></g></g></svg><div class="why w14 r ln1" style="--d:30.0s"><span>試験の鉄則</span><b class="o">オープンソース＝タダ、ではない</b>。お金と自由は分けて考える。</div>
+  </section>
+
+  <!-- 4 2つの言葉 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.11 T1 ｜ Step 2 言葉の違い</div>
+    <h1 class="r h1s" style="--d:.3s">フリーソフトウェアとオープンソース</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 148" height="148" xmlns="http://www.w3.org/2000/svg" aria-label="フリーソフトウェアはFSFが提唱した自由の軸の言葉。オープンソースはOSIが提唱した実務的な言い方。フリー（無料）はお金の軸で別の話"><g class="ap" style="--a:1.40s"><rect x="0.0" y="0.0" width="440.0" height="146.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="22.0" y="42.0" font-size="28" font-weight="700" style="fill:#3ecf8e">フリーソフトウェア</text><text x="22.0" y="82.0" font-size="22" font-weight="700">「自由」の軸の、思想的な言葉</text><text x="22.0" y="118.0" font-size="22" font-weight="700">FSF が提唱</text></g><g class="ap" style="--a:7.00s"><rect x="458.0" y="0.0" width="420.0" height="146.0" rx="14" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="480.0" y="42.0" font-size="28" font-weight="700" style="fill:#ff9900">オープンソース</text><text x="480.0" y="82.0" font-size="22" font-weight="700">実務的・ビジネス的な言い方</text><text x="480.0" y="118.0" font-size="22" font-weight="700">OSI が提唱</text></g><g class="ap" style="--a:12.60s"><rect x="896.0" y="14.0" width="256.0" height="118.0" rx="14" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5" stroke-dasharray="7 6"/><text x="916.0" y="54.0" font-size="24" font-weight="700" style="fill:#9fb0c6">フリー（無料）</text><text x="916.0" y="88.0" font-size="20" font-weight="700">お金の軸</text><text x="916.0" y="116.0" font-size="20" font-weight="700">＝別の話</text></g></svg><table class="t7 r" style="--d:16.4s;margin-top:10px"><tr class="r" style="--d:17s"><th>用語</th><th>何の軸か</th><th>具体例</th></tr><tr class="r" style="--d:18.0s;--c:#3ecf8e"><td>フリーソフトウェア</td><td>コードを改変・再配布する「自由」があるか</td><td>GNU/Linux の思想的背景</td></tr><tr class="r" style="--d:20.4s;--c:#ff9900"><td>オープンソース</td><td>コードが公開され、改変・再配布できるか</td><td>Linux、Apache など</td></tr><tr class="r" style="--d:22.8s;--c:#9fb0c6"><td>フリー（無料）</td><td>お金がかかるか</td><td>無料アプリ、無料体験版など</td></tr></table><div class="why w14 r ln1" style="--d:27.0s"><span>ここがポイント</span>フリーソフトウェアの「フリー」は、無料ではなく<b class="o">自由（Freedom）</b>の意味。</div>
+  </section>
+
+  <!-- 5 なぜRHELは有料か -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.11 T1 ｜ Step 3 RHEL と Rocky Linux</div>
+    <h1 class="r h1s" style="--d:.3s">OSS なのに、なぜ RHEL は有料か</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="1つのソースコードから、Red Hat社の組み立てと長期試験を経て有償のRHELが、有志の手で無償のRocky Linuxができる。RHELの課金対象はサポート窓口、長期のセキュリティ更新、動作保証、認定"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="6" y="56" width="140" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M7,87 h138 v-22 a8,8 0 0 0 -8,-8 h-122 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="76.0" y="79.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">ソースコード</text><path d="M20,104 h112" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M20,121 h112" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M20,138 h69.44" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M20,155 h112" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M20,172 h112" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M20,189 h69.44" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:1.80s"><path d="M-4,184 h10 v10 z M156,184 h-10 v10 z" fill="#8e2a2a"/><rect x="-4" y="150" width="160" height="34" rx="3" fill="#ff5d5d"/><path d="M0,154 h152 M0,180 h152" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="76.0" y="173.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#fff">OSSライセンス</text></g><g class="ap" style="--a:2.20s"><text x="76.0" y="234.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">GPL など</text></g><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.60s" pathLength="1" d="M170,120 H186 V62 H206" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a5s)"/></g><g class="ap" style="--a:15.40s"><path class="draw" style="--a:15.40s;animation-duration:0.60s" pathLength="1" d="M170,142 H186 V202 H206" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a5s)"/></g><g class="ap" style="--a:4.00s"><rect x="212.0" y="4.0" width="240.0" height="118.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="332.0" y="57.0" font-size="22" font-weight="700" text-anchor="middle">Red Hat 社が</text><text x="332.0" y="87.0" font-size="22" font-weight="700" text-anchor="middle">組み立て・長期試験</text></g><g class="ap" style="--a:5.40s"><path class="draw" style="--a:5.40s;animation-duration:0.40s" pathLength="1" d="M456,63 H480" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a5s)"/></g><g class="pop" style="--a:5.80s"><rect x="486.0" y="4.0" width="240.0" height="118.0" rx="12" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3"/><text x="606.0" y="61.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ff9900">RHEL</text><text x="606.0" y="91.0" font-size="20" font-weight="700" text-anchor="middle">サブスクリプション</text></g><g class="ap" style="--a:16.00s"><rect x="212.0" y="150.0" width="240.0" height="100.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="332.0" y="194.0" font-size="22" font-weight="700" text-anchor="middle">有志が RHEL と</text><text x="332.0" y="224.0" font-size="22" font-weight="700" text-anchor="middle">互換になるよう作る</text></g><g class="ap" style="--a:17.40s"><path class="draw" style="--a:17.40s;animation-duration:0.40s" pathLength="1" d="M456,200 H480" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a5s)"/></g><g class="pop" style="--a:17.80s"><rect x="486.0" y="150.0" width="240.0" height="100.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text x="606.0" y="198.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Rocky Linux</text><text x="606.0" y="228.0" font-size="20" font-weight="700" text-anchor="middle">無償</text></g><g class="ap" style="--a:7.00s"><text x="746.0" y="26.0" font-size="20" font-weight="700" style="fill:#ff9900">課金対象</text></g><g class="pop" style="--a:8.00s"><rect x="746.0" y="38.0" width="152.0" height="38.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><text x="822.0" y="64.0" font-size="20" font-weight="700" text-anchor="middle">サポート窓口</text></g><g class="pop" style="--a:9.40s"><rect x="908.0" y="38.0" width="244.0" height="38.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><text x="1030.0" y="64.0" font-size="20" font-weight="700" text-anchor="middle">長期のセキュリティ更新</text></g><g class="pop" style="--a:10.80s"><rect x="746.0" y="82.0" width="152.0" height="38.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><text x="822.0" y="108.0" font-size="20" font-weight="700" text-anchor="middle">動作保証</text></g><g class="pop" style="--a:12.20s"><rect x="908.0" y="82.0" width="244.0" height="38.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><text x="1030.0" y="108.0" font-size="20" font-weight="700" text-anchor="middle">認定</text></g><g class="ap" style="--a:19.40s"><rect x="746.0" y="150.0" width="406.0" height="100.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/><text x="949.0" y="194.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">サポート窓口や</text><text x="949.0" y="224.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">動作保証は付かない</text></g><g class="ap" style="--a:24.00s"><rect x="0.0" y="270.0" width="1152.0" height="62.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="2.5"/><text x="20.0" y="310.0" font-size="24" font-weight="700">禁じているのは「お金を取ること」ではなく</text><text x="418.0" y="310.0" font-size="28" font-weight="700" style="fill:#ffb84d">「受け取った人の自由を奪うこと」</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>試験の鉄則</span>OSS かどうかを決めるのは<b class="o">価格ではなくライセンス条件</b>（公開され、改変・再配布が認められているか）。</div>
+  </section>
+
+  <!-- 6 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">1.11 ｜ T2</div>
+    <h1 class="r" style="--d:.3s;font-size:64px">T2 オープンソースライセンス</h1>
+    <p class="r" style="--d:.9s">レシピに付ける「扱い方のルール」</p>
+    <div class="dv r" style="--d:1.6s"><div>T1 OSS とは</div><div class="on">T2 ライセンス</div><div>T3 コミュニティ</div><div>T4 プロジェクト例</div></div>
+  </section>
+
+  <!-- 7 なぜ必要か -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.11 T2 ｜ Step 1 なぜライセンスが必要か</div>
+    <h1 class="r h1s" style="--d:.3s">なぜライセンスが必要か</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="公開されたレシピを誰かが改良し、自分の金庫にしまって独占すると、後の利用者から自由が失われる。そこでGNUプロジェクトからGPLが生まれた"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="10" y="22" width="120" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M11,53 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="70.0" y="45.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">レシピ</text><path d="M24,70 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,87 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,104 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,121 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,138 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,155 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><text x="70.0" y="200.0" font-size="18" font-weight="700" text-anchor="middle">公開されたレシピ</text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.50s" pathLength="1" d="M150,96 H226" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a7s)"/></g><g class="ap" style="--a:3.00s"><text x="188.0" y="82.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">改良</text></g><g class="ap" style="--a:3.30s"><g class="ff" style="--a:3.60s;--dx:-230px;--dy:0px"><rect x="240" y="22" width="120" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M241,53 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="300.0" y="45.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改良版</text><path d="M254,70 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M254,87 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M254,104 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M254,121 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M254.0,140.0 q6.3,9 12.7,0 q6.3,-9 12.7,0 q6.3,9 12.7,0 q6.3,-9 12.7,0 q6.3,9 12.7,0 q6.3,-9 12.7,0" fill="none" stroke="#e06a00" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M254.0,157.0 q6.3,9 12.7,0 q6.3,-9 12.7,0 q6.3,9 12.7,0 q6.3,-9 12.7,0" fill="none" stroke="#e06a00" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /><g transform="translate(346.0,162.0) scale(1) rotate(40)"><rect x="-6" y="-46" width="12" height="36" fill="#ff9900" stroke="#5a3600" stroke-width="1.5"/><path d="M-6,-10 L0,3 L6,-10 z" fill="#f4d9a8" stroke="#5a3600" stroke-width="1.5"/><rect x="-6" y="-53" width="12" height="8" fill="#ff8a8a" stroke="#5a3600" stroke-width="1.5"/></g></g></g><g class="ap" style="--a:4.60s"><text x="300.0" y="200.0" font-size="18" font-weight="700" text-anchor="middle">誰かが改良</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.50s" pathLength="1" d="M382,96 H456" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a7r)"/></g><g class="ap" style="--a:7.00s"><rect x="468.0" y="8.0" width="196.0" height="168.0" rx="14" fill="#1b2636" stroke="#8fa3bd" stroke-width="4"/><circle cx="640" cy="92" r="12" fill="none" stroke="#8fa3bd" stroke-width="4"/></g><g class="ap" style="--a:7.50s"><g class="ff" style="--a:7.80s;--dx:-254px;--dy:0px"><rect x="494" y="22" width="120" height="140" rx="8" fill="#26344a" stroke="#8fa3bd" stroke-width="2.5"/><path d="M495,53 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#46587a"/><text x="554.0" y="45.0" font-size="18" font-weight="700" text-anchor="middle">改良版</text><path d="M541.0,105.0 v-11.7 a13.0,13.0 0 0 1 26.0,0 v11.7" fill="none" stroke="#ffd27a" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round" /><rect x="533.2" y="105.0" width="41.6" height="31.2" rx="5.2" fill="#ffd27a"/><circle cx="554.0" cy="119.3" r="5.2" fill="#1b2433"/></g></g><g class="ap" style="--a:9.00s"><text x="566.0" y="200.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">自分の金庫へ＝独占</text></g><g class="ap" style="--a:11.00s"><path class="draw" style="--a:11.00s;animation-duration:0.50s" pathLength="1" d="M682,96 H752" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a7r)"/></g><g class="pop" style="--a:11.60s"><circle cx="716" cy="60" r="18" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M708.8,52.8 l14.4,14.4 M723.2,52.8 l-14.4,14.4" fill="none" stroke="#ff8a8a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:12.00s"><g transform="translate(806,150) scale(1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><g transform="translate(866,150) scale(1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><g transform="translate(926,150) scale(1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><text x="866.0" y="200.0" font-size="18" font-weight="700" text-anchor="middle">後の利用者</text></g><g class="ap" style="--a:13.40s"><text x="976.0" y="86.0" font-size="24" font-weight="700" style="fill:#ff8a8a">読めない</text><text x="976.0" y="122.0" font-size="24" font-weight="700" style="fill:#ff8a8a">改変できない</text><text x="976.0" y="160.0" font-size="21" font-weight="700">→ 自由が失われる</text></g><g class="ap" style="--a:17.00s"><rect x="0.0" y="226.0" width="1152.0" height="2.0" rx="10" fill="#2c3d55" stroke="#9fb0c6" stroke-width="0"/></g><g class="ap" style="--a:18.00s"><rect x="0.0" y="244.0" width="372.0" height="100.0" rx="12" fill="none" stroke="#4da3ff" stroke-width="2.5"/><text x="18.0" y="280.0" font-size="24" font-weight="700" style="fill:#7dbcff">GNU プロジェクト（1983年〜）</text><text x="18.0" y="318.0" font-size="20" font-weight="700">リチャード・ストールマンが開始</text></g><g class="ap" style="--a:20.00s"><path class="draw" style="--a:20.00s;animation-duration:0.40s" pathLength="1" d="M376,294 H404" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a7s)"/></g><g class="ap" style="--a:20.60s"><rect x="410.0" y="244.0" width="340.0" height="100.0" rx="12" fill="none" stroke="#ff8a8a" stroke-width="2.5"/><text x="428.0" y="280.0" font-size="24" font-weight="700" style="fill:#ff8a8a">GPL が誕生</text><text x="428.0" y="318.0" font-size="20" font-weight="700">GNU General Public License</text></g><g class="ap" style="--a:23.00s"><path class="draw" style="--a:23.00s;animation-duration:0.40s" pathLength="1" d="M754,294 H782" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a7s)"/></g><g class="ap" style="--a:23.60s"><rect x="788.0" y="244.0" width="364.0" height="100.0" rx="12" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="806.0" y="280.0" font-size="24" font-weight="700" style="fill:#ffb84d">自由を守るために</text><text x="806.0" y="318.0" font-size="20" font-weight="700">あえて「義務」を課すという発想</text></g></svg><div class="why w14 r" style="--d:27.0s"><span>ここがポイント</span>「どこまで自由に扱っていいか」という<b class="o">ルールを明文化したもの</b>が、オープンソースライセンス。</div>
+  </section>
+
+  <!-- 8 コピーレフト -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.11 T2 ｜ Step 1 言葉の成り立ち</div>
+    <h1 class="r h1s" style="--d:.3s">コピーレフト＝著作権を逆手に取る</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 328" height="328" xmlns="http://www.w3.org/2000/svg" aria-label="copyright は勝手に配るなと制限する仕組み。それを裏返した copyleft は、著作権の力で自由な状態を維持せよと義務づける"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a8y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="512.0" height="324.0" rx="16" fill="none" stroke="#7dbcff" stroke-width="3"/><circle cx="84" cy="84" r="46" fill="none" stroke="#7dbcff" stroke-width="7"/><path d="M100.56,67.44 A23,23 0 1 0 100.56,100.56" fill="none" stroke="#7dbcff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" /><text x="156.0" y="82.0" font-size="44" font-weight="700" style="fill:#7dbcff">copyright</text><text x="156.0" y="120.0" font-size="22" font-weight="700">著作権＝コピーライト</text><rect x="24.0" y="156.0" width="464.0" height="2.0" rx="10" fill="#7dbcff" stroke="#7dbcff" stroke-width="0"/><text x="256.0" y="212.0" font-size="26" font-weight="700" text-anchor="middle">「勝手に配るな」と</text><g><rect x="96.0" y="262.0" width="320.0" height="44.0" rx="10" fill="none" stroke="#7dbcff" stroke-width="2.5"/><text x="256.0" y="292.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">制限する</text></g></g><g class="ap" style="--a:6.00s"><path d="M530,162 H620" fill="none" stroke="#ff9900" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a8o)"/><text x="576.0" y="140.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">逆手に</text><text x="576.0" y="196.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">取る</text></g><g class="flip" style="--a:7s;opacity:0"><rect x="640.0" y="0.0" width="512.0" height="324.0" rx="16" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3"/><circle cx="724" cy="84" r="46" fill="none" stroke="#ff5d5d" stroke-width="7"/><path d="M707.44,67.44 A23,23 0 1 1 707.44,100.56" fill="none" stroke="#ff5d5d" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" /><text x="796.0" y="82.0" font-size="44" font-weight="700" style="fill:#ff8a8a">copyleft</text><text x="796.0" y="120.0" font-size="22" font-weight="700">コピーレフト</text><rect x="664.0" y="156.0" width="464.0" height="2.0" rx="10" fill="#ff5d5d" stroke="#ff5d5d" stroke-width="0"/><text x="896.0" y="196.0" font-size="26" font-weight="700" text-anchor="middle">著作権の力で</text><text x="896.0" y="234.0" font-size="26" font-weight="700" text-anchor="middle">「自由な状態を維持せよ」と</text><g><rect x="736.0" y="262.0" width="320.0" height="44.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="896.0" y="292.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">義務づける</text></g></g></svg><div class="why w14 r" style="--d:17.0s"><span>ここがポイント</span>copyright をもじった造語。<b class="o">自由を守るために義務を課す</b>のがコピーレフト。</div>
+  </section>
+
+  <!-- 9 GPL -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.11 T2 ｜ Step 2 GPL</div>
+    <h1 class="r h1s" style="--d:.3s">GPL：同じルールを引き継ぐ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 378" height="378" xmlns="http://www.w3.org/2000/svg" aria-label="GPLのレシピを改良して配ると、改良版にも同じGPLのリボンが付く。非公開にはできない。GPLの部品を自社ソフトに組み込むと、リボンが全体に巻きつき、利用側のソフト全体もGPLで公開する"><defs><marker id="a9s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a9o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a9b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a9p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a9r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a9y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="560.0" height="376.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="20.0" y="34.0" font-size="24" font-weight="700" style="fill:#ff8a8a">① 改良して配る</text></g><g class="ap" style="--a:1.40s"><rect x="30" y="56" width="128" height="160" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M31,87 h126 v-22 a8,8 0 0 0 -8,-8 h-110 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="94.0" y="79.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">レシピ</text><path d="M44,104 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M44,121 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M44,138 h62" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M44,155 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M44,172 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M44,189 h62" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M20,188 h10 v10 z M168,188 h-10 v10 z" fill="#8e2a2a"/><rect x="20" y="154" width="148" height="34" rx="3" fill="#ff5d5d"/><path d="M24,158 h140 M24,184 h140" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="94.0" y="178.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.50s" pathLength="1" d="M180,134 H244" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a9s)"/></g><g class="ap" style="--a:4.00s"><text x="210.0" y="120.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">改良</text></g><g class="ap" style="--a:4.50s"><g class="ff" style="--a:4.80s;--dx:-232px;--dy:0px"><rect x="262" y="56" width="128" height="160" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M263,87 h126 v-22 a8,8 0 0 0 -8,-8 h-110 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="326.0" y="79.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改良版</text><path d="M276,104 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M276,121 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M276,138 h62" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M276,155 h100" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M276.0,174.0 q7.0,9 14.0,0 q7.0,-9 14.0,0 q7.0,9 14.0,0 q7.0,-9 14.0,0 q7.0,9 14.0,0 q7.0,-9 14.0,0" fill="none" stroke="#e06a00" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M276.0,191.0 q7.0,9 14.0,0 q7.0,-9 14.0,0 q7.0,9 14.0,0 q7.0,-9 14.0,0" fill="none" stroke="#e06a00" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /><g transform="translate(376.0,206.0) scale(1) rotate(40)"><rect x="-6" y="-46" width="12" height="36" fill="#ff9900" stroke="#5a3600" stroke-width="1.5"/><path d="M-6,-10 L0,3 L6,-10 z" fill="#f4d9a8" stroke="#5a3600" stroke-width="1.5"/><rect x="-6" y="-53" width="12" height="8" fill="#ff8a8a" stroke="#5a3600" stroke-width="1.5"/></g></g></g><g class="pop" style="--a:7.40s"><path d="M252,188 h10 v10 z M400,188 h-10 v10 z" fill="#8e2a2a"/><rect x="252" y="154" width="148" height="34" rx="3" fill="#ff5d5d"/><path d="M256,158 h140 M256,184 h140" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="326.0" y="178.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g><g class="ap" style="--a:8.40s"><text x="426.0" y="98.0" font-size="22" font-weight="700" style="fill:#ff8a8a">同じリボンを</text><text x="426.0" y="128.0" font-size="22" font-weight="700" style="fill:#ff8a8a">引き継ぐ</text><text x="426.0" y="166.0" font-size="20" font-weight="700">ソース公開・</text><text x="426.0" y="194.0" font-size="20" font-weight="700">改変自由</text></g><g class="ap" style="--a:12.00s"><rect x="20.0" y="240.0" width="520.0" height="120.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><rect x="40" y="252" width="76" height="96" rx="8" fill="#26344a" stroke="#8fa3bd" stroke-width="2.5"/><path d="M41,283 h74 v-22 a8,8 0 0 0 -8,-8 h-58 a8,8 0 0 0 -8,8 z" fill="#46587a"/><text x="78.0" y="275.0" font-size="18" font-weight="700" text-anchor="middle">改良版</text><path d="M67.7,313.0 v-9.3 a10.3,10.3 0 0 1 20.7,0 v9.3" fill="none" stroke="#ffd27a" stroke-width="4.13333" stroke-linejoin="round" stroke-linecap="round" /><rect x="61.5" y="313.0" width="33.1" height="24.8" rx="4.1" fill="#ffd27a"/><circle cx="78.0" cy="324.4" r="4.1" fill="#1b2433"/><text x="142.0" y="292.0" font-size="26" font-weight="700">非公開にして配る</text><text x="142.0" y="332.0" font-size="21" font-weight="700" style="fill:#ff8a8a">独占することはできない</text></g><g class="pop" style="--a:13.20s"><circle cx="490" cy="300" r="30" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M478,288 l24,24 M502,288 l-24,24" fill="none" stroke="#ff8a8a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:17.00s"><rect x="580.0" y="0.0" width="572.0" height="376.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="600.0" y="34.0" font-size="24" font-weight="700" style="fill:#ff8a8a">② 別のソフトに組み込む</text></g><g class="ap" style="--a:18.00s"><rect x="600.0" y="104.0" width="112.0" height="112.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-dasharray="7 6"/><text x="656.0" y="166.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">部品</text></g><g class="ap" style="--a:20.00s"><path class="draw" style="--a:20.00s;animation-duration:0.30s" pathLength="1" d="M724,160 H742" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a9s)"/></g><g class="ap" style="--a:18.00s"><rect x="748.0" y="54.0" width="388.0" height="220.0" rx="12" fill="#1a2b44" stroke="#4da3ff" stroke-width="3"/><text x="764.0" y="84.0" font-size="22" font-weight="700" style="fill:#7dbcff">自社ソフト</text></g><g class="ap" style="--a:18.60s"><rect x="906.0" y="70.0" width="210.0" height="34.0" rx="6" fill="#24405f" stroke="#4da3ff" stroke-width="1.5"/><text x="1011.0" y="94.0" font-size="20" font-weight="700" text-anchor="middle">自社コード</text></g><g class="ap" style="--a:18.90s"><rect x="906.0" y="112.0" width="210.0" height="34.0" rx="6" fill="#24405f" stroke="#4da3ff" stroke-width="1.5"/><text x="1011.0" y="136.0" font-size="20" font-weight="700" text-anchor="middle">自社コード</text></g><g class="ap" style="--a:19.20s"><rect x="906.0" y="154.0" width="210.0" height="34.0" rx="6" fill="#24405f" stroke="#4da3ff" stroke-width="1.5"/><text x="1011.0" y="178.0" font-size="20" font-weight="700" text-anchor="middle">自社コード</text></g><g class="ap" style="--a:18.00s"><g class="ff" style="--a:20.40s;--dx:-166px;--dy:0px"><rect x="766" y="104" width="112" height="112" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M767,135 h110 v-22 a8,8 0 0 0 -8,-8 h-94 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="822.0" y="127.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">部品</text><path d="M780,152 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M780,169 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M780,186 h52.08" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M756,204 h10 v10 z M888,204 h-10 v10 z" fill="#8e2a2a"/><rect x="756" y="170" width="132" height="34" rx="3" fill="#ff5d5d"/><path d="M760,174 h124 M760,200 h124" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="822.0" y="194.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g></g><g class="ap" style="--a:24.00s"><g class="grx" style="--a:24s"><path d="M738,260 h10 v10 z M1146,260 h-10 v10 z" fill="#8e2a2a"/><rect x="738" y="220" width="408" height="40" rx="3" fill="#ff5d5d"/><path d="M742,224 h400 M742,256 h400" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="942.0" y="247.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">GPL ＝ 全体に巻きつく</text></g></g><g class="pop" style="--a:28.00s"><rect x="600.0" y="300.0" width="536.0" height="58.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="868.0" y="338.4" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">利用側のソフト全体も GPL で公開</text></g></svg><div class="why w14 r ln1" style="--d:33.0s"><span>ここがポイント</span>改変・再配布は自由。ただし<b class="o">同じライセンス条件を引き継ぐ義務</b>がある。</div>
+  </section>
+
+  <!-- 10 LGPL -->
+  <section class="slide" data-dur="42">
+    <div class="kicker r">1.11 T2 ｜ Step 3 LGPL</div>
+    <h1 class="r h1s" style="--d:.3s">LGPL：部品だけを縛る</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 378" height="378" xmlns="http://www.w3.org/2000/svg" aria-label="LGPLのライブラリを使ったとき、ライブラリ本体を改変したら改変部分をLGPLで公開する義務がある。自社コードから呼び出しただけなら公開義務はなく、非公開の商用製品でもよい"><defs><marker id="a10s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a10o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a10b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a10g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a10p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a10r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a10y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><text x="0.0" y="24.0" font-size="22" font-weight="700">ライブラリ＝</text><text x="0.0" y="56.0" font-size="22" font-weight="700">単体では動かない「部品」</text></g><g class="ap" style="--a:2.40s"><rect x="386.0" y="0.0" width="380.0" height="56.0" rx="12" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="3"/><text x="576.0" y="37.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ffb84d">LGPL のライブラリを使った</text></g><g class="ap" style="--a:4.00s"><text x="1152.0" y="24.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#9fb0c6">Lesser（より緩い）GPL</text><text x="1152.0" y="56.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#9fb0c6">元は Library GPL</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.70s" pathLength="1" d="M576,58 V76 H280 V94" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a10s)"/></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.70s" pathLength="1" d="M576,58 V76 H872 V94" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a10s)"/></g><g class="ap" style="--a:7.80s"><rect x="0.0" y="100.0" width="560.0" height="276.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="280.0" y="136.0" font-size="24" font-weight="700" text-anchor="middle">ライブラリ本体を改変した</text></g><g class="ap" style="--a:18.80s"><rect x="592.0" y="100.0" width="560.0" height="276.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="872.0" y="136.0" font-size="24" font-weight="700" text-anchor="middle">自社コードから呼び出しただけ</text></g><g class="ap" style="--a:9.00s"><rect x="60" y="156" width="124" height="130" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M61,187 h122 v-22 a8,8 0 0 0 -8,-8 h-106 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="122.0" y="179.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">部品</text><path d="M74,204 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M74,221 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M74,238 h59.52" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M74,255 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M50,266 h10 v10 z M194,266 h-10 v10 z" fill="#8f5a0e"/><rect x="50" y="232" width="144" height="34" rx="3" fill="#ffb84d"/><path d="M54,236 h136 M54,262 h136" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="122.0" y="256.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#1b1206">LGPL</text></g><g class="ap" style="--a:10.40s"><path class="draw" style="--a:10.40s;animation-duration:0.50s" pathLength="1" d="M206,222 H288" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a10s)"/></g><g class="ap" style="--a:10.40s"><text x="246.0" y="208.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">改変</text></g><g class="ap" style="--a:10.90s"><g class="ff" style="--a:11.20s;--dx:-250px;--dy:0px"><rect x="310" y="156" width="124" height="130" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M311,187 h122 v-22 a8,8 0 0 0 -8,-8 h-106 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="372.0" y="179.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改変した部品</text><path d="M324,204 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M324,221 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M324.0,240.0 q6.7,9 13.3,0 q6.7,-9 13.3,0 q6.7,9 13.3,0 q6.7,-9 13.3,0 q6.7,9 13.3,0 q6.7,-9 13.3,0" fill="none" stroke="#e06a00" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M324.0,257.0 q6.7,9 13.3,0 q6.7,-9 13.3,0 q6.7,9 13.3,0 q6.7,-9 13.3,0" fill="none" stroke="#e06a00" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /><g transform="translate(420.0,276.0) scale(1) rotate(40)"><rect x="-6" y="-46" width="12" height="36" fill="#ff9900" stroke="#5a3600" stroke-width="1.5"/><path d="M-6,-10 L0,3 L6,-10 z" fill="#f4d9a8" stroke="#5a3600" stroke-width="1.5"/><rect x="-6" y="-53" width="12" height="8" fill="#ff8a8a" stroke="#5a3600" stroke-width="1.5"/></g></g></g><g class="pop" style="--a:12.40s"><path d="M300,266 h10 v10 z M444,266 h-10 v10 z" fill="#8f5a0e"/><rect x="300" y="232" width="144" height="34" rx="3" fill="#ffb84d"/><path d="M304,236 h136 M304,262 h136" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="372.0" y="256.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#1b1206">LGPL</text></g><g class="pop" style="--a:14.00s"><rect x="24.0" y="306.0" width="512.0" height="54.0" rx="10" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="280.0" y="342.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">改変部分を LGPL で公開する義務</text></g><g class="ap" style="--a:20.00s"><rect x="616.0" y="156.0" width="236.0" height="130.0" rx="12" fill="#1a2b44" stroke="#4da3ff" stroke-width="3"/><text x="632.0" y="186.0" font-size="22" font-weight="700" style="fill:#7dbcff">自社製品</text><path d="M746.0,214.0 v-12.6 a14.0,14.0 0 0 1 28.0,0 v12.6" fill="none" stroke="#ffd27a" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" /><rect x="737.6" y="214.0" width="44.8" height="33.6" rx="5.6" fill="#ffd27a"/><circle cx="760.0" cy="229.4" r="5.6" fill="#1b2433"/><text x="734.0" y="274.0" font-size="20" font-weight="700" text-anchor="middle">非公開のまま</text></g><g class="ap" style="--a:20.60s"><rect x="972" y="156" width="124" height="130" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M973,187 h122 v-22 a8,8 0 0 0 -8,-8 h-106 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="1034.0" y="179.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">部品</text><path d="M986,204 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M986,221 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M986,238 h59.52" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M986,255 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M962,266 h10 v10 z M1106,266 h-10 v10 z" fill="#8f5a0e"/><rect x="962" y="232" width="144" height="34" rx="3" fill="#ffb84d"/><path d="M966,236 h136 M966,262 h136" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="1034.0" y="256.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#1b1206">LGPL</text></g><g class="ap" style="--a:22.00s"><path class="draw" style="--a:22.00s;animation-duration:0.60s" pathLength="1" d="M856,206 H956" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a10b)"/></g><g class="ap" style="--a:22.00s"><text x="906.0" y="192.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">リンク</text></g><circle class="dot" r="7" style="fill:#7dbcff" data-path="862,206 950,206" data-anim="2.00s linear 23.00s infinite"/><g class="pop" style="--a:25.00s"><rect x="616.0" y="306.0" width="512.0" height="54.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="872.0" y="342.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">公開義務なし（商用製品でも OK）</text></g><g class="ap" style="--a:27.00s"><text x="906.0" y="238.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">巻きつかない</text></g></svg><div class="why w14 r ln1" style="--d:33.0s"><span>試験の鉄則</span><b class="o">部品に手を入れたら公開、使っただけなら公開不要</b>。GPL と MIT の中間。</div>
+  </section>
+
+  <!-- 11 パーミッシブ系 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.11 T2 ｜ Step 4 MIT・Apache・BSD</div>
+    <h1 class="r h1s" style="--d:.3s">MIT・Apache・BSD：パーミッシブ系</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="MIT、Apache、BSDのレシピには著作権表示の小さな名札だけが付く。改変後に非公開にしてもよく、商用の非公開ソフトに組み込める。元の著作権表示とライセンス文を残すのが共通の条件"><defs><marker id="a11s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a11o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a11g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a11p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a11r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a11y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="10" y="8" width="124" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M11,39 h122 v-22 a8,8 0 0 0 -8,-8 h-106 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="72.0" y="31.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">レシピ</text><path d="M24,56 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,73 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,90 h59.52" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,107 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,124 h96" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M24,141 h59.52" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M58,127 q-10,-16 -22,-18" fill="none" stroke="#3ecf8e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M46,127 l12,-14 h116 v28 h-116 z" fill="#e9fbf2" stroke="#3ecf8e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="60" cy="127" r="4" fill="#1f6e4b"/><text x="70.0" y="133.5" font-size="18" font-weight="700" style="fill:#14513a">著作権表示</text></g><g class="ap" style="--a:2.00s"><text x="100.0" y="186.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">付くのは名札だけ</text></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.40s" pathLength="1" d="M196,60 H232" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a11s)"/></g><g class="ap" style="--a:9.00s"><path class="draw" style="--a:9.00s;animation-duration:0.50s" pathLength="1" d="M196,60 H214 V146 H232" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a11s)"/></g><g class="ap" style="--a:4.60s"><rect x="242.0" y="4.0" width="470.0" height="84.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><rect x="256" y="10" width="72" height="72" rx="8" fill="#26344a" stroke="#8fa3bd" stroke-width="2.5"/><path d="M257,41 h70 v-22 a8,8 0 0 0 -8,-8 h-54 a8,8 0 0 0 -8,8 z" fill="#46587a"/><text x="292.0" y="33.0" font-size="18" font-weight="700" text-anchor="middle">改良版</text><path d="M285.7,59.0 v-5.7 a6.3,6.3 0 0 1 12.7,0 v5.7" fill="none" stroke="#ffd27a" stroke-width="2.53333" stroke-linejoin="round" stroke-linecap="round" /><rect x="281.9" y="59.0" width="20.3" height="15.2" rx="2.5" fill="#ffd27a"/><circle cx="292.0" cy="66.0" r="2.5" fill="#1b2433"/><text x="350.0" y="40.0" font-size="21" font-weight="700">改変後に</text><text x="350.0" y="70.0" font-size="24" font-weight="700" style="fill:#3ecf8e">非公開にしてもよい</text></g><g class="ap" style="--a:9.60s"><rect x="242.0" y="102.0" width="470.0" height="84.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><rect x="256.0" y="110.0" width="72.0" height="68.0" rx="12" fill="#1a2b44" stroke="#4da3ff" stroke-width="3"/><text x="272.0" y="140.0" font-size="22" font-weight="700" style="fill:#7dbcff"></text><path d="M282.0,142.0 v-9.0 a10.0,10.0 0 0 1 20.0,0 v9.0" fill="none" stroke="#ffd27a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /><rect x="276.0" y="142.0" width="32.0" height="24.0" rx="4.0" fill="#ffd27a"/><circle cx="292.0" cy="153.0" r="4.0" fill="#1b2433"/><text x="350.0" y="138.0" font-size="21" font-weight="700">商用の非公開ソフトに</text><text x="350.0" y="168.0" font-size="24" font-weight="700" style="fill:#3ecf8e">組み込める</text></g><g class="pop" style="--a:14.00s"><rect x="734.0" y="4.0" width="418.0" height="182.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text x="943.0" y="42.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">3つに共通の最低条件</text><text x="943.0" y="84.0" font-size="27" font-weight="700" text-anchor="middle">元の著作権表示と</text><text x="943.0" y="122.0" font-size="27" font-weight="700" text-anchor="middle">ライセンス文を残す</text><text x="943.0" y="168.0" font-size="20" font-weight="700" text-anchor="middle">「誰が作ったか」を消さない</text></g><g class="ap" style="--a:19.00s"><rect x="0.0" y="208.0" width="280.0" height="124.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="20.0" y="246.0" font-size="28" font-weight="700" style="fill:#3ecf8e">MIT</text><text x="20.0" y="282.0" font-size="22" font-weight="700">最も短く単純</text></g><g class="ap" style="--a:23.00s"><rect x="298.0" y="208.0" width="360.0" height="124.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="318.0" y="246.0" font-size="28" font-weight="700" style="fill:#3ecf8e">Apache（2.0）</text><text x="318.0" y="282.0" font-size="22" font-weight="700">特許の扱いを明記</text><text x="318.0" y="316.0" font-size="22" font-weight="700">変更した旨を示す</text></g><g class="ap" style="--a:27.00s"><rect x="676.0" y="208.0" width="476.0" height="124.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="696.0" y="246.0" font-size="28" font-weight="700" style="fill:#3ecf8e">BSD</text><text x="696.0" y="282.0" font-size="21" font-weight="700">2条項版と3条項版がある</text><text x="696.0" y="316.0" font-size="21" font-weight="700">3条項版は名前を無断で宣伝に使わない</text></g></svg><div class="why w14 r" style="--d:32.0s"><span>ここがポイント</span>パーミッシブ＝寛容な。<b class="o">公開は強制しないが、著作権表示は残す</b>。</div>
+  </section>
+
+  <!-- 12 3段階 -->
+  <section class="slide" data-dur="42">
+    <div class="kicker r">1.11 T2 ｜ Step 5 3段階の比較</div>
+    <h1 class="r h1s" style="--d:.3s">3段階で比べる</h1>
+    <svg class="fsv r" style="--d:.6s" viewBox="0 0 1152 44" height="44" xmlns="http://www.w3.org/2000/svg" aria-label="縛りの強さ。左が強く右が緩い"><defs><linearGradient id="gd12"><stop offset="0" stop-color="#ff5d5d"/><stop offset=".5" stop-color="#ffb84d"/><stop offset="1" stop-color="#3ecf8e"/></linearGradient></defs><text x="0.0" y="28.0" font-size="21" font-weight="700">縛りの強さ</text><text x="232.0" y="29.0" font-size="24" font-weight="700" style="fill:#ff8a8a">強</text><g class="ap" style="--a:1.20s"><path class="grx" style="--a:1.4s" d="M270,14 H1090 V26 H270 z" fill="url(#gd12)"/></g><text x="1112.0" y="29.0" font-size="24" font-weight="700" style="fill:#3ecf8e">緩</text><circle class="pop" style="--a:3.0s" cx="376" cy="20" r="13" fill="#0f1722" stroke="#ff5d5d" stroke-width="5"/><circle class="pop" style="--a:12.0s" cx="686" cy="20" r="13" fill="#0f1722" stroke="#ffb84d" stroke-width="5"/><circle class="pop" style="--a:21.0s" cx="997" cy="20" r="13" fill="#0f1722" stroke="#3ecf8e" stroke-width="5"/></svg><table class="t12"><tr><th style="width:220px"></th><th class="r" style="--d:3.0s;--c:#ff5d5d">GPL<small>強いコピーレフト（継承型）</small></th><th class="r" style="--d:12.0s;--c:#ffb84d">LGPL<small>弱いコピーレフト（限定型）</small></th><th class="r" style="--d:21.0s;--c:#3ecf8e">MIT／Apache／BSD<small>パーミッシブ（お任せ型）</small></th></tr><tr><td class="r" style="--d:1.0s">改変後の<br>公開義務</td><td class="r" style="--d:4.6s"><span class="cr">あり</span><small>利用側のソフト全体</small></td><td class="r" style="--d:13.6s"><span class="cy">一部</span><small>ライブラリを改変した部分のみ</small></td><td class="r" style="--d:22.6s"><span class="cg">なし</span></td></tr><tr><td class="r" style="--d:1.4s">非公開の商用ソフト<br>への組み込み</td><td class="r" style="--d:6.6s"><span class="cr">原則不可</span></td><td class="r" style="--d:15.6s"><span class="cy">可能</span><small>リンクして使うだけなら</small></td><td class="r" style="--d:24.6s"><span class="cg">可能</span></td></tr><tr><td class="r" style="--d:1.8s">著作権表示・<br>ライセンス文の保持</td><td class="r" style="--d:8.6s">必要</td><td class="r" style="--d:17.6s">必要</td><td class="r" style="--d:26.6s">必要</td></tr></table><div class="why w14 r ln1" style="--d:32.0s"><span>試験の鉄則</span><b class="o">2択ではなく3段階で</b>覚える。全体に及ぶのが GPL、部品で止まるのが LGPL。</div>
+  </section>
+
+  <!-- 13 配布したとき -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.11 T2 ｜ Step 6 発動する条件</div>
+    <h1 class="r h1s" style="--d:.3s">公開義務が発動するのは、配布したとき</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="GPLのソフトを改変した後、社内のサーバーで使うだけなら公開義務はない。製品に載せて出荷したりダウンロードさせたりして第三者に配布すると、配布を受けた相手にソースコードを提供する義務が発生する"><defs><marker id="a13s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a13o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a13b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a13g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a13p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a13r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a13y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="366.0" y="0.0" width="420.0" height="54.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3"/><text x="576.0" y="36.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">GPL のソフトを改変した</text></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.70s" pathLength="1" d="M576,56 V72 H280 V88" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a13s)"/></g><g class="ap" style="--a:14.00s"><path class="draw" style="--a:14.00s;animation-duration:0.70s" pathLength="1" d="M576,56 V72 H872 V88" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a13s)"/></g><g class="ap" style="--a:4.60s"><rect x="0.0" y="94.0" width="560.0" height="240.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="280.0" y="130.0" font-size="25" font-weight="700" text-anchor="middle">社内のサーバーで使うだけ</text></g><g class="ap" style="--a:14.60s"><rect x="592.0" y="94.0" width="560.0" height="240.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="872.0" y="130.0" font-size="25" font-weight="700" text-anchor="middle">第三者に配布する</text></g><g class="ap" style="--a:5.60s"><rect x="130.0" y="146.0" width="300.0" height="112.0" rx="10" fill="none" stroke="#4da3ff" stroke-width="2.5" stroke-dasharray="8 6"/><rect x="154.0" y="164.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="168" cy="176.5" r="4" fill="#3ecf8e"/><path d="M190,176.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="154.0" y="194.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="168" cy="206.5" r="4" fill="#3ecf8e"/><path d="M190,206.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="154.0" y="224.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="168" cy="236.5" r="4" fill="#3ecf8e"/><path d="M190,236.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="306" y="152" width="96" height="100" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M307,183 h94 v-22 a8,8 0 0 0 -8,-8 h-78 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="354.0" y="175.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改変版</text><path d="M320,200 h68" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M320,217 h68" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M320,234 h42.16" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M296,242 h10 v10 z M412,242 h-10 v10 z" fill="#8e2a2a"/><rect x="296" y="212" width="116" height="30" rx="3" fill="#ff5d5d"/><path d="M300,216 h108 M300,238 h108" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="354.0" y="234.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g><g class="ap" style="--a:7.00s"><text x="446.0" y="208.0" font-size="20" font-weight="700" style="fill:#7dbcff">外に出ない</text></g><g class="ap" style="--a:15.40s"><rect x="616.0" y="146.0" width="150.0" height="112.0" rx="10" fill="none" stroke="#4da3ff" stroke-width="2.5" stroke-dasharray="8 6"/><text x="691.0" y="250.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">自社</text><rect x="645" y="152" width="92" height="74" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M646,183 h90 v-22 a8,8 0 0 0 -8,-8 h-74 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="691.0" y="175.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改変版</text><path d="M659,200 h64" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:15.40s"><g transform="translate(1090,222) scale(1.1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><text x="1090.0" y="250.0" font-size="20" font-weight="700" text-anchor="middle">第三者</text></g><g class="ap" style="--a:17.00s"><path class="draw" style="--a:17.00s;animation-duration:0.70s" pathLength="1" d="M776,186 H884" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a13s)"/></g><g class="ap" style="--a:17.00s"><text x="830.0" y="172.0" font-size="20" font-weight="700" text-anchor="middle">出荷・</text></g><g class="ap" style="--a:17.00s"><text x="830.0" y="214.0" font-size="18" font-weight="700" text-anchor="middle">ダウンロード</text></g><g class="ap" style="--a:15.80s"><g class="ff" style="--a:19.00s;--dx:-272px;--dy:0px"><rect x="902" y="152" width="120" height="86" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M903,183 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="962.0" y="175.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">ソースコード</text><path d="M916,200 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M916,217 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M892,232 h10 v10 z M1032,232 h-10 v10 z" fill="#8e2a2a"/><rect x="892" y="204" width="140" height="28" rx="3" fill="#ff5d5d"/><path d="M896,208 h132 M896,228 h132" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="962.0" y="224.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g></g><g class="pop" style="--a:9.00s"><rect x="24.0" y="270.0" width="512.0" height="52.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="296.0" y="305.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">公開義務なし</text><circle cx="196" cy="296" r="17" fill="#173a35" stroke="#3ecf8e" stroke-width="4"/><path d="M188.86,296 l5.44,6.12 l9.18,-11.9" fill="none" stroke="#3ecf8e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:22.00s"><rect x="616.0" y="270.0" width="512.0" height="52.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="872.0" y="304.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">受け取った相手にソースを提供する義務</text></g></svg><div class="why w14 r" style="--d:29.0s"><span>試験の鉄則</span>「改変したら必ず一般公開」は<b class="o">誤り</b>。義務が生じるのは、第三者に<b class="o">配布したとき</b>。</div>
+  </section>
+
+  <!-- 14 AGPL -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">1.11 T2 ｜ Step 6 AGPL</div>
+    <h1 class="r h1s" style="--d:.3s">AGPL：ネットワーク越しの提供も対象</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="GPLの改変版をWebサービスとして提供するだけなら配布にあたらず、ソースを出さずに済む。AGPLはネットワーク越しの提供も配布と同等に扱い、利用者へのソース提供を求める"><defs><marker id="a14s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a14o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a14b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a14g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a14p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a14r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a14y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="1152.0" height="160.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2"/><rect x="24.0" y="38.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="38" cy="50.5" r="4" fill="#3ecf8e"/><path d="M60,50.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="24.0" y="68.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="38" cy="80.5" r="4" fill="#3ecf8e"/><path d="M60,80.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="24.0" y="98.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="38" cy="110.5" r="4" fill="#3ecf8e"/><path d="M60,110.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="142" y="18" width="112" height="122" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M143,49 h110 v-22 a8,8 0 0 0 -8,-8 h-94 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="198.0" y="41.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改変版</text><path d="M156,66 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M156,83 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M156,100 h52.08" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M156,117 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M132,120 h10 v10 z M264,120 h-10 v10 z" fill="#8e2a2a"/><rect x="132" y="88" width="132" height="32" rx="3" fill="#ff5d5d"/><path d="M136,92 h124 M136,116 h124" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="198.0" y="111.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g><g class="ap" style="--a:2.40s"><path class="draw" style="--a:2.40s;animation-duration:0.80s" pathLength="1" d="M284,62 H518" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a14b)"/></g><g class="ap" style="--a:2.40s"><text x="400.0" y="46.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">Web サービス（SaaS）</text></g><circle class="dot" r="7" style="fill:#7dbcff" data-path="290,62 508,62" data-anim="2.20s linear 3.40s infinite"/><g class="ap" style="--a:1.80s"><g transform="translate(560,112) scale(1.1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><text x="560.0" y="140.0" font-size="20" font-weight="700" text-anchor="middle">利用者</text></g><g class="ap" style="--a:5.00s"><rect x="640.0" y="18.0" width="488.0" height="124.0" rx="12" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-dasharray="8 6"/><text x="664.0" y="58.0" font-size="24" font-weight="700">「配布」にはあたらない</text><text x="664.0" y="94.0" font-size="24" font-weight="700" style="fill:#ffb84d">→ ソースを出さずに済んでしまう</text><text x="664.0" y="126.0" font-size="20" font-weight="700" style="fill:#9fb0c6">ここが抜け穴</text></g><g class="ap" style="--a:10.00s"><rect x="0.0" y="178.0" width="1152.0" height="160.0" rx="14" fill="#131d2b" stroke="#b78cff" stroke-width="2"/><rect x="24.0" y="216.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="38" cy="228.5" r="4" fill="#3ecf8e"/><path d="M60,228.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="24.0" y="246.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="38" cy="258.5" r="4" fill="#3ecf8e"/><path d="M60,258.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="24.0" y="276.0" width="96.0" height="25.0" rx="5" fill="#1b2940" stroke="#9fb0c6" stroke-width="2"/><circle cx="38" cy="288.5" r="4" fill="#3ecf8e"/><path d="M60,288.5 h44" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="142" y="196" width="112" height="122" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M143,227 h110 v-22 a8,8 0 0 0 -8,-8 h-94 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="198.0" y="219.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">改変版</text><path d="M156,244 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M156,261 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M156,278 h52.08" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M156,295 h84" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M132,298 h10 v10 z M264,298 h-10 v10 z" fill="#5b3f91"/><rect x="132" y="266" width="132" height="32" rx="3" fill="#b78cff"/><path d="M136,270 h124 M136,294 h124" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="198.0" y="289.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#1b1206">AGPL</text></g><g class="ap" style="--a:11.40s"><path class="draw" style="--a:11.40s;animation-duration:0.80s" pathLength="1" d="M284,240 H518" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a14b)"/></g><g class="ap" style="--a:11.40s"><text x="400.0" y="224.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">Web サービス（SaaS）</text></g><circle class="dot" r="7" style="fill:#7dbcff" data-path="290,240 508,240" data-anim="2.20s linear 12.40s infinite"/><g class="ap" style="--a:10.80s"><g transform="translate(560,290) scale(1.1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><text x="560.0" y="318.0" font-size="20" font-weight="700" text-anchor="middle">利用者</text></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.80s" pathLength="1" d="M284,282 H518" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a14p)"/></g><g class="ap" style="--a:15.00s"><text x="400.0" y="310.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#d3baff">ソースも提供</text></g><circle class="dot" r="7" style="fill:#b78cff" data-path="290,282 508,282" data-anim="2.20s linear 16.00s infinite"/><g class="ap" style="--a:14.00s"><rect x="640.0" y="196.0" width="488.0" height="124.0" rx="12" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="3"/><text x="664.0" y="236.0" font-size="24" font-weight="700">ネットワーク越しの提供も</text><text x="664.0" y="272.0" font-size="26" font-weight="700" style="fill:#d3baff">配布と同等に扱う</text><text x="664.0" y="304.0" font-size="20" font-weight="700">→ 利用者へのソース提供を求める</text></g></svg><div class="why w14 r" style="--d:19.0s"><span>ここがポイント</span>抜け穴を塞ぐために作られたのが AGPL（GNU Affero GPL）。<b class="o">GPL より厳しい</b>ライセンス。</div>
+  </section>
+
+  <!-- 15 デュアルライセンス -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.11 T2 ｜ Step 7 デュアルライセンス</div>
+    <h1 class="r h1s" style="--d:.3s">デュアルライセンス＝2つの入口</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="MySQLには2つの入口がある。GPL版は無償だが組み込んだ自社製品もGPLになる。商用ライセンス版は有償で、公開義務を負わずに組み込める"><defs><marker id="a15s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a15o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a15b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a15g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a15p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a15r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a15y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="40.0" width="216.0" height="182.0" rx="12" fill="#1a2b44" stroke="#ff9900" stroke-width="3"/><text x="16.0" y="70.0" font-size="22" font-weight="700" style="fill:#ff9900">同じソフト</text><text x="108.0" y="130.0" font-size="36" font-weight="700" text-anchor="middle">MySQL</text><text x="108.0" y="182.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">（例）</text></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.60s" pathLength="1" d="M220,110 H246 V68 H272" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a15s)"/></g><g class="ap" style="--a:13.00s"><path class="draw" style="--a:13.00s;animation-duration:0.60s" pathLength="1" d="M220,150 H246 V224 H272" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a15s)"/></g><g class="ap" style="--a:4.60s"><rect x="282.0" y="2.0" width="84.0" height="132.0" rx="6" fill="#101a28" stroke="#ff5d5d" stroke-width="4"/><path d="M286,4 l50,14 v104 l-50,14 z" fill="#ff5d5d" fill-opacity=".35" stroke="#ff5d5d" stroke-width="3"/><circle cx="324" cy="70" r="5" fill="#fff"/><text x="350.0" y="30.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">①</text></g><g class="ap" style="--a:5.60s"><text x="392.0" y="46.0" font-size="30" font-weight="700" style="fill:#ff8a8a">GPL 版</text><rect x="493.0" y="17.0" width="74.0" height="38.0" rx="19" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="530.0" y="43.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">無償</text><text x="392.0" y="94.0" font-size="22" font-weight="700">組み込んだ自社製品も GPL になる</text></g><g class="ap" style="--a:8.60s"><path class="draw" style="--a:8.60s;animation-duration:0.40s" pathLength="1" d="M786,68 H826" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a15r)"/></g><g class="pop" style="--a:9.20s"><rect x="838.0" y="36.0" width="314.0" height="64.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="995.0" y="77.7" font-size="27" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">ソースを公開する</text></g><g class="ap" style="--a:13.60s"><rect x="282.0" y="158.0" width="84.0" height="132.0" rx="6" fill="#101a28" stroke="#4da3ff" stroke-width="4"/><path d="M286,160 l50,14 v104 l-50,14 z" fill="#4da3ff" fill-opacity=".35" stroke="#4da3ff" stroke-width="3"/><circle cx="324" cy="226" r="5" fill="#fff"/><text x="350.0" y="186.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#4da3ff">②</text></g><g class="ap" style="--a:14.60s"><text x="392.0" y="202.0" font-size="30" font-weight="700" style="fill:#7dbcff">商用ライセンス版</text><rect x="611.0" y="173.0" width="74.0" height="38.0" rx="19" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="648.0" y="199.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">有償</text><text x="392.0" y="250.0" font-size="22" font-weight="700">公開義務を負わずに製品へ組み込める</text></g><g class="ap" style="--a:17.60s"><path class="draw" style="--a:17.60s;animation-duration:0.40s" pathLength="1" d="M786,224 H826" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a15b)"/></g><g class="pop" style="--a:18.20s"><rect x="838.0" y="192.0" width="314.0" height="64.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="995.0" y="233.7" font-size="27" font-weight="700" text-anchor="middle" style="fill:#7dbcff">お金を払う</text></g><g class="ap" style="--a:20.00s"><text x="995.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">どちらかを選ぶ</text></g><g class="ap" style="--a:23.00s"><rect x="0.0" y="304.0" width="1152.0" height="48.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="2.5"/><text x="20.0" y="336.0" font-size="22" font-weight="700" style="fill:#ff9900">成立する理由：</text><text x="180.0" y="336.0" font-size="23" font-weight="700">著作権を1者がまとめて持っているから、好きな条件で2本立てにできる</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>試験の鉄則</span>第三者の GPL コードを取り込んだソフトは、<b class="o">勝手に商用ライセンスで売り直せない</b>。</div>
+  </section>
+
+  <!-- 16 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">1.11 ｜ T3</div>
+    <h1 class="r" style="--d:.3s;font-size:64px">T3 コミュニティでの開発</h1>
+    <p class="r" style="--d:.9s">世界中の人が、報告し、直し、取り込む</p>
+    <div class="dv r" style="--d:1.6s"><div>T1 OSS とは</div><div>T2 ライセンス</div><div class="on">T3 コミュニティ</div><div>T4 プロジェクト例</div></div>
+  </section>
+
+  <!-- 17 コミュニティ -->
+  <section class="slide" data-dur="38">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.11 T3 ｜ Step 1 コミュニティ</div>
+        <h1 class="r" style="--d:.3s">OSS はコミュニティで回る</h1>
+        <ul class="terms"><li class="r" style="--d:5.0s;--c:#7dbcff"><b>① 利用者がバグを見つける</b><em>使っている人が気づく</em></li><li class="r" style="--d:10.0s;--c:#ffb84d"><b>② バグ報告</b><em>Issue に登録する</em></li><li class="r" style="--d:15.0s;--c:#b78cff"><b>③ 修正案（パッチ）</b><em>誰かが作ってコントリビュート</em></li><li class="r" style="--d:20.0s;--c:#3ecf8e"><b>④ レビューして取り込む</b><em>マージ → また利用者へ</em></li></ul>
+        <div class="why r" style="--d:28.0s"><span>ここがポイント</span>1社・1人が抱え込まず、<b class="o">世界中の開発者・利用者</b>で改善が進む。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g17" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="丸いテーブルを世界中の人が囲み、バグの発見、バグ報告、修正案、レビューとマージの輪が回る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 18 手段 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">1.11 T3 ｜ Step 2 コミュニケーション</div>
+    <h1 class="r h1s" style="--d:.3s">コミュニケーションの手段</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="メーリングリスト、フォーラムや掲示板、Issue管理の3つの手段"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="348.0" rx="16" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="184.0" y="212.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">メーリングリスト</text><text x="184.0" y="252.0" font-size="23" font-weight="700" text-anchor="middle">メールで開発方針や</text><text x="184.0" y="286.0" font-size="23" font-weight="700" text-anchor="middle">バグを議論する</text></g><g class="pop" style="--a:3.60s"><rect x="109.0" y="304.0" width="150.0" height="36.0" rx="18" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="184.0" y="329.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">伝統的な手段</text></g><g class="ap" style="--a:6.50s"><rect x="392.0" y="0.0" width="368.0" height="348.0" rx="16" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="576.0" y="212.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff9900">フォーラム／掲示板</text><text x="576.0" y="252.0" font-size="23" font-weight="700" text-anchor="middle">Web 上で質問・議論を</text><text x="576.0" y="286.0" font-size="23" font-weight="700" text-anchor="middle">行う場</text></g><g class="pop" style="--a:9.10s"><rect x="507.0" y="304.0" width="138.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="576.0" y="329.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">Web 上の場</text></g><g class="ap" style="--a:12.00s"><rect x="784.0" y="0.0" width="368.0" height="348.0" rx="16" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="968.0" y="212.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Issue 管理</text><text x="968.0" y="252.0" font-size="23" font-weight="700" text-anchor="middle">「バグ報告」「要望」を</text><text x="968.0" y="286.0" font-size="23" font-weight="700" text-anchor="middle">1件ずつ管理する仕組み</text></g><g class="pop" style="--a:14.60s"><rect x="897.0" y="304.0" width="142.0" height="36.0" rx="18" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="968.0" y="329.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">1件ずつ管理</text></g><g class="ap" style="--a:2.00s"><g transform="translate(184,146) scale(1)"><path d="M-24,0 a24,34 0 0 1 48,0 z" fill="#172233" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="0" cy="-50" r="14" fill="#172233" stroke="#7dbcff" stroke-width="2.5"/></g></g><g class="pop" style="--a:2.60s"><rect x="34.0" y="34.0" width="74.0" height="48.0" rx="5" fill="#1b2f48" stroke="#7dbcff" stroke-width="2.5"/><path d="M35,37 l37,26 l37,-26" fill="none" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:3.00s"><rect x="260.0" y="34.0" width="74.0" height="48.0" rx="5" fill="#1b2f48" stroke="#7dbcff" stroke-width="2.5"/><path d="M261,37 l37,26 l37,-26" fill="none" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:3.40s"><rect x="34.0" y="104.0" width="74.0" height="48.0" rx="5" fill="#1b2f48" stroke="#7dbcff" stroke-width="2.5"/><path d="M35,107 l37,26 l37,-26" fill="none" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:3.80s"><rect x="260.0" y="104.0" width="74.0" height="48.0" rx="5" fill="#1b2f48" stroke="#7dbcff" stroke-width="2.5"/><path d="M261,107 l37,26 l37,-26" fill="none" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /></g><circle class="dot" r="7" style="fill:#7dbcff" data-path="110,58 160,96" data-anim="1.80s linear 4.00s infinite"/><circle class="dot" r="7" style="fill:#7dbcff" data-path="208,96 258,58" data-anim="1.80s linear 4.60s infinite"/><g class="pop" style="--a:7.60s"><path d="M418,28 h190 v44 h-20 l12,16 v-16 h-170 z" fill="#1b2940" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M434,44 h158 M434,58 h94.8" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:8.80s"><path d="M520,100 h206 v44 h-176 l-12,16 v-16 h-30 z" fill="#1b2940" stroke="#ff9900" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M536,116 h174 M536,130 h104.4" fill="none" stroke="#ff9900" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="drop" style="--a:13.00s"><rect x="820.0" y="22.0" width="296.0" height="42.0" rx="8" fill="#1b2940" stroke="#ff5d5d" stroke-width="2"/><text x="838.0" y="50.0" font-size="20" font-weight="700" style="fill:#ff8a8a">バグ報告</text><circle cx="1092" cy="43" r="11" fill="none" stroke="#ff5d5d" stroke-width="3"/></g><g class="drop" style="--a:13.90s"><rect x="820.0" y="74.0" width="296.0" height="42.0" rx="8" fill="#1b2940" stroke="#ffb84d" stroke-width="2"/><text x="838.0" y="102.0" font-size="20" font-weight="700" style="fill:#ffb84d">要望</text><circle cx="1092" cy="95" r="11" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="drop" style="--a:14.80s"><rect x="820.0" y="126.0" width="296.0" height="42.0" rx="8" fill="#1b2940" stroke="#3ecf8e" stroke-width="2"/><text x="838.0" y="154.0" font-size="20" font-weight="700" style="fill:#3ecf8e">バグ報告</text><circle cx="1092" cy="147" r="13" fill="#173a35" stroke="#3ecf8e" stroke-width="4"/><path d="M1086.54,147 l4.16,4.68 l7.02,-9.1" fill="none" stroke="#3ecf8e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" /></g></svg><div class="why w14 r" style="--d:17.6s"><span>ここがポイント</span>離れた場所の人どうしが、<b class="o">議論する場</b>と<b class="o">1件ずつ管理する仕組み</b>を使い分ける。</div>
+  </section>
+
+  <!-- 19 貢献の流れ -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.11 T3 ｜ Step 3 バージョン管理</div>
+    <h1 class="r h1s" style="--d:.3s">バージョン管理とコントリビュートの流れ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="元のプロジェクトを手元にコピーし、修正し、プルリクエストとして提案し、レビューされて取り込まれる。土台はGitなどのバージョン管理システム"><defs><marker id="a19s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a19g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a19p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a19r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a19y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.40s"><rect x="0.0" y="0.0" width="264.0" height="168.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="132.0" y="126.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">① 手元にコピー</text><text x="132.0" y="154.0" font-size="19" font-weight="700" text-anchor="middle">元のプロジェクトを</text></g><g class="ap" style="--a:6.00s"><rect x="296.0" y="0.0" width="264.0" height="168.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="428.0" y="126.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">② 修正・機能追加</text><text x="428.0" y="154.0" font-size="19" font-weight="700" text-anchor="middle">自分の環境で</text></g><g class="ap" style="--a:5.40s"><path class="draw" style="--a:5.40s;animation-duration:0.30s" pathLength="1" d="M268,60 H290" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:10.60s"><rect x="592.0" y="0.0" width="264.0" height="168.0" rx="14" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="724.0" y="126.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#d3baff">③ プルリクエスト</text><text x="724.0" y="154.0" font-size="19" font-weight="700" text-anchor="middle">変更を提案する</text></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.30s" pathLength="1" d="M564,60 H586" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:15.20s"><rect x="888.0" y="0.0" width="264.0" height="168.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="1020.0" y="126.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">④ 取り込む</text><text x="1020.0" y="154.0" font-size="19" font-weight="700" text-anchor="middle">レビューして問題なければ</text></g><g class="ap" style="--a:14.60s"><path class="draw" style="--a:14.60s;animation-duration:0.30s" pathLength="1" d="M860,60 H882" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:2.00s"><rect x="36" y="14" width="66" height="80" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M37,45 h64 v-22 a8,8 0 0 0 -8,-8 h-48 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="69.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">元</text><path d="M50,62 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M50,79 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:2.70s"><g class="ff" style="--a:3.00s;--dx:-124px;--dy:0px"><rect x="160" y="14" width="66" height="80" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M161,45 h64 v-22 a8,8 0 0 0 -8,-8 h-48 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="193.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">元</text><path d="M174,62 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M174,79 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g></g><path d="M110,54 H148" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" class="ap" style="--a:3s" marker-end="url(#a19b)"/><g class="ap" style="--a:6.30s"><g class="ff" style="--a:6.60s;--dx:-234px;--dy:0px"><rect x="394" y="14" width="66" height="80" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M395,45 h64 v-22 a8,8 0 0 0 -8,-8 h-48 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="427.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">変更</text><path d="M408,62 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M408,79 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><g transform="translate(456.0,90.0) scale(0.8) rotate(40)"><rect x="-6" y="-46" width="12" height="36" fill="#ff9900" stroke="#5a3600" stroke-width="1.5"/><path d="M-6,-10 L0,3 L6,-10 z" fill="#f4d9a8" stroke="#5a3600" stroke-width="1.5"/><rect x="-6" y="-53" width="12" height="8" fill="#ff8a8a" stroke="#5a3600" stroke-width="1.5"/></g></g></g><g class="ap" style="--a:10.90s"><g class="ff" style="--a:11.20s;--dx:-234px;--dy:0px"><rect x="628" y="14" width="66" height="80" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M629,45 h64 v-22 a8,8 0 0 0 -8,-8 h-48 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="661.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">変更</text><path d="M642,62 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M642,79 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><g transform="translate(690.0,90.0) scale(0.8) rotate(40)"><rect x="-6" y="-46" width="12" height="36" fill="#ff9900" stroke="#5a3600" stroke-width="1.5"/><path d="M-6,-10 L0,3 L6,-10 z" fill="#f4d9a8" stroke="#5a3600" stroke-width="1.5"/><rect x="-6" y="-53" width="12" height="8" fill="#ff8a8a" stroke="#5a3600" stroke-width="1.5"/></g></g></g><g class="pop" style="--a:12.40s"><path d="M716,20 h118 v44 h-20 l12,16 v-16 h-98 z" fill="#1b2940" stroke="#b78cff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M732,36 h86 M732,50 h51.6" fill="none" stroke="#b78cff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:15.80s"><rect x="1060" y="14" width="66" height="80" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M1061,45 h64 v-22 a8,8 0 0 0 -8,-8 h-48 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="1093.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">元</text><path d="M1074,62 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M1074,79 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:16.20s"><g class="ff" style="--a:16.40s;--dx:-240px;--dy:0px"><rect x="916" y="14" width="66" height="80" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M917,45 h64 v-22 a8,8 0 0 0 -8,-8 h-48 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="949.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">変更</text><path d="M930,62 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M930,79 h38" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><g transform="translate(978.0,90.0) scale(0.8) rotate(40)"><rect x="-6" y="-46" width="12" height="36" fill="#ff9900" stroke="#5a3600" stroke-width="1.5"/><path d="M-6,-10 L0,3 L6,-10 z" fill="#f4d9a8" stroke="#5a3600" stroke-width="1.5"/><rect x="-6" y="-53" width="12" height="8" fill="#ff8a8a" stroke="#5a3600" stroke-width="1.5"/></g></g></g><path d="M1000,54 H1050" fill="none" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" class="ap" style="--a:17.6s" marker-end="url(#a19g)"/><g class="drop" style="--a:20.00s"><rect x="0.0" y="182.0" width="1152.0" height="50.0" rx="10" fill="#2b2211" stroke="#ff9900" stroke-width="2.5"/><text x="20.0" y="215.0" font-size="22" font-weight="700" style="fill:#ff9900">土台＝バージョン管理システム（例: Git）</text><text x="408.0" y="215.0" font-size="22" font-weight="700">誰が・いつ・どこを変更したかを記録し、混乱を防ぐ</text></g><g class="ap" style="--a:23.00s"><rect x="0.0" y="246.0" width="264.0" height="104.0" rx="12" fill="#131d2b" stroke="#7dbcff" stroke-width="2"/><text x="16.0" y="278.0" font-size="24" font-weight="700" style="fill:#7dbcff">Issue</text><text x="16.0" y="308.0" font-size="20" font-weight="700">バグ報告や要望を</text><text x="16.0" y="336.0" font-size="20" font-weight="700">1件ずつ記録・管理</text></g><g class="ap" style="--a:24.40s"><rect x="296.0" y="246.0" width="264.0" height="104.0" rx="12" fill="#131d2b" stroke="#ffb84d" stroke-width="2"/><text x="312.0" y="278.0" font-size="24" font-weight="700" style="fill:#ffb84d">コントリビュート</text><text x="312.0" y="308.0" font-size="20" font-weight="700">コードや文書などで</text><text x="312.0" y="336.0" font-size="20" font-weight="700">貢献すること</text></g><g class="ap" style="--a:25.80s"><rect x="592.0" y="246.0" width="264.0" height="104.0" rx="12" fill="#131d2b" stroke="#d3baff" stroke-width="2"/><text x="608.0" y="278.0" font-size="24" font-weight="700" style="fill:#d3baff">プルリクエスト</text><text x="608.0" y="308.0" font-size="20" font-weight="700">「この変更を取り込んで</text><text x="608.0" y="336.0" font-size="20" font-weight="700">ください」という提案</text></g><g class="ap" style="--a:27.20s"><rect x="888.0" y="246.0" width="264.0" height="104.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/><text x="904.0" y="278.0" font-size="24" font-weight="700" style="fill:#3ecf8e">メンテナー</text><text x="904.0" y="308.0" font-size="20" font-weight="700">方向性・取り込みを</text><text x="904.0" y="336.0" font-size="20" font-weight="700">判断する管理者</text></g></svg><div class="why w14 r" style="--d:30.0s"><span>試験の鉄則</span>1人が独占的に開発するのではなく、<b class="o">バージョン管理を基盤に世界中の人が協力</b>して進める。</div>
+  </section>
+
+  <!-- 20 身近なOSS -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.11 T4 ｜ 主要なプロジェクト</div>
+    <h1 class="r h1s" style="--d:.3s">身近な OSS とライセンス</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="LinuxカーネルはGPL、ApacheはApacheライセンス、MySQLはGPLで商用版は別ライセンス、DockerはApacheライセンス"><g class="ap" style="--a:1.20s"><rect x="0.0" y="0.0" width="270.0" height="318.0" rx="16" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="135.0" y="52.0" font-size="30" font-weight="700" text-anchor="middle">Linux カーネル</text><text x="135.0" y="86.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">OSS の代表格</text><rect x="75" y="108" width="120" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M76,139 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="135.0" y="131.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">コード</text><path d="M89,156 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M89,173 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M89,190 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M89,207 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M89,224 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M89,241 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:3.00s"><path d="M30,242 h10 v10 z M240,242 h-10 v10 z" fill="#8e2a2a"/><rect x="30" y="204" width="210" height="38" rx="3" fill="#ff5d5d"/><path d="M34,208 h202 M34,238 h202" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="135.0" y="231.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">GPL</text></g><g class="ap" style="--a:3.40s"><text x="135.0" y="296.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">コピーレフト</text></g><g class="ap" style="--a:6.00s"><rect x="294.0" y="0.0" width="270.0" height="318.0" rx="16" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="429.0" y="52.0" font-size="30" font-weight="700" text-anchor="middle">Apache</text><text x="429.0" y="86.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">Web サーバーソフト</text><rect x="369" y="108" width="120" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M370,139 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="429.0" y="131.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">コード</text><path d="M383,156 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M383,173 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M383,190 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M383,207 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M383,224 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M383,241 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:7.80s"><path d="M338,221 q-10,-16 -22,-18" fill="none" stroke="#3ecf8e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M326,221 l12,-14 h198 v28 h-198 z" fill="#e9fbf2" stroke="#3ecf8e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="340" cy="221" r="4" fill="#1f6e4b"/><text x="350.0" y="228.2" font-size="20" font-weight="700" style="fill:#14513a">Apacheライセンス</text></g><g class="ap" style="--a:8.20s"><text x="429.0" y="296.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">パーミッシブ</text></g><g class="ap" style="--a:11.00s"><rect x="588.0" y="0.0" width="270.0" height="318.0" rx="16" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="723.0" y="52.0" font-size="27" font-weight="700" text-anchor="middle">MySQL／MariaDB</text><text x="723.0" y="86.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">データベース管理システム</text><rect x="663" y="108" width="120" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M664,139 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="723.0" y="131.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">コード</text><path d="M677,156 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M677,173 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M677,190 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M677,207 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M677,224 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M677,241 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:12.80s"><path d="M618,212 h10 v10 z M828,212 h-10 v10 z" fill="#8e2a2a"/><rect x="618" y="176" width="210" height="36" rx="3" fill="#ff5d5d"/><path d="M622,180 h202 M622,208 h202" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="723.0" y="201.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">MySQL：GPL</text></g><g class="pop" style="--a:15.00s"><path d="M618,258 h10 v10 z M828,258 h-10 v10 z" fill="#245585"/><rect x="618" y="222" width="210" height="36" rx="3" fill="#4da3ff"/><path d="M622,226 h202 M622,254 h202" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".55"/><text x="723.0" y="247.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#1b1206">商用版は別</text></g><g class="ap" style="--a:15.60s"><text x="723.0" y="296.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#7dbcff">＝デュアルライセンスの実例</text></g><g class="ap" style="--a:19.00s"><rect x="882.0" y="0.0" width="270.0" height="318.0" rx="16" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="1017.0" y="52.0" font-size="30" font-weight="700" text-anchor="middle">Docker</text><text x="1017.0" y="86.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">コンテナ実行環境</text><rect x="957" y="108" width="120" height="150" rx="8" fill="#f4ecd8" stroke="#fff" stroke-width="2"/><path d="M958,139 h118 v-22 a8,8 0 0 0 -8,-8 h-102 a8,8 0 0 0 -8,8 z" fill="#dcc99b"/><text x="1017.0" y="131.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#3b3222">コード</text><path d="M971,156 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M971,173 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M971,190 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M971,207 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M971,224 h92" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M971,241 h57.04" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:20.80s"><path d="M926,221 q-10,-16 -22,-18" fill="none" stroke="#3ecf8e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><path d="M914,221 l12,-14 h198 v28 h-198 z" fill="#e9fbf2" stroke="#3ecf8e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="928" cy="221" r="4" fill="#1f6e4b"/><text x="938.0" y="228.2" font-size="20" font-weight="700" style="fill:#14513a">Apacheライセンス</text></g><g class="ap" style="--a:21.20s"><text x="1017.0" y="296.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">パーミッシブ</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>試験の鉄則</span>丸暗記より大枠。<b class="o">多くは GPL 系か、MIT／Apache 系のどちらか</b>に属している。</div>
+  </section>
+
+  <!-- 21 どのライセンス？ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.11 T2 ｜ 練習</div>
+    <h1 class="r h1s" style="--d:.3s">どのライセンス？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 304" height="304" xmlns="http://www.w3.org/2000/svg" aria-label="6つの説明に、GPL、LGPL、MIT、Apache、AGPL、デュアルライセンスのカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a21s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a21o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a21b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a21g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a21p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a21r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a21y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="326.0" height="84.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="50.0" font-size="18.5" font-weight="700">利用側のソフト全体まで公開させる</text></g><g class="ap" style="--a:1.40s"><rect x="366.0" y="0.0" width="198.0" height="84.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.70s"><path class="draw" style="--a:3.70s;animation-duration:0.50s" pathLength="1" d="M330,42 H360" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:2.20s"><g class="ff" style="--a:4.00s;--dx:111px;--dy:-96px"><rect x="366.0" y="0.0" width="198.0" height="84.0" rx="10" fill="#14202f" stroke="#ff5d5d" stroke-width="3"/><text x="465.0" y="52.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">GPL</text></g></g><g class="ap" style="--a:1.20s"><rect x="0.0" y="108.0" width="326.0" height="84.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="158.0" font-size="20" font-weight="700">部品を改変した部分だけ公開</text></g><g class="ap" style="--a:1.40s"><rect x="366.0" y="108.0" width="198.0" height="84.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:8.50s"><path class="draw" style="--a:8.50s;animation-duration:0.50s" pathLength="1" d="M330,150 H360" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:7.00s"><g class="ff" style="--a:8.80s;--dx:111px;--dy:-204px"><rect x="366.0" y="108.0" width="198.0" height="84.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="465.0" y="160.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ffb84d">LGPL</text></g></g><g class="ap" style="--a:1.40s"><rect x="0.0" y="216.0" width="326.0" height="84.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="266.0" font-size="20" font-weight="700">著作権表示を残せばほぼ自由</text></g><g class="ap" style="--a:1.40s"><rect x="366.0" y="216.0" width="198.0" height="84.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:13.30s"><path class="draw" style="--a:13.30s;animation-duration:0.50s" pathLength="1" d="M330,258 H360" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:11.80s"><g class="ff" style="--a:13.60s;--dx:111px;--dy:-312px"><rect x="366.0" y="216.0" width="198.0" height="84.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="465.0" y="268.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">MIT</text></g></g><g class="ap" style="--a:1.60s"><rect x="588.0" y="0.0" width="326.0" height="84.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="50.0" font-size="20" font-weight="700">特許の扱いを明記</text></g><g class="ap" style="--a:1.40s"><rect x="954.0" y="0.0" width="198.0" height="84.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:18.10s"><path class="draw" style="--a:18.10s;animation-duration:0.50s" pathLength="1" d="M918,42 H948" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:16.60s"><g class="ff" style="--a:18.40s;--dx:-477px;--dy:-96px"><rect x="954.0" y="0.0" width="198.0" height="84.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="1053.0" y="52.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">Apache</text></g></g><g class="ap" style="--a:1.80s"><rect x="588.0" y="108.0" width="326.0" height="84.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="158.0" font-size="20" font-weight="700">ネットワーク越しの提供も対象</text></g><g class="ap" style="--a:1.40s"><rect x="954.0" y="108.0" width="198.0" height="84.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.90s"><path class="draw" style="--a:22.90s;animation-duration:0.50s" pathLength="1" d="M918,150 H948" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:21.40s"><g class="ff" style="--a:23.20s;--dx:-477px;--dy:-204px"><rect x="954.0" y="108.0" width="198.0" height="84.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text x="1053.0" y="160.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#d3baff">AGPL</text></g></g><g class="ap" style="--a:2.00s"><rect x="588.0" y="216.0" width="326.0" height="84.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="266.0" font-size="20" font-weight="700">2種類のライセンスで並行提供</text></g><g class="ap" style="--a:1.40s"><rect x="954.0" y="216.0" width="198.0" height="84.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:27.70s"><path class="draw" style="--a:27.70s;animation-duration:0.50s" pathLength="1" d="M918,258 H948" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:26.20s"><g class="ff" style="--a:28.00s;--dx:-477px;--dy:-312px"><rect x="954.0" y="216.0" width="198.0" height="84.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text x="1053.0" y="265.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">デュアルライセンス</text></g></g></svg><div class="why w14 r" style="--d:33.0s"><span>試験の鉄則</span>「公開させる範囲」で見分ける。<b class="o">全体＝GPL、部品だけ＝LGPL、強制なし＝MIT・Apache</b>。</div>
+  </section>
+
+  <!-- 22 正誤 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.11 ｜ 正誤の練習</div>
+    <h1 class="r h1s" style="--d:.3s">正しい？ 誤り？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="4つの文の正誤。オープンソースは必ず無料は誤り。GPLを改変して社内だけで使うなら公開義務なしは正しい。LGPLを呼び出すだけなら非公開でよいは正しい。MITなら著作権表示を消してよいは誤り"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="1152.0" height="78.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="24.0" y="33.0" font-size="25" font-weight="700">オープンソースは必ず無料である</text></g><g class="pop" style="--a:5.00s"><path d="M1074,17 l44,44 M1118,17 l-44,44" fill="none" stroke="#ff5d5d" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:5.80s"><text x="24.0" y="65.0" font-size="21" font-weight="700" style="fill:#ff8a8a">→ 有償の OSS もある（例: RHEL）</text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="88.0" width="1152.0" height="78.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="24.0" y="121.0" font-size="25" font-weight="700">GPL のソフトを改変して社内だけで使う場合、公開義務はない</text></g><g class="pop" style="--a:13.00s"><circle cx="1096" cy="127" r="24" fill="none" stroke="#3ecf8e" stroke-width="7"/></g><g class="ap" style="--a:13.80s"><text x="24.0" y="153.0" font-size="21" font-weight="700" style="fill:#3ecf8e">→ 義務が生じるのは、第三者に配布したとき</text></g><g class="ap" style="--a:17.00s"><rect x="0.0" y="176.0" width="1152.0" height="78.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="24.0" y="209.0" font-size="25" font-weight="700">LGPL のライブラリを呼び出すだけなら、自社コードは非公開でよい</text></g><g class="pop" style="--a:21.00s"><circle cx="1096" cy="215" r="24" fill="none" stroke="#3ecf8e" stroke-width="7"/></g><g class="ap" style="--a:21.80s"><text x="24.0" y="241.0" font-size="21" font-weight="700" style="fill:#3ecf8e">→ 部品に手を入れなければ公開不要</text></g><g class="ap" style="--a:25.00s"><rect x="0.0" y="264.0" width="1152.0" height="78.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="24.0" y="297.0" font-size="25" font-weight="700">MIT ライセンスなら著作権表示を消してよい</text></g><g class="pop" style="--a:29.00s"><path d="M1074,281 l44,44 M1118,281 l-44,44" fill="none" stroke="#ff5d5d" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:29.80s"><text x="24.0" y="329.0" font-size="21" font-weight="700" style="fill:#ff8a8a">→ 著作権表示とライセンス文は残す</text></g></svg><div class="why w14 r ln1" style="--d:32.0s"><span>ここがポイント</span>迷ったら<b class="o">「配布したか」「部品を改変したか」「表示を残したか」</b>を確かめる。</div>
+  </section>
+
+  <!-- 23 言葉の整理 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">1.11 ｜ 言葉の整理</div>
+    <h1 class="r h1s" style="--d:.3s">セットで覚える4つの組</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="コピーレフト系はGPL、LGPL、AGPL。パーミッシブ系はMIT、Apache、BSD。FSFはフリーソフトウェア、OSIはオープンソース"><g class="pop" style="--a:1.20s"><rect x="0.0" y="0.0" width="566.0" height="160.0" rx="16" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3"/><text x="28.0" y="46.0" font-size="24" font-weight="700" style="fill:#ff8a8a">コピーレフト系</text><text x="28.0" y="98.0" font-size="32" font-weight="700">GPL・LGPL（・AGPL）</text><text x="28.0" y="138.0" font-size="21" font-weight="700" style="fill:#9fb0c6">公開のルールを引き継がせる</text></g><g class="pop" style="--a:4.60s"><rect x="586.0" y="0.0" width="566.0" height="160.0" rx="16" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text x="614.0" y="46.0" font-size="24" font-weight="700" style="fill:#3ecf8e">パーミッシブ系</text><text x="614.0" y="98.0" font-size="32" font-weight="700">MIT・Apache・BSD</text><text x="614.0" y="138.0" font-size="21" font-weight="700" style="fill:#9fb0c6">寛容。改変後の扱いは任せる</text></g><g class="pop" style="--a:8.00s"><rect x="0.0" y="178.0" width="566.0" height="160.0" rx="16" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3"/><text x="28.0" y="224.0" font-size="24" font-weight="700" style="fill:#ffb84d">FSF</text><text x="28.0" y="276.0" font-size="36" font-weight="700">フリーソフトウェア</text><text x="28.0" y="316.0" font-size="21" font-weight="700" style="fill:#9fb0c6">Free Software Foundation ／ 思想的な言葉</text></g><g class="pop" style="--a:11.40s"><rect x="586.0" y="178.0" width="566.0" height="160.0" rx="16" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="3"/><text x="614.0" y="224.0" font-size="24" font-weight="700" style="fill:#7dbcff">OSI</text><text x="614.0" y="276.0" font-size="36" font-weight="700">オープンソース</text><text x="614.0" y="316.0" font-size="21" font-weight="700" style="fill:#9fb0c6">Open Source Initiative ／ 実務的な言い方</text></g></svg><div class="why w14 r" style="--d:15.6s"><span>試験の鉄則</span>「コピーレフト」と見たら<b class="o">GPL 系</b>、「パーミッシブ」と見たら<b class="o">MIT・Apache・BSD</b>。</div>
+  </section>
+
+  <!-- 24 まとめ -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">1.11 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">まとめ：レシピを公開し、みんなで育てる</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#3ecf8e"><i>1</i><span>OSS＝ソースが公開され、閲覧・改変・再配布できる。無料かどうかは別の軸</span></div><div class="sm r" style="--d:3.4s;--c:#ff5d5d"><i>2</i><span>GPL は利用側全体まで、LGPL は部品の改変部分だけ、MIT・Apache・BSD は強制なし</span></div><div class="sm r" style="--d:5.8s;--c:#ff9900"><i>3</i><span>公開義務は「配布したとき」に発生する</span></div><div class="sm r" style="--d:8.2s;--c:#4da3ff"><i>4</i><span>デュアルライセンスは著作権を1者が持つから成立（例: MySQL）</span></div><div class="sm r" style="--d:10.6s;--c:#b78cff"><i>5</i><span>開発は Issue・プルリクエスト・レビューで、コミュニティが進める</span></div></div>
+    <div class="fin r" style="--d:14s">LinuC レベル1 の全範囲（1.01〜1.11）はここまで</div>
+    <p class="srcline r" style="--d:15.4s">対応：LinuC_102_1.11_オープンソース文化.md</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（LinuC 1.11 オープンソースの文化）の部品 ---------- */
+  var YE='#ffb84d', LB='#7dbcff', PAPER='#f4ecd8', mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}','.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1.8)+'s ease-in-out '+t+'s both}'); return g; }
+  function poly(o,par,L,f,st,w){ return mk('polygon',{points:o.pts(L),fill:f,stroke:st||f,'stroke-width':w||.7,'stroke-linejoin':'round'},par); }
+  /* 奥の壁2枚と床のある厨房 */
+  function room(o,par,W,D,H,fc,wc){ var T=8;
+    o.box(par,{x:-T,y:-T,z:-10,w:W+T,d:D+T,h:10,col:fc,edge:'#9fb0c6',ew:1.5});
+    o.box(par,{x:-T,y:-T,z:0,w:T,d:D+T,h:H,col:wc,edge:'#dbe6f3',ew:1.5}); o.box(par,{x:0,y:-T,z:0,w:W,d:T,h:H,col:wc,edge:'#dbe6f3',ew:1.5}); }
+  /* 奥の壁（y=0）に貼った紙 */
+  function sheet(o,par,x0,x1,z0,z1,n,pen){ poly(o,par,[[x0,1,z0],[x1,1,z0],[x1,1,z1],[x0,1,z1]],PAPER,'#ffffff',2);
+    poly(o,par,[[x0,1,z1-14],[x1,1,z1-14],[x1,1,z1],[x0,1,z1]],'#dcc99b');
+    for(var i=0;i<n;i++) pl(par,sp(o,[[x0+8,1,z1-26-i*12],[x0+(x1-x0)*(i%3===2?.6:.9),1,z1-26-i*12]]),'#a8956a',3); }
+  function paper(par,c,w,h){ mk('rect',{x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:w,height:h,rx:3,fill:PAPER,stroke:'#fff','stroke-width':1.5},par);
+    for(var i=0;i<3;i++) pl(par,[[c[0]-w/2+5,c[1]-h/2+8+i*8],[c[0]+w/2-5,c[1]-h/2+8+i*8]],'#a8956a',2.5); }
+  function cross(par,c,r){ mk('circle',{cx:f1(c[0]),cy:f1(c[1]),r:r,fill:'#3a1f27',stroke:RD,'stroke-width':4},par); var k=r*.4; pl(par,[[c[0]-k,c[1]-k],[c[0]+k,c[1]+k]],'#ff8a8a',4.5); pl(par,[[c[0]+k,c[1]-k],[c[0]-k,c[1]+k]],'#ff8a8a',4.5); }
+  function padlock(par,c,s){ mk('path',{d:'M'+(c[0]-9*s)+','+c[1]+' v'+(-8*s)+' a'+9*s+','+9*s+' 0 0 1 '+18*s+',0 v'+8*s,fill:'none',stroke:'#ffd27a','stroke-width':4*s},par); mk('rect',{x:f1(c[0]-14*s),y:f1(c[1]),width:28*s,height:21*s,rx:3,fill:'#ffd27a'},par); }
+
+  /* ---------- スライド2：2つの厨房 ---------- */
+  function build2(svg){
+    var W=200,D=170,H=138,a=new Iso(0,0,1,1),b=new Iso(364,0,1,1),g,c,p,q;
+    g=lv(svg,'A',1); room(a,g,W,D,H,solidCol('#46587a'),solidCol('#5f7291'));
+    a.box(g,{x:98,y:6,z:0,w:78,d:50,h:86,col:solidCol('#8a97aa'),edge:'#ffffff'});
+    poly(a,g,[[106,57,8],[168,57,8],[168,57,78],[106,57,78]],'#5b687c','#dbe6f3',2); padlock(g,a.p(137,57,46),1);
+    person(g,a.p(34,66,0),SUB);
+    g=lv(svg,'Al',1.4); pill(g,[14,-164],'クローズドソース',{fs:25,stroke:SUB,fill:'#dbe6f3'});
+    g=lv(svg,'A1',4,SUB); c=a.p(137,20,90); text(g,[14,222],'レシピは金庫の中',{fs:22,bold:true,anchor:'middle'});
+    g=lv(svg,'A2',6,RD); p=a.p(136,144,0); person(g,p,LB); q=a.p(126,57,16); pl(g,[add(p,8,-68),q],'#ff8a8a',3,'','7 6'); cross(g,[(p[0]+8+q[0])/2,(p[1]-68+q[1])/2],15);
+    g=lv(svg,'A3',7,RD); text(g,[14,252],'見られない・改造できない',{fs:22,bold:true,anchor:'middle',fill:'#ff8a8a'});
+    g=lv(svg,'B',9.4); room(b,g,W,D,H,solidCol('#2f7a5e'),solidCol('#4f9a7c'));
+    g=lv(svg,'Bs',10.4,GR); sheet(b,g,38,150,28,128,6);
+    g=lv(svg,'Bl',9.8); pill(g,[378,-164],'オープンソース',{fs:25,stroke:GR,fill:GR});
+    g=lv(svg,'B1',13,LB); p=b.p(22,58,0); person(g,p,LB); pill(g,add(p,0,-84),'読む',{fs:20,stroke:LB,fill:LB});
+    g=lv(svg,'B2',17,YE); p=b.p(112,58,0); pl(g,sp(b,[[96,1,46],[104,1,52],[112,1,44],[120,1,52],[128,1,44],[136,1,52]]),'#e06a00',4); person(g,p,YE); pl(g,[add(p,14,-26),add(p,36,-54)],YE,5); pill(g,add(p,40,18),'書き足す',{fs:20,stroke:YE,fill:YE});
+    g=lv(svg,'B3',21,GR); p=b.p(96,144,0); q=mk('g',{},g); person(q,p,GR); paper(q,add(p,30,-22),30,38); mv(svg,q,-50,-52,21.6,2.4);
+    g=lv(svg,'B4',24,GR); text(g,[378,222],'写しを持ち帰って',{fs:22,bold:true,anchor:'middle'}); text(g,[378,252],'配り直してもよい',{fs:22,bold:true,anchor:'middle',fill:GR});
+  }
+  /* ---------- スライド17：丸いテーブルと開発の輪 ---------- */
+  function build17(svg){
+    var o=new Iso(0,0,1,1), g, i, A, P=function(r,d,z){ var t=d*Math.PI/180; return [r*1.2247*Math.cos(t), r*.7071*Math.sin(t)-(z||0)]; };
+    function disc(par,r,z,f,s){ var L=[]; for(var k=0;k<48;k++){ var q=P(r,k*7.5,z); L.push(f1(q[0])+','+f1(q[1])); } mk('polygon',{points:L.join(' '),fill:f,stroke:s||f,'stroke-width':2},par); }
+    g=lv(svg,'fl',.8); disc(g,186,0,'#1b2940','#2c3d55');
+    var cols=[SUB,LB,YE,PU,GR,SUB,LB,YE];
+    function seat(par,d,k){ person(par,P(146,d),cols[k]); }
+    g=lv(svg,'pb',1.6); [198,234,270,306,342].forEach(function(d,k){ seat(g,d,k); });
+    g=lv(svg,'tb',1); disc(g,40,-2,'#3a2a14'); for(i=0;i<=34;i+=2) disc(g,100,i,'#8a5a1c'); disc(g,100,36,'#c98a35','#ffd699');
+    paper(g,[-34,-62],30,34); paper(g,[36,-54],30,34); text(g,[0,-14],'プロジェクト',{fs:23,bold:true,anchor:'middle',fill:'#201302'});
+    g=lv(svg,'pf',2.2); [150,110,70,30].forEach(function(d,k){ seat(g,d,(k+4)%8); });
+    /* 輪：上 → 右 → 下 → 左 → 上 */
+    var LP=function(r,d){ var t=d*Math.PI/180; return [296*Math.cos(t),232*Math.sin(t)-14]; }, R0=0, loop=[], ST=[[270,'① バグを見つける',LB,5],[0,'② バグ報告',YE,10],[90,'③ 修正案（パッチ）',PU,15],[180,'④ マージ',GR,20]];
+    for(i=0;i<=72;i++) loop.push(LP(R0,270+i*5));
+    ST.forEach(function(s,k){ var L=[], a0=s[0]+(k%2?12:34), a1=s[0]+90-(k%2?34:12), d; for(d=a0;d<=a1;d+=2) L.push(LP(R0,d));
+      var G=lv(svg,'ar'+k,s[3]+2.4,s[2]), n=L.length, e=L[n-1], b=L[n-4], r=Math.atan2(e[1]-b[1],e[0]-b[0]), q=function(x,y){ return f1(e[0]-x*Math.cos(r)+y*Math.sin(r))+','+f1(e[1]-x*Math.sin(r)-y*Math.cos(r)); };
+      pl(G,L.slice(0,n-2),s[2],5,'drw').setAttribute('pathLength','1'); mk('polygon',{points:q(0,0)+' '+q(20,11)+' '+q(20,-11),fill:s[2]},G); });
+    dot(svg,lv(svg,'dq',23),loop,{dur:9,del:23,r:9,col:'#ffffff',ease:'linear'});
+    ST.forEach(function(s,k){ var c=LP(R0,s[0]); pill(lv(svg,'st'+k,s[3],s[2]),c,s[1],{fs:24,stroke:s[2],fill:s[2],hl:true}); });
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build2(E('g2')); fitView([E('g2')],6); build17(E('g17')); fitView([E('g17')],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
