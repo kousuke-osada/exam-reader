@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>プログラムの性質・オブジェクト指向・マークアップ言語：再入可能／再使用可能／再配置可能／再帰的・値呼出しと参照呼出し・オーバーライドとオーバーロード・HTML／XML／CSS／Ajax（FE G2 T11–T13）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE G2 T11〜T13 プログラムの性質・オーバーライド・XML）の部品 =====
+     色：再入可能・注目＝オレンジ、再使用可能・値＝青、再配置可能＝紫、再帰的・正しい＝緑、誤り＝赤 */
+  .title h1{font-size:58px} .title .chips{max-width:1100px} .title .chips div{font-size:22px;padding:10px 20px}
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .mn{white-space:pre}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  /* 置き場所を移る（--dx,--dy から元の位置へ） */
+  .slide.active .fsv .ff{animation:ff var(--td,.9s) cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  /* 3. 再配置：置き場所が動き続ける／再使用：ぐるっと回る */
+  .slide.active .fsv .reloc{animation:reloc 4s ease-in-out infinite}
+  @keyframes reloc{0%,20%{transform:none}45%,70%{transform:translateX(56px)}95%,100%{transform:none}}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  /* 比較表 */
+  table.tb{table-layout:fixed}
+  table.tb th{border-top:5px solid var(--c,transparent);color:var(--c,var(--sub))}
+  table.tb td,table.tb th{vertical-align:middle;font-weight:700}
+  table.t8 td,table.t8 th{height:62px;padding:6px 18px;font-size:24px}
+  table.t8 td:first-child,table.t8 th:first-child{width:270px;font-size:22px}
+  table.t13 td,table.t13 th{height:43px;padding:3px 14px;font-size:20px;line-height:1.3}
+  table.t13 td:first-child,table.t13 th:first-child{width:232px;font-size:20px}
+  table.t13 th{font-size:23px}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G2</div>
+    <h1 class="r" style="--d:.3s">プログラムの性質・<i class="nw">オーバーライド・XML</i></h1>
+    <p class="r" style="--d:.9s">似た名前の用語を、ひとことで切り分ける</p>
+    <div class="chips"><div class="r" style="--d:1.5s">同時→再入可能</div><div class="r" style="--d:1.9s">続けて→再使用可能</div><div class="r" style="--d:2.2s">どこでも→再配置可能</div><div class="r" style="--d:2.5s">自分自身→再帰的</div><div class="r" style="--d:2.9s">値呼出しと参照呼出し</div><div class="r" style="--d:3.2s">ライドは親子・ロードは同居</div><div class="r" style="--d:3.6s">タグを自分で決められるのが XML</div><div class="r" style="--d:3.9s">Ajax</div></div>
+    <p class="src r" style="--d:4.8s">対応：FE_G2_アルゴリズムとプログラミング.md T11〜T13</p>
+  </section>
+
+  <!-- 2 なぜ再〇〇か -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G2 T11 ｜ Step 1 なぜ問われるのか</div>
+        <h1 class="r" style="--d:.3s">なぜ『再〇〇』が<i class="nw">問われるのか</i></h1>
+        <ul class="terms"><li class="r" style="--d:9.0s;--c:#ff8a8a"><b>問題① 丸ごと読み込む</b><em>呼び出しのたびに丸ごと読み込むと、メモリが足りない</em></li><li class="r" style="--d:18.0s;--c:#ffc266"><b>問題② 1つを共有する</b><em>互いの計算結果を、壊し合わないか？</em></li></ul>
+        <div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span><b class="o">メモリを節約しながら、同時に安全に使う</b>。この要求にどこまで応えられるかを表すのが『再〇〇』。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="中央の1つのプログラムを、まわりの大勢のユーザーが同時に呼び出している"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 4つの性質 -->
+  <section class="slide" data-dur="42">
+    <div class="kicker r">FE G2 T11 ｜ Step 2 4つの性質</div>
+    <h1 class="r h1s" style="--d:.3s">4つの性質：何を再びできるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="再入可能は同時に、再使用可能は続けて、再配置可能はどの番地でも、再帰的は自分自身を。それぞれの実現の鍵"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.20s"><rect x="0.0" y="0.0" width="1152.0" height="80.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2"/><circle cx="26" cy="19" r="13" fill="#172233" stroke="#8cc5ff" stroke-width="3"/><path d="M44,19 L78,32.65" stroke="#8cc5ff" stroke-width="3.5" marker-end="url(#a3s)"/><circle cx="26" cy="61" r="13" fill="#172233" stroke="#ffc266" stroke-width="3"/><path d="M44,61 L78,47.35" stroke="#ffc266" stroke-width="3.5" marker-end="url(#a3s)"/><rect x="84.0" y="17.0" width="46.0" height="46.0" rx="7" fill="#7a4a06" stroke="#ff9900" stroke-width="2.5"/><circle class="dot" r="5" style="fill:#ffffff" data-path="40,21 66,30" data-anim="1.40s linear 3.00s infinite"/><circle class="dot" r="5" style="fill:#ffffff" data-path="40,59 66,50" data-anim="1.40s linear 3.00s infinite"/><text x="160.0" y="36.0" font-size="27" font-weight="700" style="fill:#ffc266">再入可能</text><text x="160.0" y="65.0" font-size="20" font-weight="700" style="fill:#9fb0c6">リエントラント</text></g><g class="ap" style="--a:2.80s"><text x="400.0" y="34.0" font-size="26" font-weight="700"><tspan>複数タスクから</tspan><tspan style="fill:#ffc266">同時に</tspan><tspan>呼んでも正しい</tspan></text></g><g class="ap" style="--a:5.20s"><text x="400.0" y="66.0" font-size="23" font-weight="700"><tspan style="fill:#ffd27a">鍵：</tspan><tspan style="fill:#ffd27a">タスクごとに別のデータ領域</tspan></text></g><g class="ap" style="--a:9.80s"><rect x="0.0" y="88.0" width="1152.0" height="80.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2"/><path d="M112,116 A47,28 0 1 0 114,140" fill="none" stroke="#4da3ff" stroke-width="5" marker-end="url(#a3b)"/><text x="68.0" y="136.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">2回目</text><text x="160.0" y="124.0" font-size="27" font-weight="700" style="fill:#8cc5ff">再使用可能</text><text x="160.0" y="153.0" font-size="20" font-weight="700" style="fill:#9fb0c6">リユーザブル</text></g><g class="ap" style="--a:11.40s"><text x="400.0" y="122.0" font-size="26" font-weight="700"><tspan>再ロードせず</tspan><tspan style="fill:#8cc5ff">続けて</tspan><tspan>もう一度実行できる</tspan></text></g><g class="ap" style="--a:13.80s"><text x="400.0" y="154.0" font-size="23" font-weight="700"><tspan style="fill:#ffd27a">鍵：</tspan><tspan style="fill:#ffd27a">変数を初期状態に戻す</tspan></text></g><g class="ap" style="--a:18.40s"><rect x="0.0" y="176.0" width="1152.0" height="80.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2"/><rect x="12.0" y="196.0" width="28.0" height="40.0" rx="0" fill="#1b2940" stroke="#4a607f" stroke-width="1.5"/><rect x="40.0" y="196.0" width="28.0" height="40.0" rx="0" fill="#1b2940" stroke="#4a607f" stroke-width="1.5"/><rect x="68.0" y="196.0" width="28.0" height="40.0" rx="0" fill="#1b2940" stroke="#4a607f" stroke-width="1.5"/><rect x="96.0" y="196.0" width="28.0" height="40.0" rx="0" fill="#1b2940" stroke="#4a607f" stroke-width="1.5"/><g class="reloc"><rect x="12" y="192" width="56" height="48" rx="6" fill="#5b3f94" stroke="#b78cff" stroke-width="3"/></g><text x="160.0" y="212.0" font-size="27" font-weight="700" style="fill:#d3bdff">再配置可能</text><text x="160.0" y="241.0" font-size="20" font-weight="700" style="fill:#9fb0c6">リロケータブル</text></g><g class="ap" style="--a:20.00s"><text x="400.0" y="210.0" font-size="26" font-weight="700"><tspan>メモリ上の</tspan><tspan style="fill:#d3bdff">どの番地に置いても</tspan><tspan>動く</tspan></text></g><g class="ap" style="--a:22.40s"><text x="400.0" y="242.0" font-size="23" font-weight="700"><tspan style="fill:#ffd27a">鍵：</tspan><tspan style="fill:#ffd27a">番地を相対的に（先頭から何番目、と）書く</tspan></text></g><g class="ap" style="--a:27.00s"><rect x="0.0" y="264.0" width="1152.0" height="80.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/><rect x="18.0" y="273.0" width="100.0" height="62.0" rx="7" fill="#12352a" stroke="#3ecf8e" stroke-width="3"/><rect x="35.0" y="283.0" width="66.0" height="42.0" rx="7" fill="#1d5a44" stroke="#3ecf8e" stroke-width="3"/><rect x="52.0" y="293.0" width="32.0" height="22.0" rx="7" fill="#2fae78" stroke="#3ecf8e" stroke-width="3"/><text x="160.0" y="300.0" font-size="27" font-weight="700" style="fill:#8ee6bf">再帰的</text><text x="160.0" y="329.0" font-size="20" font-weight="700" style="fill:#9fb0c6">リカーシブ</text></g><g class="ap" style="--a:28.60s"><text x="400.0" y="298.0" font-size="26" font-weight="700"><tspan>実行中に</tspan><tspan style="fill:#8ee6bf">自分自身を</tspan><tspan>呼び出せる</tspan></text></g><g class="ap" style="--a:31.00s"><text x="400.0" y="330.0" font-size="23" font-weight="700"><tspan style="fill:#ffd27a">鍵：</tspan><tspan style="fill:#ffd27a">呼出しごとの情報をスタックに積む</tspan></text></g></svg><div class="why w14 r" style="--d:36.0s"><span>ここがポイント</span>名前が似ているのは「再び（re-）何ができるか」という共通の型だから。<b class="o">違うのは「何を再びできるか」だけ</b>。</div>
+  </section>
+
+  <!-- 4 ひとことで -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE G2 T11 ｜ Step 2 試験の鉄則</div>
+    <h1 class="r h1s" style="--d:.3s">ひとことで切り分ける</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="同時に→再入可能、続けて→再使用可能、どこに置いても→再配置可能、自分自身を→再帰的"><defs><marker id="a4s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a4o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a4p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a4y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.20s"><rect x="0.0" y="0.0" width="430.0" height="78.0" rx="10" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="215.0" y="52.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#ffc266">「同時に」</text></g><g class="ap" style="--a:2.60s"><path class="draw" style="--a:2.60s;animation-duration:0.50s" pathLength="1" d="M444,39 H536" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#a4o)"/></g><g class="pop" style="--a:3.10s"><rect x="552.0" y="0.0" width="600.0" height="78.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="580.0" y="52.0" font-size="36" font-weight="700" style="fill:#ffffff">再入可能</text><text x="1126.0" y="50.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#ffc266">リエントラント</text></g><g class="pop" style="--a:5.80s"><rect x="0.0" y="88.0" width="430.0" height="78.0" rx="10" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="215.0" y="140.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">「続けて」</text></g><g class="ap" style="--a:7.20s"><path class="draw" style="--a:7.20s;animation-duration:0.50s" pathLength="1" d="M444,127 H536" fill="none" stroke="#4da3ff" stroke-width="5" marker-end="url(#a4b)"/></g><g class="pop" style="--a:7.70s"><rect x="552.0" y="88.0" width="600.0" height="78.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="580.0" y="140.0" font-size="36" font-weight="700" style="fill:#ffffff">再使用可能</text><text x="1126.0" y="138.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#8cc5ff">リユーザブル</text></g><g class="pop" style="--a:10.40s"><rect x="0.0" y="176.0" width="430.0" height="78.0" rx="10" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="215.0" y="228.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#d3bdff">「どこに置いても」</text></g><g class="ap" style="--a:11.80s"><path class="draw" style="--a:11.80s;animation-duration:0.50s" pathLength="1" d="M444,215 H536" fill="none" stroke="#b78cff" stroke-width="5" marker-end="url(#a4p)"/></g><g class="pop" style="--a:12.30s"><rect x="552.0" y="176.0" width="600.0" height="78.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text x="580.0" y="228.0" font-size="36" font-weight="700" style="fill:#ffffff">再配置可能</text><text x="1126.0" y="226.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#d3bdff">リロケータブル</text></g><g class="pop" style="--a:15.00s"><rect x="0.0" y="264.0" width="430.0" height="78.0" rx="10" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="215.0" y="316.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">「自分自身を」</text></g><g class="ap" style="--a:16.40s"><path class="draw" style="--a:16.40s;animation-duration:0.50s" pathLength="1" d="M444,303 H536" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a4g)"/></g><g class="pop" style="--a:16.90s"><rect x="552.0" y="264.0" width="600.0" height="78.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="580.0" y="316.0" font-size="36" font-weight="700" style="fill:#ffffff">再帰的</text><text x="1126.0" y="314.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#8ee6bf">リカーシブ</text></g></svg><div class="why w14 r" style="--d:20.5s"><span>試験の鉄則</span>出題は<b class="o">日本語のこともカタカナのこともある</b>。両方の呼び方を対応づけて覚える。</div>
+  </section>
+
+  <!-- 5 データ領域を分ける -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE G2 T11 ｜ Step 3 再入可能の仕組み</div>
+    <h1 class="r h1s" style="--d:.3s">再入可能の仕組み：データ領域を分ける</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 394" height="394" xmlns="http://www.w3.org/2000/svg" aria-label="データを共有するとBの上書きで結果が壊れる。命令だけ共有しデータをタスクごとに分ければ干渉しない"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="192.0" rx="14" fill="#0b121c" stroke="#ff5d5d" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="20.0" y="32.0" font-size="23" font-weight="700" style="fill:#ff8a8a">再入可能でない：命令とデータが一体</text></g><g class="pop" style="--a:1.40s"><rect x="24.0" y="48.0" width="124.0" height="48.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="86.0" y="79.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">タスクA</text></g><g class="pop" style="--a:1.70s"><rect x="24.0" y="122.0" width="124.0" height="48.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="86.0" y="153.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">タスクB</text></g><g class="ap" style="--a:2.40s"><rect x="300.0" y="72.0" width="150.0" height="92.0" rx="4" fill="#1b2940" stroke="#9fb0c6" stroke-width="2.5"/><text x="375.0" y="127.0" font-size="25" font-weight="700" text-anchor="middle">命令</text><rect x="450.0" y="72.0" width="190.0" height="92.0" rx="4" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/><text x="545.0" y="98.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">データ（1つ）</text></g><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.60s" pathLength="1" d="M150,82 L292,106" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a5b)"/></g><g class="ap" style="--a:3.80s"><path class="draw" style="--a:3.80s;animation-duration:0.60s" pathLength="1" d="M150,146 L292,132" fill="none" stroke="#ff9900" stroke-width="3" marker-end="url(#a5o)"/></g><circle class="dot" r="7" style="fill:#8cc5ff" data-path="150,82 292,106 470,136" data-anim="2.00s linear 5.00s 2"/><circle class="dot" r="7" style="fill:#ffc266" data-path="150,146 292,132 470,140" data-anim="2.00s linear 10.00s 2"/><g class="ap" style="--a:6.60s"><g class="hd2" style="--a:11.40s"><text x="545.0" y="143.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">Aの値</text></g></g><g class="ap" style="--a:12.00s"><text x="545.0" y="143.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#ffc266">Bの値</text></g><g class="ap" style="--a:15.60s"><path class="draw" style="--a:15.60s;animation-duration:0.90s" pathLength="1" d="M545,70 V56 H156" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a5r)"/></g><g class="ap" style="--a:16.00s"><text x="556.0" y="56.0" font-size="20" font-weight="700" style="fill:#ff8a8a">A が読む</text></g><g class="ap" style="--a:6.00s"><text x="676.0" y="62.0" font-size="22" font-weight="700" style="fill:#8cc5ff">① A が計算途中の値を書き込む</text></g><g class="ap" style="--a:11.00s"><text x="676.0" y="96.0" font-size="22" font-weight="700" style="fill:#ffc266">② その直後に B が同じ場所を上書き</text></g><g class="ap" style="--a:16.00s"><text x="676.0" y="130.0" font-size="22" font-weight="700">③ A が読み直すと、B の値</text></g><g class="ap" style="--a:18.00s"><circle cx="693" cy="162" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M686.5,155.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="722.0" y="170.0" font-size="25" font-weight="700" style="fill:#ff8a8a">結果が壊れる</text></g><g class="ap" style="--a:21.00s"><rect x="0.0" y="202.0" width="1152.0" height="192.0" rx="14" fill="#0b121c" stroke="#3ecf8e" stroke-width="2"/></g><g class="ap" style="--a:21.20s"><text x="20.0" y="234.0" font-size="23" font-weight="700" style="fill:#8ee6bf">再入可能：命令だけを共有し、データは分ける</text></g><g class="pop" style="--a:21.80s"><rect x="24.0" y="250.0" width="124.0" height="48.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="86.0" y="281.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">タスクA</text></g><g class="pop" style="--a:22.10s"><rect x="24.0" y="324.0" width="124.0" height="48.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="86.0" y="355.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">タスクB</text></g><g class="ap" style="--a:22.80s"><rect x="300.0" y="274.0" width="150.0" height="74.0" rx="4" fill="#1b2940" stroke="#9fb0c6" stroke-width="2.5"/><text x="375.0" y="306.0" font-size="25" font-weight="700" text-anchor="middle">命令</text><text x="375.0" y="335.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">（共有）</text></g><g class="ap" style="--a:23.60s"><path class="draw" style="--a:23.60s;animation-duration:0.60s" pathLength="1" d="M150,278 L292,302" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a5b)"/></g><g class="ap" style="--a:24.00s"><path class="draw" style="--a:24.00s;animation-duration:0.60s" pathLength="1" d="M150,348 L292,324" fill="none" stroke="#ff9900" stroke-width="3" marker-end="url(#a5o)"/></g><g class="pop" style="--a:25.00s"><rect x="500.0" y="248.0" width="150.0" height="50.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="575.0" y="280.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">Aのデータ</text></g><g class="pop" style="--a:25.40s"><rect x="500.0" y="326.0" width="150.0" height="50.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="575.0" y="358.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">Bのデータ</text></g><g class="ap" style="--a:26.00s"><path class="draw" style="--a:26.00s;animation-duration:0.40s" pathLength="1" d="M452,296 L492,276" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a5b)"/></g><g class="ap" style="--a:26.30s"><path class="draw" style="--a:26.30s;animation-duration:0.40s" pathLength="1" d="M452,328 L492,348" fill="none" stroke="#ff9900" stroke-width="3" marker-end="url(#a5o)"/></g><circle class="dot" r="7" style="fill:#8cc5ff" data-path="150,278 292,302 452,296 494,275" data-anim="2.40s linear 27.00s infinite"/><circle class="dot" r="7" style="fill:#ffc266" data-path="150,348 292,324 452,328 494,349" data-anim="2.40s linear 27.00s infinite"/><g class="ap" style="--a:28.50s"><circle cx="693" cy="260" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M686,260 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="722.0" y="268.0" font-size="22" font-weight="700">命令は読み出すだけ → 共有しても安全</text></g><g class="ap" style="--a:31.50s"><circle cx="693" cy="308" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M686,308 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="722.0" y="316.0" font-size="22" font-weight="700" style="fill:#8ee6bf">データは別々 → 互いに干渉しない</text></g><g class="ap" style="--a:34.50s"><circle cx="693" cy="356" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M686,356 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="722.0" y="364.0" font-size="22" font-weight="700">命令は1つで済む → メモリも節約</text></g></svg><div class="why w14 r ln1" style="--d:39.0s"><span>ここがポイント</span><b class="o">書き換わるもの（データ）だけ分け</b>、書き換わらないもの（命令）は共有。</div>
+  </section>
+
+  <!-- 6 包含関係 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">FE G2 T11 ｜ Step 3 包含関係</div>
+    <h1 class="r h1s" style="--d:.3s">4語の包含関係</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="再使用可能と再帰的の重なりの中に再入可能がある。再入可能は両方の性質を持つが、逆は成り立たない"><g class="ap" style="--a:1.00s"><ellipse cx="216" cy="172" rx="212" ry="168" fill="rgba(77,163,255,.13)" stroke="#4da3ff" stroke-width="3.5"/></g><g class="ap" style="--a:2.40s"><ellipse cx="424" cy="172" rx="212" ry="168" fill="rgba(62,207,142,.13)" stroke="#3ecf8e" stroke-width="3.5"/></g><g class="ap" style="--a:1.20s"><text x="104.0" y="132.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">再使用可能</text></g><g class="ap" style="--a:2.60s"><text x="536.0" y="132.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">再帰的</text></g><g class="pop" style="--a:5.00s"><ellipse cx="320" cy="172" rx="96" ry="58" fill="#5a3a0c" stroke="#ff9900" stroke-width="4"/></g><g class="ap" style="--a:5.40s"><text x="320.0" y="182.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffffff">再入可能</text></g><g class="ap" style="--a:8.00s"><text x="676.0" y="34.0" font-size="24" font-weight="700" style="fill:#ffc266">再入可能なら…</text></g><g class="ap" style="--a:9.00s"><circle cx="693" cy="68" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M686,68 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="722.0" y="76.0" font-size="24" font-weight="700">再使用可能でもある</text></g><g class="ap" style="--a:11.00s"><circle cx="693" cy="112" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M686,112 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="722.0" y="120.0" font-size="24" font-weight="700">再帰的にも呼び出せる</text></g><g class="ap" style="--a:14.00s"><circle cx="693" cy="156" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M686.5,149.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="722.0" y="164.0" font-size="24" font-weight="700" style="fill:#ff8a8a">逆は成り立たない</text></g><g class="ap" style="--a:18.00s"><rect x="660.0" y="194.0" width="492.0" height="146.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="682.0" y="230.0" font-size="23" font-weight="700" style="fill:#8cc5ff">例：再使用可能だが、再入可能ではない</text><text x="682.0" y="268.0" font-size="22" font-weight="700">実行が終わってから初期化する方式。</text><text x="682.0" y="304.0" font-size="22" font-weight="700">普通に存在する</text></g><g class="pop" style="--a:19.40s"><circle cx="104" cy="196" r="15" fill="#4da3ff" stroke="#fff" stroke-width="3"/><text x="104.0" y="240.0" font-size="22" font-weight="700" text-anchor="middle">この例</text></g></svg><div class="why w14 r" style="--d:22.5s"><span>ここがポイント</span>「最も条件が厳しいのはどれか」→ <b class="o">再入可能</b>。この一方通行の関係が問われる。</div>
+  </section>
+
+  <!-- 7 値呼出しと参照呼出し -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE G2 T11 ｜ Step 4 引数の受渡し</div>
+    <h1 class="r h1s" style="--d:.3s">値呼出し と 参照呼出し</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="値呼出しはコピーを渡すので呼出し元は5のまま。参照呼出しは場所を渡すので呼出し元も6になる"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="566.0" height="346.0" rx="14" fill="#0b121c" stroke="#4da3ff" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="22.0" y="38.0" font-size="26" font-weight="700"><tspan style="fill:#8cc5ff">値呼出し</tspan><tspan>＝値のコピーを渡す</tspan></text></g><g class="ap" style="--a:1.80s"><text x="105.0" y="86.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">呼出し元 x</text><rect x="40.0" y="100.0" width="130.0" height="96.0" rx="8" fill="#14202f" stroke="#4da3ff" stroke-width="4"/><text x="105.0" y="168.0" font-size="56" font-weight="700" text-anchor="middle" style="fill:#ffffff">5</text></g><g class="ap" style="--a:2.60s"><text x="461.0" y="86.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">手続き側 x</text><rect x="396.0" y="100.0" width="130.0" height="96.0" rx="8" fill="none" stroke="#8cc5ff" stroke-width="2.5" stroke-dasharray="8 6"/></g><g class="ap" style="--a:4.60s"><path class="draw" style="--a:4.60s;animation-duration:1.00s" pathLength="1" d="M178,148 H386" fill="none" stroke="#4da3ff" stroke-width="4" marker-end="url(#a7b)"/></g><g class="ap" style="--a:4.60s"><text x="282.0" y="132.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">コピーを渡す</text></g><g class="ap" style="--a:5.00s"><g class="ff" style="--a:5.40s;--dx:-356px;--dy:0px;--td:1.6s"><g class="ap" style="--a:0.00s"><g class="hd2" style="--a:11.00s"><rect x="396.0" y="100.0" width="130.0" height="96.0" rx="8" fill="#14202f" stroke="#8cc5ff" stroke-width="4"/><text x="461.0" y="168.0" font-size="56" font-weight="700" text-anchor="middle" style="fill:#ffffff">5</text></g></g></g></g><g class="ap" style="--a:11.20s"><rect x="396.0" y="100.0" width="130.0" height="96.0" rx="8" fill="#14202f" stroke="#ff9900" stroke-width="4"/><text x="461.0" y="168.0" font-size="56" font-weight="700" text-anchor="middle" style="fill:#ffc266">6</text></g><g class="ap" style="--a:11.60s"><text x="461.0" y="226.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffc266">6 に書き換えた</text></g><g class="pop" style="--a:15.00s"><rect x="22.0" y="250.0" width="522.0" height="80.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="283.0" y="284.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">呼出し元の x は 5 のまま</text><text x="283.0" y="316.0" font-size="22" font-weight="700" text-anchor="middle">別の箱を書き換えただけ</text></g><g class="ap" style="--a:19.00s"><rect x="586.0" y="0.0" width="566.0" height="346.0" rx="14" fill="#0b121c" stroke="#ff9900" stroke-width="2"/></g><g class="ap" style="--a:19.20s"><text x="608.0" y="38.0" font-size="26" font-weight="700"><tspan style="fill:#ffc266">参照呼出し</tspan><tspan>＝場所（アドレス）を渡す</tspan></text></g><g class="ap" style="--a:20.00s"><text x="691.0" y="86.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">呼出し元 x</text><rect x="626.0" y="100.0" width="130.0" height="96.0" rx="8" fill="#14202f" stroke="#ff9900" stroke-width="4"/></g><g class="ap" style="--a:20.00s"><g class="hd2" style="--a:30.00s"><text x="691.0" y="168.0" font-size="56" font-weight="700" text-anchor="middle" style="fill:#ffffff">5</text></g></g><g class="pop" style="--a:30.40s"><text x="691.0" y="168.0" font-size="56" font-weight="700" text-anchor="middle" style="fill:#ffc266">6</text></g><g class="ap" style="--a:20.80s"><text x="1047.0" y="86.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">手続き側</text><rect x="982.0" y="100.0" width="130.0" height="96.0" rx="8" fill="none" stroke="#ffc266" stroke-width="2.5" stroke-dasharray="8 6"/></g><g class="ap" style="--a:22.40s"><path class="draw" style="--a:22.40s;animation-duration:0.90s" pathLength="1" d="M764,124 H972" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a7s)"/></g><g class="ap" style="--a:22.40s"><text x="868.0" y="110.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">場所を渡す</text></g><g class="ap" style="--a:22.80s"><g class="ff" style="--a:23.00s;--dx:-350px;--dy:0px;--td:1.4s"><rect x="990.0" y="118.0" width="114.0" height="60.0" rx="8" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><text x="1047.0" y="156.0" font-size="24" font-weight="700" text-anchor="middle">場所</text></g></g><g class="ap" style="--a:26.00s"><path class="draw" style="--a:26.00s;animation-duration:1.00s" pathLength="1" d="M980,172 H766" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#a7o)"/></g><g class="ap" style="--a:26.40s"><text x="872.0" y="204.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffc266">同じ箱を指す</text></g><circle class="dot" r="7" style="fill:#ffc266" data-path="980,172 766,172" data-anim="1.30s linear 28.60s infinite"/><g class="ap" style="--a:30.60s"><text x="691.0" y="228.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffc266">6 に書き換えた</text></g><g class="pop" style="--a:33.00s"><rect x="608.0" y="250.0" width="522.0" height="80.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="869.0" y="284.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">呼出し元の x も 6 になる</text><text x="869.0" y="316.0" font-size="22" font-weight="700" text-anchor="middle">同じ箱を書き換えたから</text></g></svg><div class="why w14 r" style="--d:38.0s"><span>ここがポイント</span>データ領域を<b class="o">分けるのが値呼出し、共有するのが参照呼出し</b>。再入可能と同じ考え方。</div>
+  </section>
+
+  <!-- 8 見分け方 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G2 T11 ｜ Step 4 比較</div>
+    <h1 class="r h1s" style="--d:.3s">見分け方は1つ</h1>
+    <table class="tb t8"><tr class="r" style="--d:.8s"><th></th><th style=--c:#8cc5ff>値呼出し</th><th style=--c:#ffc266>参照呼出し</th></tr><tr class="r" style="--d:2.4s"><td>渡すもの</td><td>値のコピー</td><td>値が入っている場所（アドレス）</td></tr><tr class="r" style="--d:6.8s"><td>呼出し元の変数</td><td><b class="g">変わらない</b></td><td><b class="r">書き換わる</b></td></tr><tr class="r" style="--d:11.2s"><td>大きなデータ</td><td>コピーの手間がかかる</td><td>場所だけなので速い</td></tr><tr class="r" style="--d:15.6s"><td>安全性</td><td>高い（副作用が起きない）</td><td>低い（呼出し元を壊しうる）</td></tr></table><div class="why w14 r" style="--d:22.0s"><span>試験の鉄則</span>手続きの中で x ← x + 1 を実行したあと、呼出し元が<b class="o">元のまま → 値呼出し</b>、<b class="o">1増えていれば → 参照呼出し</b>。</div>
+  </section>
+
+  <!-- 9 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">FE G2 ｜ T12</div>
+    <h1 class="r" style="--d:.4s">オーバーライドと<i class="nw">オーバーロード</i></h1>
+    <p class="r" style="--d:1.1s">1文字違いの2語。最も混同される用語の組</p>
+    <div class="chips"><div class="r" style="--d:1.9s;border-color:var(--accent);color:var(--accent)">オーバーライド</div><div class="r" style="--d:2.3s;border-color:var(--accent);color:var(--accent)">オーバーロード</div></div>
+  </section>
+
+  <!-- 10 なぜ同じ名前か -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G2 T12 ｜ Step 1 なぜ同じ名前を許すのか</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ同じ名前のメソッドを許すのか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="動機1は呼ぶ側に種類を意識させないこと、オーバーライド。動機2は同じ意味の処理を同じ名前で呼ぶこと、オーバーロード"><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="566.0" height="348.0" rx="14" fill="#0b121c" stroke="#ff9900" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="20.0" y="36.0" font-size="24" font-weight="700"><tspan style="fill:#ffc266">動機①</tspan><tspan> 相手の種類を意識させたくない</tspan></text></g><g class="pop" style="--a:1.60s"><ellipse cx="100" cy="84" rx="25" ry="23" fill="#b98a55" stroke="#f0d3ae" stroke-width="2.5"/><ellipse cx="75" cy="84" rx="9" ry="20" fill="#7d5426" stroke="#f0d3ae" stroke-width="2"/><ellipse cx="125" cy="84" rx="9" ry="20" fill="#7d5426" stroke="#f0d3ae" stroke-width="2"/><circle cx="91" cy="79" r="3.5" fill="#101a28"/><circle cx="109" cy="79" r="3.5" fill="#101a28"/><ellipse cx="100" cy="91" rx="6" ry="4.5" fill="#101a28"/></g><g class="pop" style="--a:3.60s"><rect x="16.0" y="122.0" width="168.0" height="40.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="39.1 63.5 87.8 112.2 136.5 148.7" y="149.1" font-size="21" style="fill:#eef3f9">犬が鳴く()</text></g><g class="pop" style="--a:11.00s"><rect x="16.0" y="212.0" width="168.0" height="40.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="60.0 86.7 113.3 126.7" y="239.8" font-size="23" style="fill:#eef3f9">鳴く()</text></g><g class="pop" style="--a:2.00s"><path d="M259,80 L261,54 L276,64 H290 L305,54 L307,80 A24,24 0 0 1 259,80 z" fill="#8fa6c4" stroke="#e6f0fb" stroke-width="2.5" stroke-linejoin="round"/><circle cx="274" cy="80" r="3.5" fill="#101a28"/><circle cx="292" cy="80" r="3.5" fill="#101a28"/><path d="M269,90 h-20 M269,95 l-18,5 M297,90 h20 M297,95 l18,5" stroke="#e6f0fb" stroke-width="2"/><circle cx="283" cy="89" r="3" fill="#ff8a8a"/></g><g class="pop" style="--a:4.10s"><rect x="199.0" y="122.0" width="168.0" height="40.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="222.1 246.5 270.8 295.2 319.5 331.7" y="149.1" font-size="21" style="fill:#eef3f9">猫が鳴く()</text></g><g class="pop" style="--a:11.40s"><rect x="199.0" y="212.0" width="168.0" height="40.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="243.0 269.7 296.3 309.7" y="239.8" font-size="23" style="fill:#eef3f9">鳴く()</text></g><g class="pop" style="--a:2.40s"><path d="M426,74 L444,88 L432,96 z" fill="#d79a1e"/><ellipse cx="466" cy="84" rx="26" ry="22" fill="#ffd27a" stroke="#fff1cf" stroke-width="2.5"/><path d="M490,75 l17,6 l-17,6 z" fill="#ff9900"/><circle cx="477" cy="77" r="3.5" fill="#101a28"/><path d="M452,85 q12,16 22,1 z" fill="#d79a1e"/></g><g class="pop" style="--a:4.60s"><rect x="382.0" y="122.0" width="168.0" height="40.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="405.1 429.5 453.8 478.2 502.5 514.7" y="149.1" font-size="21" style="fill:#eef3f9">鳥が鳴く()</text></g><g class="pop" style="--a:11.80s"><rect x="382.0" y="212.0" width="168.0" height="40.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="426.0 452.7 479.3 492.7" y="239.8" font-size="23" style="fill:#eef3f9">鳴く()</text></g><g class="ap" style="--a:6.40s"><circle cx="37" cy="186" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M30.5,179.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="66.0" y="194.0" font-size="22" font-weight="700" style="fill:#ff8a8a">「犬か？ 猫か？」と、呼ぶ側が全部場合分け</text></g><g class="ap" style="--a:13.40s"><circle cx="37" cy="276" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M30,276 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="66.0" y="284.0" font-size="22" font-weight="700" style="fill:#8ee6bf">呼ぶ側は 鳴く() と1行書くだけ</text></g><g class="pop" style="--a:16.00s"><rect x="20.0" y="300.0" width="526.0" height="40.0" rx="20" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="283.0" y="328.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffc266">⇒ オーバーライド</text></g><g class="ap" style="--a:19.00s"><rect x="586.0" y="0.0" width="566.0" height="348.0" rx="14" fill="#0b121c" stroke="#4da3ff" stroke-width="2"/></g><g class="ap" style="--a:19.20s"><text x="606.0" y="36.0" font-size="24" font-weight="700"><tspan style="fill:#8cc5ff">動機②</tspan><tspan> 渡すものの違いで呼び分けたくない</tspan></text></g><g class="pop" style="--a:20.00s"><rect x="700.0" y="58.0" width="50.0" height="50.0" rx="2" fill="rgba(77,163,255,.14)" stroke="#8cc5ff" stroke-width="2.5"/><text x="760.0" y="90.0" font-size="21" font-weight="700" style="fill:#8cc5ff">一辺</text></g><g class="pop" style="--a:20.80s"><rect x="962.0" y="62.0" width="86.0" height="42.0" rx="2" fill="rgba(77,163,255,.14)" stroke="#8cc5ff" stroke-width="2.5"/><text x="952.0" y="90.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#8cc5ff">縦</text><text x="1058.0" y="102.0" font-size="21" font-weight="700" style="fill:#8cc5ff">横</text></g><g class="pop" style="--a:22.40s"><rect x="610.0" y="122.0" width="252.0" height="40.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="646.7 672.2 697.7 723.2 748.8 774.3 799.8 812.6" y="149.5" font-size="22" style="fill:#eef3f9">正方形の面積()</text></g><g class="pop" style="--a:28.00s"><rect x="610.0" y="212.0" width="252.0" height="40.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="696.0 722.7 749.3 762.7" y="239.8" font-size="23" style="fill:#eef3f9">面積()</text></g><g class="pop" style="--a:23.00s"><rect x="876.0" y="122.0" width="252.0" height="40.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="912.7 938.2 963.7 989.2 1014.8 1040.3 1065.8 1078.6" y="149.5" font-size="22" style="fill:#eef3f9">長方形の面積()</text></g><g class="pop" style="--a:28.40s"><rect x="876.0" y="212.0" width="252.0" height="40.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="962.0 988.7 1015.3 1028.7" y="239.8" font-size="23" style="fill:#eef3f9">面積()</text></g><g class="ap" style="--a:25.00s"><circle cx="623" cy="186" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M616.5,179.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="652.0" y="194.0" font-size="22" font-weight="700" style="fill:#ff8a8a">名前を分けると、覚える名前が増える</text></g><g class="ap" style="--a:30.00s"><circle cx="623" cy="276" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M616,276 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="652.0" y="284.0" font-size="22" font-weight="700" style="fill:#8ee6bf">同じ意味だから、同じ名前で呼ぶ</text></g><g class="pop" style="--a:32.40s"><rect x="606.0" y="300.0" width="526.0" height="40.0" rx="20" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="869.0" y="328.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">⇒ オーバーロード</text></g></svg><div class="why w14 r" style="--d:35.0s"><span>ここがポイント</span>動機が2つあり、それがそのまま<b class="o">オーバーライドとオーバーロードの違い</b>になる。</div>
+  </section>
+
+  <!-- 11 オーバーライド -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G2 T12 ｜ Step 2 オーバーライド</div>
+    <h1 class="r h1s" style="--d:.3s">オーバーライド：親のメソッドを子が置き換える</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="犬クラスは動物クラスを継承し、鳴く()の中身を「ワン」と鳴く処理に置き換える"><defs><marker id="a11s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a11o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a11g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a11p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a11r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a11y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="620.0" height="130.0" rx="12" fill="#131d2b" stroke="#8cc5ff" stroke-width="3"/><path d="M0,46 H620" stroke="#8cc5ff" stroke-width="2.5"/><text x="18.0" y="33.0" font-size="24" font-weight="700" style="fill:#8cc5ff">クラス：動物（親＝スーパクラス）</text></g><g class="ap" style="--a:2.00s"><text class="mn" xml:space="preserve" x="24.0 55.3 86.6 102.3" y="98.0" font-size="27" style="fill:#eef3f9">鳴く()</text></g><g class="ap" style="--a:2.60s"><path class="draw" style="--a:2.60s;animation-duration:0.40s" pathLength="1" d="M150,89 H216" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a11s)"/></g><g class="pop" style="--a:3.00s"><rect x="230.0" y="62.0" width="366.0" height="54.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/><text x="413.0" y="98.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#eef3f9">（何か鳴く）</text></g><g class="ap" style="--a:5.00s"><rect x="0.0" y="216.0" width="620.0" height="130.0" rx="12" fill="#131d2b" stroke="#ffc266" stroke-width="3"/><path d="M0,262 H620" stroke="#ffc266" stroke-width="2.5"/><text x="18.0" y="249.0" font-size="24" font-weight="700" style="fill:#ffc266">クラス：犬（子）</text></g><g class="ap" style="--a:6.40s"><path class="draw" style="--a:6.40s;animation-duration:0.70s" pathLength="1" d="M120,214 V138" fill="none" stroke="#ffd27a" stroke-width="5" marker-end="url(#a11y)"/></g><g class="ap" style="--a:6.80s"><text x="144.0" y="184.0" font-size="24" font-weight="700" style="fill:#ffd27a">継承（extends）</text></g><g class="ap" style="--a:9.00s"><text class="mn" xml:space="preserve" x="24.0 55.3 86.6 102.3" y="314.0" font-size="27" style="fill:#eef3f9">鳴く()</text></g><g class="ap" style="--a:9.40s"><path class="draw" style="--a:9.40s;animation-duration:0.40s" pathLength="1" d="M150,305 H216" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a11s)"/></g><g class="ap" style="--a:9.80s"><g class="ff" style="--a:10.00s;--dx:0px;--dy:-216px;--td:1.4s"><rect x="230.0" y="278.0" width="366.0" height="54.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text x="413.0" y="314.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#eef3f9">（何か鳴く）</text></g></g><g class="ap" style="--a:10.40s"><text x="608.0" y="184.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#8cc5ff">まず引き継ぐ</text></g><g class="ap" style="--a:14.20s"><g class="ff" style="--a:14.40s;--dx:400px;--dy:0px;--td:1.4s"><rect x="230.0" y="278.0" width="366.0" height="54.0" rx="10" fill="#5a3a0c" stroke="#ff9900" stroke-width="2.5"/><text x="413.0" y="314.4" font-size="26" font-weight="700" text-anchor="middle" style="fill:#eef3f9">「ワン」と鳴く</text></g></g><g class="ap" style="--a:17.00s"><text x="676.0" y="34.0" font-size="24" font-weight="700" style="fill:#ffc266">override＝上から書き換える</text></g><g class="ap" style="--a:18.50s"><rect x="660.0" y="56.0" width="492.0" height="58.0" rx="10" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="684.0" y="94.0" font-size="25" font-weight="700" style="fill:#9fb0c6">名前</text><text x="820.0" y="94.0" font-size="25" font-weight="700">親と同じ</text></g><g class="ap" style="--a:21.00s"><rect x="660.0" y="124.0" width="492.0" height="58.0" rx="10" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="684.0" y="162.0" font-size="25" font-weight="700" style="fill:#9fb0c6">引数の形</text><text x="820.0" y="162.0" font-size="25" font-weight="700">親とまったく同じ</text></g><g class="ap" style="--a:23.50s"><rect x="660.0" y="192.0" width="492.0" height="58.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="684.0" y="230.0" font-size="25" font-weight="700" style="fill:#ffc266">中身</text><text x="820.0" y="230.0" font-size="25" font-weight="700">だけを差し替える</text></g><g class="pop" style="--a:26.50s"><rect x="660.0" y="272.0" width="492.0" height="74.0" rx="12" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/><text x="906.0" y="319.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#ffd27a">前提は「継承していること」</text></g></svg><div class="why w14 r" style="--d:30.0s"><span>ここがポイント</span>親から引き継いだメソッドを、<b class="o">子が自分に合った内容で定義し直す</b>。</div>
+  </section>
+
+  <!-- 12 オーバーロード -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G2 T12 ｜ Step 3 オーバーロード</div>
+    <h1 class="r h1s" style="--d:.3s">オーバーロード：同じ名前に複数を積み込む</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="引数が1つの呼び出しは正方形の面積、2つの呼び出しは長方形の面積のメソッドへ自動的に振り分けられる"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a12y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="330.0" y="0.0" width="490.0" height="196.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="3"/><path d="M330,48 H820" stroke="#4da3ff" stroke-width="2.5"/><text x="350.0" y="34.0" font-size="24" font-weight="700" style="fill:#8cc5ff">クラス：図形計算</text></g><g class="ap" style="--a:2.40s"><rect x="344.0" y="60.0" width="462.0" height="56.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="360.0 386.7 413.4 426.7 453.4 480.1 506.7 520.1 533.4 560.1 586.8" y="96.0" font-size="23" style="fill:#eef3f9">面積(整数型: 一辺)</text></g><g class="ap" style="--a:3.20s"><path class="draw" style="--a:3.20s;animation-duration:0.40s" pathLength="1" d="M822,88 H884" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a12g)"/></g><g class="pop" style="--a:3.60s"><rect x="898.0" y="60.0" width="254.0" height="56.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="1025.0" y="97.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">正方形の面積</text></g><g class="pop" style="--a:7.00s"><rect x="0.0" y="60.0" width="234.0" height="56.0" rx="28" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="18.0" y="96.0" font-size="20" font-weight="700" style="fill:#9fb0c6">例</text><text class="mn" xml:space="preserve" x="50.0 77.8 105.7 119.6 133.5" y="96.0" font-size="24" style="fill:#8ee6bf">面積(5)</text></g><g class="ap" style="--a:8.40s"><path class="draw" style="--a:8.40s;animation-duration:0.50s" pathLength="1" d="M238,88 H322" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a12g)"/></g><circle class="dot" r="7" style="fill:#8ee6bf" data-path="238,88 344,88" data-anim="1.30s linear 9.00s infinite"/><g class="ap" style="--a:9.60s"><g class="hd2" style="--a:12.80s"><rect x="344.0" y="60.0" width="462.0" height="56.0" rx="8" fill="none" stroke="#ffffff" stroke-width="3.5"/></g></g><g class="ap" style="--a:4.00s"><rect x="344.0" y="128.0" width="462.0" height="56.0" rx="8" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="360.0 386.7 413.4 426.7 453.4 480.1 506.7 520.1 533.4 560.1 573.4 586.8 613.5 640.1 666.8 680.2 693.5 720.2" y="164.0" font-size="23" style="fill:#eef3f9">面積(整数型: 縦, 整数型: 横)</text></g><g class="ap" style="--a:4.80s"><path class="draw" style="--a:4.80s;animation-duration:0.40s" pathLength="1" d="M822,156 H884" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#a12o)"/></g><g class="pop" style="--a:5.20s"><rect x="898.0" y="128.0" width="254.0" height="56.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="1025.0" y="165.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffc266">長方形の面積</text></g><g class="pop" style="--a:13.00s"><rect x="0.0" y="128.0" width="234.0" height="56.0" rx="28" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text x="18.0" y="164.0" font-size="20" font-weight="700" style="fill:#9fb0c6">例</text><text class="mn" xml:space="preserve" x="50.0 77.8 105.7 119.6 133.5 147.4 161.4 175.3" y="164.0" font-size="24" style="fill:#ffc266">面積(3, 4)</text></g><g class="ap" style="--a:14.40s"><path class="draw" style="--a:14.40s;animation-duration:0.50s" pathLength="1" d="M238,156 H322" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#a12o)"/></g><circle class="dot" r="7" style="fill:#ffc266" data-path="238,156 344,156" data-anim="1.30s linear 15.00s infinite"/><g class="ap" style="--a:15.60s"><g class="hd2" style="--a:18.80s"><rect x="344.0" y="128.0" width="462.0" height="56.0" rx="8" fill="none" stroke="#ffffff" stroke-width="3.5"/></g></g><g class="ap" style="--a:6.60s"><text x="117.0" y="30.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">呼び出し</text></g><g class="pop" style="--a:19.50s"><rect x="0.0" y="222.0" width="372.0" height="104.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="186.0" y="260.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">名前</text><text x="186.0" y="302.0" font-size="29" font-weight="700" text-anchor="middle">同じ「面積」</text></g><g class="pop" style="--a:22.00s"><rect x="390.0" y="222.0" width="372.0" height="104.0" rx="12" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="576.0" y="260.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">引数の個数や型</text><text x="576.0" y="302.0" font-size="29" font-weight="700" text-anchor="middle" style="fill:#ffc266">違う</text></g><g class="pop" style="--a:24.50s"><rect x="780.0" y="222.0" width="372.0" height="104.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="966.0" y="260.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">継承（親子関係）</text><text x="966.0" y="302.0" font-size="29" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">まったく不要</text></g></svg><div class="why w14 r" style="--d:29.0s"><span>ここがポイント</span>渡された<b class="o">引数の個数や型を見て</b>、どちらのメソッドを実行するかが自動的に決まる。</div>
+  </section>
+
+  <!-- 13 2語の比較 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G2 T12 ｜ Step 4 2語の比較</div>
+    <h1 class="r h1s" style="--d:.3s">2語の比較</h1>
+    <table class="tb t13"><tr class="r" style="--d:.8s"><th></th><th style=--c:#ffc266>オーバーライド</th><th style=--c:#8cc5ff>オーバーロード</th></tr><tr class="r" style="--d:2.2s"><td>語の意味</td><td>乗り越えて上書きする</td><td>同じ名前に積み込む</td></tr><tr class="r" style="--d:6.3s"><td>どこで起きるか</td><td><b class="o">異なるクラスの間</b>（親クラスと子クラス）</td><td><b class="b">同一クラスの中</b></td></tr><tr class="r" style="--d:10.4s"><td>継承は必要か</td><td><b class="o">必要</b>（継承が前提）</td><td><b class="b">不要</b></td></tr><tr class="r" style="--d:14.5s"><td>メソッドの名前</td><td>親と同じ</td><td>同じ</td></tr><tr class="r" style="--d:18.6s"><td>引数の形（個数・型）</td><td>親と<b class="o">同じでなければならない</b></td><td><b class="b">違わなければならない</b></td></tr><tr class="r" style="--d:22.7s"><td>何が変わるか</td><td>処理の<b class="o">中身</b>が置き換わる</td><td>引数に応じて<b class="b">別のメソッドが選ばれる</b></td></tr><tr class="r" style="--d:26.8s"><td>目的</td><td>呼ぶ側に相手の種類を意識させない（多相性）</td><td>同じ意味の処理を1つの名前にまとめる</td></tr></table><div class="why w14 r" style="--d:32.0s"><span>試験の鉄則</span><b class="o">ライドは親子、ロードは同居</b>。引数の形が同じ → オーバーライド、違う → オーバーロード。</div>
+  </section>
+
+  <!-- 14 一緒に並ぶ用語 -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">FE G2 T12 ｜ Step 4 関連する用語</div>
+    <h1 class="r h1s" style="--d:.3s">一緒に並ぶ用語</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 314" height="314" xmlns="http://www.w3.org/2000/svg" aria-label="継承は親の機能をそのままもらうこと。カプセル化は中身を隠して窓口のメソッドだけを外に出すこと"><defs><marker id="a14s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a14o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a14b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a14g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a14p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a14r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a14y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="566.0" height="312.0" rx="14" fill="#0b121c" stroke="#4da3ff" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="22.0" y="40.0" font-size="26" font-weight="700"><tspan style="fill:#8cc5ff">継承</tspan><tspan>＝親の機能をそのままもらう</tspan></text></g><g class="ap" style="--a:2.00s"><rect x="150.0" y="62.0" width="266.0" height="84.0" rx="10" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="170.0" y="113.0" font-size="26" font-weight="700" style="fill:#8cc5ff">親</text><rect x="222.0" y="78.0" width="178.0" height="52.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="311.0" y="112.0" font-size="24" font-weight="700" text-anchor="middle">機能</text></g><g class="ap" style="--a:3.40s"><rect x="150.0" y="212.0" width="266.0" height="84.0" rx="10" fill="#131d2b" stroke="#8cc5ff" stroke-width="2.5"/><text x="170.0" y="263.0" font-size="26" font-weight="700" style="fill:#8cc5ff">子</text></g><g class="ap" style="--a:4.20s"><path class="draw" style="--a:4.20s;animation-duration:0.60s" pathLength="1" d="M186,210 V154" fill="none" stroke="#ffd27a" stroke-width="4" marker-end="url(#a14y)"/></g><g class="ap" style="--a:4.40s"><text x="134.0" y="190.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#ffd27a">継承</text></g><g class="ap" style="--a:5.40s"><g class="ff" style="--a:5.60s;--dx:0px;--dy:-150px;--td:1.5s"><rect x="222.0" y="228.0" width="178.0" height="52.0" rx="8" fill="#1c4a3c" stroke="#3ecf8e" stroke-width="2.5"/><text x="311.0" y="262.0" font-size="24" font-weight="700" text-anchor="middle">機能</text></g></g><g class="ap" style="--a:7.20s"><text x="436.0" y="262.0" font-size="22" font-weight="700" style="fill:#8ee6bf">同じもの</text></g><g class="ap" style="--a:10.00s"><rect x="586.0" y="0.0" width="566.0" height="312.0" rx="14" fill="#0b121c" stroke="#b78cff" stroke-width="2"/></g><g class="ap" style="--a:10.20s"><text x="608.0" y="40.0" font-size="26" font-weight="700"><tspan style="fill:#d3bdff">カプセル化</tspan><tspan>＝中身を隠す</tspan></text></g><g class="ap" style="--a:11.00s"><rect x="782.0" y="66.0" width="340.0" height="166.0" rx="83" fill="#231b38" stroke="#b78cff" stroke-width="4"/><rect x="926.0" y="104.0" width="150.0" height="90.0" rx="10" fill="#111826" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/><text x="1001.0" y="158.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">中身</text></g><g class="pop" style="--a:13.00s"><rect x="744.0" y="120.0" width="142.0" height="58.0" rx="10" fill="#5a3a0c" stroke="#ff9900" stroke-width="2.5"/><text x="815.0" y="157.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#eef3f9">メソッド</text></g><g class="pop" style="--a:13.40s"><rect x="778.0" y="73.0" width="74.0" height="38.0" rx="19" fill="#131d2b" stroke="#ffc266" stroke-width="2.5"/><text x="815.0" y="99.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffc266">窓口</text></g><g class="ap" style="--a:14.00s"><path d="M618,186 a24,32 0 0 1 48,0 z" fill="#172233" stroke="#8cc5ff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="642" cy="139" r="13" fill="#172233" stroke="#8cc5ff" stroke-width="2.5"/><text x="642.0" y="214.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">呼ぶ側</text></g><g class="ap" style="--a:14.60s"><path class="draw" style="--a:14.60s;animation-duration:0.50s" pathLength="1" d="M674,149 H734" fill="none" stroke="#8cc5ff" stroke-width="4" marker-end="url(#a14b)"/></g><circle class="dot" r="7" style="fill:#8cc5ff" data-path="674,149 744,149" data-anim="1.30s linear 15.40s infinite"/><g class="ap" style="--a:15.60s"><text x="869.0" y="278.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#d3bdff">窓口（メソッド）だけ外に出す</text></g></svg><div class="why w14 r" style="--d:18.0s"><span>ここがポイント</span><b class="o">「引き継ぐだけ」の説明は継承</b>であって、オーバーライドではない。オーバーライドは継承を前提とした一歩先の操作。</div>
+  </section>
+
+  <!-- 15 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">FE G2 ｜ T13</div>
+    <h1 class="r" style="--d:.4s">マークアップ言語と<i class="nw"> Web 技術</i></h1>
+    <p class="r" style="--d:1.1s">「タグを誰が決めるか」で見分ける</p>
+    <div class="chips"><div class="r" style="--d:1.9s;border-color:var(--accent);color:var(--accent)">HTML</div><div class="r" style="--d:2.3s;border-color:var(--accent);color:var(--accent)">XML</div><div class="r" style="--d:2.7s;border-color:var(--accent);color:var(--accent)">CSS</div><div class="r" style="--d:3.1s;border-color:var(--accent);color:var(--accent)">Ajax</div></div>
+  </section>
+
+  <!-- 16 マークアップとは -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE G2 T13 ｜ Step 1 マークアップ言語とは</div>
+    <h1 class="r h1s" style="--d:.3s">マークアップ＝目印で意味を伝える</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="目印がないとコンピュータには120が何か分からない。価格タグを付けると価格だけを取り出せる"><defs><marker id="a16s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a16o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a16b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a16g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a16p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a16r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a16y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="566.0" height="340.0" rx="14" fill="#0b121c" stroke="#ff5d5d" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="22.0" y="38.0" font-size="26" font-weight="700" style="fill:#ff8a8a">目印がない</text></g><g class="ap" style="--a:2.00s"><rect x="28.0" y="104.0" width="190.0" height="64.0" rx="8" fill="#eef3f9" stroke="#9fb0c6" stroke-width="2.5"/><text x="123.0" y="145.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#101a28">ノート 120円</text></g><g class="ap" style="--a:3.60s"><path class="draw" style="--a:3.60s;animation-duration:0.60s" pathLength="1" d="M228,136 H318" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a16s)"/></g><circle class="dot" r="7" style="fill:#ffffff" data-path="228,136 318,136" data-anim="1.40s linear 4.40s infinite"/><g class="ap" style="--a:3.00s"><rect x="340.0" y="80.0" width="170.0" height="112.0" rx="8" fill="#0b121c" stroke="#9fb0c6" stroke-width="3.5"/><path d="M410,193 h30 l6,18 h-42 z" fill="#9fb0c6"/><path d="M386,214 h78" stroke="#9fb0c6" stroke-width="5" stroke-linecap="round"/></g><g class="pop" style="--a:5.20s"><text x="425.0" y="156.0" font-size="58" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">？</text></g><g class="ap" style="--a:2.60s"><text x="123.0" y="206.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">人間なら分かる</text></g><g class="pop" style="--a:6.40s"><rect x="49.0" y="238.0" width="102.0" height="40.0" rx="20" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="100.0" y="266.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">価格？</text></g><g class="pop" style="--a:7.20s"><rect x="217.0" y="238.0" width="126.0" height="40.0" rx="20" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="280.0" y="266.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">在庫数？</text></g><g class="pop" style="--a:8.00s"><rect x="385.0" y="238.0" width="150.0" height="40.0" rx="20" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="460.0" y="266.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">商品番号？</text></g><g class="ap" style="--a:9.40s"><text x="283.0" y="318.0" font-size="24" font-weight="700" text-anchor="middle">ただの文字の並びにしか見えない</text></g><g class="ap" style="--a:13.00s"><rect x="586.0" y="0.0" width="566.0" height="340.0" rx="14" fill="#0b121c" stroke="#3ecf8e" stroke-width="2"/></g><g class="ap" style="--a:13.20s"><text x="608.0" y="38.0" font-size="26" font-weight="700" style="fill:#8ee6bf">目印（タグ）を付ける</text></g><g class="ap" style="--a:14.00s"><rect x="608.0" y="104.0" width="254.0" height="64.0" rx="8" fill="#0b121c" stroke="#3ecf8e" stroke-width="2.5"/><g><text class="mn" xml:space="preserve" x="622.0 635.9 663.8 691.6" y="145.0" font-size="24" style="fill:#8ee6bf">&lt;価格&gt;</text><text class="mn" xml:space="preserve" x="705.5 719.4 733.4" y="145.0" font-size="24" style="fill:#ffffff">120</text><text class="mn" xml:space="preserve" x="747.3 761.2 775.1 803.0 830.8" y="145.0" font-size="24" style="fill:#8ee6bf">&lt;/価格&gt;</text></g></g><g class="ap" style="--a:15.80s"><path class="draw" style="--a:15.80s;animation-duration:0.50s" pathLength="1" d="M870,136 H930" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a16g)"/></g><circle class="dot" r="7" style="fill:#8ee6bf" data-path="870,136 932,136" data-anim="1.20s linear 16.60s infinite"/><g class="ap" style="--a:15.00s"><rect x="950.0" y="80.0" width="170.0" height="112.0" rx="8" fill="#0b121c" stroke="#3ecf8e" stroke-width="3.5"/><path d="M1020,193 h30 l6,18 h-42 z" fill="#3ecf8e"/><path d="M996,214 h78" stroke="#3ecf8e" stroke-width="5" stroke-linecap="round"/></g><g class="pop" style="--a:17.60s"><text x="1035.0" y="122.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">価格</text><text x="1035.0" y="166.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#ffffff">120</text></g><g class="ap" style="--a:19.00s"><text x="869.0" y="242.0" font-size="24" font-weight="700" text-anchor="middle">「この120は価格である」と伝わる</text></g><g class="ap" style="--a:21.00s"><circle cx="679" cy="272" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M672,272 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="708.0" y="280.0" font-size="23" font-weight="700" style="fill:#8ee6bf">価格の欄だけ取り出せる</text></g><g class="ap" style="--a:22.20s"><circle cx="679" cy="308" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M672,308 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="708.0" y="316.0" font-size="23" font-weight="700" style="fill:#8ee6bf">合計も計算できる</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>見た目を整えるためではなく、<b class="o">意味と構造を機械に伝える</b>ための仕組み。</div>
+  </section>
+
+  <!-- 17 HTMLとXML -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE G2 T13 ｜ Step 2 HTML と XML の違い</div>
+    <h1 class="r h1s" style="--d:.3s">HTML と XML：タグを誰が決めるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="HTMLはタグが決まっている。XMLは利用者がタグを定義でき、DTDやXMLスキーマで構造の定義を事前に共有する"><defs><marker id="a17s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a17o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a17b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a17g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a17p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a17r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a17y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="566.0" height="232.0" rx="14" fill="#0b121c" stroke="#4da3ff" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="20.0" y="36.0" font-size="25" font-weight="700"><tspan style="fill:#8cc5ff">HTML</tspan><tspan>：タグはあらかじめ決まっている</tspan></text></g><g class="ap" style="--a:2.40s"><text class="mn" xml:space="preserve" x="28.0 41.3 54.7 68.0" y="82.0" font-size="23" style="fill:#8cc5ff">&lt;h1&gt;</text><text class="mn" xml:space="preserve" x="81.4 108.0 134.7" y="82.0" font-size="23" style="fill:#ffffff">見出し</text><text class="mn" xml:space="preserve" x="161.4 174.7 188.1 201.4 214.8" y="82.0" font-size="23" style="fill:#8cc5ff">&lt;/h1&gt;</text></g><g class="ap" style="--a:3.80s"><text class="mn" xml:space="preserve" x="28.0 41.3 54.7" y="118.0" font-size="23" style="fill:#8cc5ff">&lt;p&gt;</text><text class="mn" xml:space="preserve" x="68.0 94.7" y="118.0" font-size="23" style="fill:#ffffff">段落</text><text class="mn" xml:space="preserve" x="121.4 134.7 148.1 161.4" y="118.0" font-size="23" style="fill:#8cc5ff">&lt;/p&gt;</text></g><g class="ap" style="--a:5.20s"><text class="mn" xml:space="preserve" x="28.0 41.3 54.7 68.0 81.4 94.7 108.0 121.4 134.7 148.1 161.4 174.7 188.1 201.4" y="154.0" font-size="23" style="fill:#8cc5ff">&lt;a href="..."&gt;</text><text class="mn" xml:space="preserve" x="214.8 241.4 268.1" y="154.0" font-size="23" style="fill:#ffffff">リンク</text><text class="mn" xml:space="preserve" x="294.8 308.1 321.5 334.8" y="154.0" font-size="23" style="fill:#8cc5ff">&lt;/a&gt;</text></g><g class="ap" style="--a:8.00s"><circle cx="37" cy="204" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M30,204 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="66.0" y="212.0" font-size="22" font-weight="700">どのブラウザでも同じように解釈できる</text></g><g class="ap" style="--a:12.00s"><rect x="586.0" y="0.0" width="566.0" height="232.0" rx="14" fill="#0b121c" stroke="#3ecf8e" stroke-width="2"/></g><g class="ap" style="--a:12.20s"><text x="606.0" y="36.0" font-size="25" font-weight="700"><tspan style="fill:#8ee6bf">XML</tspan><tspan>：タグを利用者が自由に定義できる</tspan></text></g><g class="ap" style="--a:13.60s"><text class="mn" xml:space="preserve" x="614.0 627.3 654.0 680.7" y="78.0" font-size="23" style="fill:#8ee6bf">&lt;商品&gt;</text></g><g class="ap" style="--a:14.90s"><text class="mn" xml:space="preserve" x="614.0 627.3 640.7 654.0 667.4 680.7 707.4 734.1" y="111.0" font-size="23" style="fill:#8ee6bf">    &lt;品名&gt;</text><text class="mn" xml:space="preserve" x="747.4 774.1 800.8" y="111.0" font-size="23" style="fill:#ffffff">ノート</text><text class="mn" xml:space="preserve" x="827.4 840.8 854.1 880.8 907.5" y="111.0" font-size="23" style="fill:#8ee6bf">&lt;/品名&gt;</text></g><g class="ap" style="--a:16.20s"><text class="mn" xml:space="preserve" x="614.0 627.3 640.7 654.0 667.4 680.7 707.4 734.1 747.4 774.1 800.8 814.1 827.4 854.1 867.5" y="144.0" font-size="23" style="fill:#8ee6bf">    &lt;価格 単位="円"&gt;</text><text class="mn" xml:space="preserve" x="880.8 894.1 907.5" y="144.0" font-size="23" style="fill:#ffffff">120</text><text class="mn" xml:space="preserve" x="920.8 934.2 947.5 974.2 1000.9" y="144.0" font-size="23" style="fill:#8ee6bf">&lt;/価格&gt;</text></g><g class="ap" style="--a:17.50s"><text class="mn" xml:space="preserve" x="614.0 627.3 640.7 667.4 694.0" y="177.0" font-size="23" style="fill:#8ee6bf">&lt;/商品&gt;</text></g><g class="ap" style="--a:20.60s"><circle cx="623" cy="210" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M616,210 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="652.0" y="218.0" font-size="22" font-weight="700" style="fill:#8ee6bf">意味に合わせて、いくらでも作れる</text></g><g class="pop" style="--a:26.00s"><rect x="196.0" y="248.0" width="760.0" height="96.0" rx="14" fill="#1f1c12" stroke="#ffd27a" stroke-width="2.5"/><text x="576.0" y="287.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffd27a">DTD／XMLスキーマ</text><text x="576.0" y="325.0" font-size="23" font-weight="700" text-anchor="middle">文書の構造の定義を、事前に共有しておく</text></g><g class="pop" style="--a:24.60s"><rect x="0.0" y="270.0" width="130.0" height="52.0" rx="10" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="65.0" y="304.3" font-size="23" font-weight="700" text-anchor="middle" style="fill:#eef3f9">送る側</text></g><g class="pop" style="--a:24.90s"><rect x="1022.0" y="270.0" width="130.0" height="52.0" rx="10" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="1087.0" y="303.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#eef3f9">受け取る側</text></g><g class="ap" style="--a:28.00s"><path class="draw" style="--a:28.00s;animation-duration:0.40s" pathLength="1" d="M194,296 H140" fill="none" stroke="#ffd27a" stroke-width="4" marker-end="url(#a17y)"/></g><g class="ap" style="--a:28.00s"><path class="draw" style="--a:28.00s;animation-duration:0.40s" pathLength="1" d="M958,296 H1012" fill="none" stroke="#ffd27a" stroke-width="4" marker-end="url(#a17y)"/></g></svg><div class="why w14 r" style="--d:35.0s"><span>試験の鉄則</span><b class="o">タグが決まっているのが HTML、自分で決められるのが XML</b>。「利用者独自のタグを定義できる」→ XML。</div>
+  </section>
+
+  <!-- 18 役割分担 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G2 T13 ｜ Step 3 役割分担</div>
+    <h1 class="r h1s" style="--d:.3s">HTML・XML・CSS の役割分担</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="HTMLは構造、XMLは意味と構造、CSSは見た目。1つのHTMLに対しPC用CSSなら3列、スマホ用CSSなら1列に表示できる"><defs><marker id="a18s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a18o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a18b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a18g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a18p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a18r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a18y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="640.0" height="346.0" rx="12" fill="#131d2b" stroke="#4a607f" stroke-width="2"/><text x="20.0" y="33.0" font-size="21" font-weight="700" style="fill:#9fb0c6">技術</text><text x="112.0" y="33.0" font-size="21" font-weight="700" style="fill:#9fb0c6">何をするものか</text><text x="420.0" y="33.0" font-size="21" font-weight="700" style="fill:#9fb0c6">タグ</text></g><g class="ap" style="--a:2.00s"><path d="M0,48 H640" stroke="#4a607f" stroke-width="2"/><text x="20.0" y="106.0" font-size="28" font-weight="700" style="fill:#8cc5ff">HTML</text><text x="112.0" y="90.0" font-size="24" font-weight="700"><tspan>Webページの</tspan><tspan style="fill:#8cc5ff">構造</tspan></text><text x="104.0" y="124.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（見出し・段落・リンク）</text><text x="420.0" y="90.0" font-size="23" font-weight="700">あらかじめ</text><text x="420.0" y="124.0" font-size="23" font-weight="700" style="fill:#8cc5ff">決まっている</text></g><g class="ap" style="--a:6.60s"><path d="M0,147 H640" stroke="#4a607f" stroke-width="2"/><text x="20.0" y="205.0" font-size="28" font-weight="700" style="fill:#8ee6bf">XML</text><text x="112.0" y="189.0" font-size="24" font-weight="700"><tspan>データの</tspan><tspan style="fill:#8ee6bf">意味と構造</tspan></text><text x="104.0" y="223.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（見た目は扱わない）</text><text x="420.0" y="189.0" font-size="23" font-weight="700">利用者が</text><text x="420.0" y="223.0" font-size="23" font-weight="700" style="fill:#8ee6bf">自由に定義できる</text></g><g class="ap" style="--a:11.20s"><path d="M0,246 H640" stroke="#4a607f" stroke-width="2"/><text x="20.0" y="304.0" font-size="28" font-weight="700" style="fill:#ffc266">CSS</text><text x="112.0" y="288.0" font-size="24" font-weight="700"><tspan>Webページの</tspan><tspan style="fill:#ffc266">見た目</tspan></text><text x="104.0" y="322.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（色・余白・文字サイズ・配置）</text><text x="420.0" y="288.0" font-size="23" font-weight="700">タグではなく</text><text x="420.0" y="322.0" font-size="23" font-weight="700" style="fill:#ffc266">スタイルの記述</text></g><g class="ap" style="--a:16.00s"><rect x="664.0" y="112.0" width="110.0" height="128.0" rx="6" fill="#eef3f9" stroke="#4da3ff" stroke-width="3"/><text x="719.0" y="146.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#1b4f86">HTML</text><rect x="680" y="162" width="78" height="12" rx="3" fill="#4da3ff"/><rect x="680" y="184" width="78" height="12" rx="3" fill="#3ecf8e"/><rect x="680" y="206" width="78" height="12" rx="3" fill="#b78cff"/></g><g class="ap" style="--a:16.60s"><text x="719.0" y="272.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">内容は1つ</text></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.50s" pathLength="1" d="M780,150 L824,96" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a18s)"/></g><g class="pop" style="--a:18.60s"><rect x="821.0" y="44.0" width="130.0" height="36.0" rx="18" fill="#131d2b" stroke="#ffc266" stroke-width="2.5"/><text x="886.0" y="69.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">PC用のCSS</text></g><g class="ap" style="--a:19.40s"><rect x="830.0" y="86.0" width="190.0" height="106.0" rx="8" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/></g><g class="ap" style="--a:20.20s"><g class="ff" style="--a:20.20s;--dx:-110px;--dy:60px;--td:0.9s"><rect x="842" y="100" width="50" height="78" rx="4" fill="#4da3ff"/></g></g><g class="ap" style="--a:20.60s"><g class="ff" style="--a:20.60s;--dx:-110px;--dy:60px;--td:0.9s"><rect x="900" y="100" width="50" height="78" rx="4" fill="#3ecf8e"/></g></g><g class="ap" style="--a:21.00s"><g class="ff" style="--a:21.00s;--dx:-110px;--dy:60px;--td:0.9s"><rect x="958" y="100" width="50" height="78" rx="4" fill="#b78cff"/></g></g><g class="ap" style="--a:21.60s"><text x="1034.0" y="134.0" font-size="22" font-weight="700" style="fill:#ffc266">横に</text></g><g class="ap" style="--a:21.60s"><text x="1034.0" y="164.0" font-size="26" font-weight="700" style="fill:#ffc266">3列</text></g><g class="ap" style="--a:24.00s"><path class="draw" style="--a:24.00s;animation-duration:0.50s" pathLength="1" d="M780,206 L842,254" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a18s)"/></g><g class="pop" style="--a:24.60s"><rect x="957.0" y="234.0" width="166.0" height="36.0" rx="18" fill="#131d2b" stroke="#ffc266" stroke-width="2.5"/><text x="1040.0" y="259.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffc266">スマホ用のCSS</text></g><g class="ap" style="--a:25.40s"><rect x="850.0" y="210.0" width="84.0" height="134.0" rx="12" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/></g><g class="ap" style="--a:26.20s"><g class="ff" style="--a:26.20s;--dx:-110px;--dy:-20px;--td:0.9s"><rect x="862" y="224" width="60" height="30" rx="4" fill="#4da3ff"/></g></g><g class="ap" style="--a:26.60s"><g class="ff" style="--a:26.60s;--dx:-110px;--dy:-20px;--td:0.9s"><rect x="862" y="260" width="60" height="30" rx="4" fill="#3ecf8e"/></g></g><g class="ap" style="--a:27.00s"><g class="ff" style="--a:27.00s;--dx:-110px;--dy:-20px;--td:0.9s"><rect x="862" y="296" width="60" height="30" rx="4" fill="#b78cff"/></g></g><g class="ap" style="--a:27.60s"><text x="954.0" y="310.0" font-size="25" font-weight="700"><tspan style="fill:#ffc266">縦に</tspan><tspan style="fill:#ffc266">1列</tspan></text></g></svg><div class="why w14 r" style="--d:32.0s"><span>ここがポイント</span>構造（HTML）と見た目（CSS）を分けるのは、<b class="o">同じ内容を、見た目だけ差し替えて使い回す</b>ため。</div>
+  </section>
+
+  <!-- 19 Ajax -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE G2 T13 ｜ Step 4 Ajax</div>
+    <h1 class="r h1s" style="--d:.3s">Ajax：一部だけ更新する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 390" height="390" xmlns="http://www.w3.org/2000/svg" aria-label="従来はページ全体を作り直して画面が真っ白になる。AjaxはJavaScriptが裏で要求し、必要な部分だけ書き換える"><defs><marker id="a19s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a19g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a19p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a19r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a19y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="190.0" rx="14" fill="#0b121c" stroke="#ff5d5d" stroke-width="2"/></g><g class="ap" style="--a:1.00s"><text x="20.0" y="32.0" font-size="24" font-weight="700" style="fill:#ff8a8a">従来のWeb</text></g><g class="ap" style="--a:1.40s"><path d="M42,146 a24,32 0 0 1 48,0 z" fill="#172233" stroke="#8cc5ff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="66" cy="99" r="13" fill="#172233" stroke="#8cc5ff" stroke-width="2.5"/><text x="66.0" y="174.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">利用者</text></g><g class="ap" style="--a:1.70s"><rect x="210.0" y="34.0" width="176.0" height="124.0" rx="8" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/><path d="M210,54 H386" stroke="#9fb0c6" stroke-width="2.5"/><text x="298.0" y="180.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">ブラウザ</text></g><g class="ap" style="--a:2.00s"><rect x="742.0" y="46.0" width="100.0" height="30.0" rx="5" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="760" cy="61" r="5" fill="#3ecf8e"/><rect x="742.0" y="80.0" width="100.0" height="30.0" rx="5" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="760" cy="95" r="5" fill="#3ecf8e"/><rect x="742.0" y="114.0" width="100.0" height="30.0" rx="5" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="760" cy="129" r="5" fill="#3ecf8e"/><text x="792.0" y="174.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">サーバ</text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.50s" pathLength="1" d="M100,110 H200" fill="none" stroke="#8cc5ff" stroke-width="4" marker-end="url(#a19b)"/></g><g class="ap" style="--a:3.00s"><text x="150.0" y="98.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">操作</text></g><g class="ap" style="--a:1.70s"><g class="hd2" style="--a:8.60s"><rect x="222" y="64" width="72" height="38" rx="4" fill="#54708f"/><rect x="302" y="64" width="72" height="38" rx="4" fill="#54708f"/><rect x="222" y="110" width="72" height="38" rx="4" fill="#54708f"/><rect x="302" y="110" width="72" height="38" rx="4" fill="#54708f"/></g></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.80s" pathLength="1" d="M396,78 H732" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="ap" style="--a:4.00s"><text x="564.0" y="66.0" font-size="22" font-weight="700" text-anchor="middle">要求</text></g><circle class="dot" r="7" style="fill:#ffffff" data-path="396,78 732,78" data-anim="1.60s linear 4.80s 2"/><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.80s" pathLength="1" d="M732,128 H396" fill="none" stroke="#ff5d5d" stroke-width="6" marker-end="url(#a19r)"/></g><g class="ap" style="--a:7.00s"><text x="564.0" y="162.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">ページ全体を作り直して返す</text></g><circle class="dot" r="9" style="fill:#ff8a8a" data-path="732,128 396,128" data-anim="1.60s linear 7.60s infinite"/><g class="ap" style="--a:9.40s"><g class="ap" style="--a:0.00s"><g class="hd2" style="--a:12.60s"><rect x="213" y="56" width="170" height="99" fill="#ffffff"/></g></g></g><g class="ap" style="--a:13.00s"><rect x="222" y="64" width="72" height="38" rx="4" fill="#ff5d5d"/><rect x="302" y="64" width="72" height="38" rx="4" fill="#ff5d5d"/><rect x="222" y="110" width="72" height="38" rx="4" fill="#ff5d5d"/><rect x="302" y="110" width="72" height="38" rx="4" fill="#ff5d5d"/></g><g class="ap" style="--a:10.00s"><text x="876.0" y="72.0" font-size="24" font-weight="700">画面が真っ白になり</text></g><g class="ap" style="--a:13.00s"><text x="876.0" y="108.0" font-size="24" font-weight="700" style="fill:#ff8a8a">全体が再描画される</text></g><g class="ap" style="--a:17.00s"><rect x="0.0" y="200.0" width="1152.0" height="190.0" rx="14" fill="#0b121c" stroke="#3ecf8e" stroke-width="2"/></g><g class="ap" style="--a:17.20s"><text x="20.0" y="232.0" font-size="24" font-weight="700" style="fill:#8ee6bf">Ajax</text></g><g class="ap" style="--a:17.60s"><path d="M42,346 a24,32 0 0 1 48,0 z" fill="#172233" stroke="#8cc5ff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="66" cy="299" r="13" fill="#172233" stroke="#8cc5ff" stroke-width="2.5"/><text x="66.0" y="374.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">利用者</text></g><g class="ap" style="--a:17.90s"><rect x="210.0" y="234.0" width="176.0" height="124.0" rx="8" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/><path d="M210,254 H386" stroke="#9fb0c6" stroke-width="2.5"/><text x="298.0" y="380.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">ブラウザ</text></g><g class="ap" style="--a:18.20s"><rect x="742.0" y="246.0" width="100.0" height="30.0" rx="5" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="760" cy="261" r="5" fill="#3ecf8e"/><rect x="742.0" y="280.0" width="100.0" height="30.0" rx="5" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="760" cy="295" r="5" fill="#3ecf8e"/><rect x="742.0" y="314.0" width="100.0" height="30.0" rx="5" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="760" cy="329" r="5" fill="#3ecf8e"/><text x="792.0" y="374.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">サーバ</text></g><g class="ap" style="--a:19.20s"><path class="draw" style="--a:19.20s;animation-duration:0.50s" pathLength="1" d="M100,310 H200" fill="none" stroke="#8cc5ff" stroke-width="4" marker-end="url(#a19b)"/></g><g class="ap" style="--a:19.20s"><text x="150.0" y="298.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">操作</text></g><g class="ap" style="--a:17.90s"><rect x="222" y="264" width="72" height="38" rx="4" fill="#54708f"/><rect x="302" y="264" width="72" height="38" rx="4" fill="#54708f"/><rect x="222" y="310" width="72" height="38" rx="4" fill="#54708f"/><rect x="302" y="310" width="72" height="38" rx="4" fill="#54708f"/></g><g class="pop" style="--a:20.00s"><rect x="223.0" y="209.0" width="150.0" height="36.0" rx="18" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/><text x="298.0" y="234.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffd27a">JavaScript</text></g><g class="ap" style="--a:21.00s"><path class="draw" style="--a:21.00s;animation-duration:0.80s" pathLength="1" d="M396,278 H732" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a19g)"/></g><g class="ap" style="--a:21.00s"><text x="564.0" y="266.0" font-size="22" font-weight="700" text-anchor="middle">裏でサーバへ要求</text></g><circle class="dot" r="7" style="fill:#ffffff" data-path="396,278 732,278" data-anim="1.60s linear 21.80s 2"/><g class="ap" style="--a:24.40s"><path class="draw" style="--a:24.40s;animation-duration:0.80s" pathLength="1" d="M732,328 H396" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a19g)"/></g><g class="ap" style="--a:24.40s"><text x="564.0" y="362.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">必要なデータ（XML や JSON）だけ</text></g><circle class="dot" r="6" style="fill:#8ee6bf" data-path="732,328 396,328" data-anim="1.60s linear 25.00s infinite"/><g class="pop" style="--a:27.60s"><rect x="302" y="310" width="72" height="38" rx="4" fill="#3ecf8e" stroke="#fff" stroke-width="3"/></g><g class="ap" style="--a:28.00s"><text x="876.0" y="272.0" font-size="24" font-weight="700" style="fill:#8ee6bf">必要な部分だけ</text></g><g class="ap" style="--a:28.00s"><text x="876.0" y="308.0" font-size="24" font-weight="700" style="fill:#8ee6bf">書き換える</text></g><g class="ap" style="--a:31.00s"><text x="876.0" y="348.0" font-size="22" font-weight="700">操作が途切れない</text></g></svg><div class="why w14 r ln1" style="--d:36.0s"><span>ここがポイント</span><b class="o">Asynchronous（非同期）</b>＝返事を待つ間も操作できる。新しい言語ではなく<b class="o">手法の名前</b>。</div>
+  </section>
+
+  <!-- 20 系譜 -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE G2 T13 ｜ Step 4 系譜</div>
+    <h1 class="r h1s" style="--d:.3s">系譜：SGML から</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="SGMLからHTMLとXMLが生まれ、XMLにはDTD、XMLスキーマ、SOAPなどが連なる"><defs><marker id="a20s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a20o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a20b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a20g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a20p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a20r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a20y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.80s" pathLength="1" d="M576,86 V108 H226 V126" fill="none" stroke="#4da3ff" stroke-width="4" marker-end="url(#a20b)"/></g><g class="ap" style="--a:9.00s"><path class="draw" style="--a:9.00s;animation-duration:0.80s" pathLength="1" d="M576,86 V108 H852 V126" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a20g)"/></g><g class="ap" style="--a:14.00s"><path class="draw" style="--a:14.00s;animation-duration:0.70s" pathLength="1" d="M852,216 V238 H704 V256" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a20g)"/></g><g class="ap" style="--a:17.00s"><path class="draw" style="--a:17.00s;animation-duration:0.70s" pathLength="1" d="M852,216 V238 H1006 V256" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a20g)"/></g><g class="pop" style="--a:1.20s"><rect x="286.0" y="0.0" width="580.0" height="86.0" rx="12" fill="#131d2b" stroke="#ffd27a" stroke-width="3"/><text x="576.0" y="38.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ffd27a">SGML</text><text x="576.0" y="72.0" font-size="22" font-weight="700" text-anchor="middle">マークアップ言語の元祖。複雑すぎて広まらなかった</text></g><g class="pop" style="--a:5.00s"><rect x="0.0" y="130.0" width="452.0" height="86.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="3"/><text x="226.0" y="168.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">HTML</text><text x="226.0" y="202.0" font-size="22" font-weight="700" text-anchor="middle">Webページ記述に絞って簡略化</text></g><g class="pop" style="--a:10.00s"><rect x="586.0" y="130.0" width="532.0" height="86.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="3"/><text x="852.0" y="168.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">XML</text><text x="852.0" y="202.0" font-size="22" font-weight="700" text-anchor="middle">データ記述向け。タグを自由に定義できる</text></g><g class="pop" style="--a:14.80s"><rect x="536.0" y="260.0" width="336.0" height="86.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="3"/><text x="704.0" y="298.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">DTD／XMLスキーマ</text><text x="704.0" y="332.0" font-size="22" font-weight="700" text-anchor="middle">タグや構造を定義する</text></g><g class="pop" style="--a:17.80s"><rect x="892.0" y="260.0" width="260.0" height="86.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="3"/><text x="1022.0" y="298.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">SOAP など</text><text x="1022.0" y="332.0" font-size="22" font-weight="700" text-anchor="middle">データ交換の取り決め</text></g><g class="ap" style="--a:20.00s"><rect x="0.0" y="260.0" width="452.0" height="86.0" rx="12" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2"/><text x="20.0" y="297.0" font-size="22" font-weight="700">この分野は直近10年で出題が減っている</text><text x="20.0" y="330.0" font-size="22" font-weight="700" style="fill:#9fb0c6">優先度は下げてよい。系譜だけ押さえる</text></g></svg><div class="why w14 r" style="--d:22.0s"><span>ここがポイント</span>HTML も XML も、<b class="o">複雑すぎた SGML を簡略化したもの</b>。</div>
+  </section>
+
+  <!-- 21 どれ？ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G2 T11–T13 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 308" height="308" xmlns="http://www.w3.org/2000/svg" aria-label="8つの説明に、答えのカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a21s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a21o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a21b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a21g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a21p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a21r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a21y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="11.0" y="40.0" font-size="20" font-weight="700">複数タスクから同時に呼んでも正しい</text></g><g class="ap" style="--a:1.60s"><rect x="394.0" y="0.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:4.90s"><path class="draw" style="--a:4.90s;animation-duration:0.30s" pathLength="1" d="M363,32 H390" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.15s"><rect x="0.0" y="80.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="11.0" y="120.0" font-size="20" font-weight="700">どの番地に置いても動く</text></g><g class="ap" style="--a:1.60s"><rect x="394.0" y="80.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:8.50s"><path class="draw" style="--a:8.50s;animation-duration:0.30s" pathLength="1" d="M363,112 H390" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="160.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="11.0" y="200.0" font-size="20" font-weight="700">呼出し元の変数が書き換わる</text></g><g class="ap" style="--a:1.60s"><rect x="394.0" y="160.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:12.10s"><path class="draw" style="--a:12.10s;animation-duration:0.30s" pathLength="1" d="M363,192 H390" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.45s"><rect x="0.0" y="240.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="11.0" y="280.0" font-size="20" font-weight="700">親のメソッドを子が置き換える</text></g><g class="ap" style="--a:1.60s"><rect x="394.0" y="240.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:15.70s"><path class="draw" style="--a:15.70s;animation-duration:0.30s" pathLength="1" d="M363,272 H390" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.60s"><rect x="586.0" y="0.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="597.0" y="40.0" font-size="20" font-weight="700">同じ名前で引数の形が違う</text></g><g class="ap" style="--a:1.60s"><rect x="980.0" y="0.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:19.30s"><path class="draw" style="--a:19.30s;animation-duration:0.30s" pathLength="1" d="M949,32 H976" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.75s"><rect x="586.0" y="80.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="597.0" y="120.0" font-size="20" font-weight="700">利用者独自のタグを定義できる</text></g><g class="ap" style="--a:1.60s"><rect x="980.0" y="80.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.90s"><path class="draw" style="--a:22.90s;animation-duration:0.30s" pathLength="1" d="M949,112 H976" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.90s"><rect x="586.0" y="160.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="597.0" y="200.0" font-size="20" font-weight="700">Web ページの見た目を指定</text></g><g class="ap" style="--a:1.60s"><rect x="980.0" y="160.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:26.50s"><path class="draw" style="--a:26.50s;animation-duration:0.30s" pathLength="1" d="M949,192 H976" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:2.05s"><rect x="586.0" y="240.0" width="360.0" height="64.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="597.0" y="280.0" font-size="20" font-weight="700">ページ全体を読み込み直さず一部更新</text></g><g class="ap" style="--a:1.60s"><rect x="980.0" y="240.0" width="172.0" height="64.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:30.10s"><path class="draw" style="--a:30.10s;animation-duration:0.30s" pathLength="1" d="M949,272 H976" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a21s)"/></g><g class="ap" style="--a:2.20s"><g class="ff" style="--a:4.00s;--dx:96px;--dy:-86px;--td:0.9s"><rect x="394.0" y="0.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text x="480.0" y="41.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffc266">再入可能</text></g></g><g class="ap" style="--a:5.80s"><g class="ff" style="--a:7.60s;--dx:96px;--dy:-166px;--td:0.9s"><rect x="394.0" y="80.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text x="480.0" y="121.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#d3bdff">再配置可能</text></g></g><g class="ap" style="--a:9.40s"><g class="ff" style="--a:11.20s;--dx:96px;--dy:-246px;--td:0.9s"><rect x="394.0" y="160.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text x="480.0" y="201.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffc266">参照呼出し</text></g></g><g class="ap" style="--a:13.00s"><g class="ff" style="--a:14.80s;--dx:96px;--dy:-326px;--td:0.9s"><rect x="394.0" y="240.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text x="480.0" y="281.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffc266">オーバーライド</text></g></g><g class="ap" style="--a:16.60s"><g class="ff" style="--a:18.40s;--dx:-490px;--dy:-86px;--td:0.9s"><rect x="980.0" y="0.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text x="1066.0" y="41.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#8cc5ff">オーバーロード</text></g></g><g class="ap" style="--a:20.20s"><g class="ff" style="--a:22.00s;--dx:-490px;--dy:-166px;--td:0.9s"><rect x="980.0" y="80.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="1066.0" y="121.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">XML</text></g></g><g class="ap" style="--a:23.80s"><g class="ff" style="--a:25.60s;--dx:-490px;--dy:-246px;--td:0.9s"><rect x="980.0" y="160.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text x="1066.0" y="201.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffc266">CSS</text></g></g><g class="ap" style="--a:27.40s"><g class="ff" style="--a:29.20s;--dx:-490px;--dy:-326px;--td:0.9s"><rect x="980.0" y="240.0" width="172.0" height="64.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="1066.0" y="281.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">Ajax</text></g></g></svg><div class="why w14 r" style="--d:33.5s"><span>ここがポイント</span>迷ったら<b class="o">ひとことのキーワード</b>に戻る。「親のメソッドを」→ オーバーライド、「独自のタグ」→ XML。</div>
+  </section>
+
+  <!-- 22 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE G2 T11–T13 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">似た名前は、ひとことで切り分ける</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#ff9900"><i>1</i><span>同時 → 再入可能、続けて → 再使用可能、どこでも → 再配置可能、自分自身 → 再帰的</span></div><div class="sm r" style="--d:3.2s;--c:#ffd27a"><i>2</i><span>再入可能は、命令を共有し<b class="o">データ領域を分ける</b>。最も条件が厳しい</span></div><div class="sm r" style="--d:5.4s;--c:#4da3ff"><i>3</i><span>値呼出しは呼出し元が<b class="o">変わらない</b>、参照呼出しは<b class="o">書き換わる</b></span></div><div class="sm r" style="--d:7.6s;--c:#b78cff"><i>4</i><span><b class="o">オーバーライド</b>＝継承した親子で中身を置き換え、<b class="o">オーバーロード</b>＝同一クラスで引数の形が違う</span></div><div class="sm r" style="--d:9.8s;--c:#3ecf8e"><i>5</i><span>HTML はタグが決まっている、XML は自分で決める、CSS は見た目、Ajax は一部更新</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：G2 T11〜T13</small>性質・オーバーライド・XML</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>G3 コンピュータ構成要素</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_G2_アルゴリズムとプログラミング.md T11〜T13</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE G2 T11〜T13）の部品 ---------- */
+  /* ---------- スライド2：1つのプログラムを、大勢が同時に呼び出す ---------- */
+  function build2(svg){
+    var o=new Iso(0,0,1,1), g, i, R=236, LB='#7dbcff', cols=[LB,'#ffd27a','#d3bdff','#8ee6bf'];
+    function P(r,d){ var t=d*Math.PI/180; return [r*1.2247*Math.cos(t), r*.7071*Math.sin(t)]; }
+    g=lv(svg,'fl',.6); o.box(g,{x:-R,y:-R,z:-14,w:2*R,d:2*R,h:14,col:plateCol('#4da3ff',.12),edge:'#4a607f'});
+    var us=[]; for(i=0;i<12;i++) us.push({d:15+30*i,k:i}); us.sort(function(a,b){ return Math.sin(a.d*Math.PI/180)-Math.sin(b.d*Math.PI/180); });
+    function user(u,n){ var c=P(200,u.d), G=lv(svg,'u'+u.k,1.6+n*.22,cols[u.k%4]); person(G,c,cols[u.k%4]); }
+    function call(u){ var a=P(166,u.d), b=P(74,u.d); a[1]-=16; b[1]-=26; dot(svg,lv(svg,'d'+u.k,5.4),[a,b],{dur:1.8,del:5.4+(u.k%3)*.18,r:7,col:cols[u.k%4]}); }
+    function copy(par,x,y){ o.box(par,{x:x-32,y:y-32,z:0,w:64,d:64,h:42,col:solidCol('#c96a6a'),edge:'#ffd0d0'}); }
+    function cps(n,L){ var G=lv(svg,'cp'+n,10.4), h=mk('g',{'class':'gone'},G); h.style.setProperty('--z','17s'); L.forEach(function(q){ copy(h,q[0],q[1]); }); }
+    us.slice(0,6).forEach(user); us.slice(0,6).forEach(call); cps(0,[[-112,0],[0,-112]]);
+    g=lv(svg,'pg',1,'#ffb84d'); o.box(g,{x:-62,y:-62,z:0,w:124,d:124,h:78,col:solidCol('#f29a1f'),edge:'#ffe0b0',hl:true});
+    text(g,[0,-70],'プログラム',{fs:27,bold:true,anchor:'middle',fill:'#2b1a02'});
+    cps(1,[[112,0],[0,112]]); us.slice(6).forEach(function(u,n){ user(u,n+6); }); us.slice(6).forEach(call);
+    pill(lv(svg,'t1',5),[0,-262],'何百人ものユーザーが、同時に呼び出す',{fs:27,stroke:LB,fill:LB});
+    g=lv(svg,'b1',11); var h=mk('g',{'class':'gone'},g); h.style.setProperty('--z','17s'); pill(h,[0,262],'丸ごと何個も読み込む → メモリが足りない',{fs:27,stroke:RD,fill:'#ff8a8a'});
+    pill(lv(svg,'b2',18),[0,262],'1つを共有 → 結果を壊し合わないか？',{fs:27,stroke:'#ffb84d',fill:'#ffb84d'});
+  }
+  var g2=document.getElementById('g2'); build2(g2); fitView([g2],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
