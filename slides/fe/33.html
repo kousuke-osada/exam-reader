@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>システム監査：監査人の独立性・助言と勧告・監査の手順とフォローアップ・監査手続書と監査調書・内部統制と職務分離・監査証跡と可監査性・全般統制と業務処理統制・内部監査と外部監査・システム監査基準とシステム管理基準・CAAT（FE M3 T1–T6）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE M3 システム監査）の部品 =====
+     色：監査人（監査する側）＝オレンジ、監査される側・システム＝青、できる・正しい＝緑、してはいけない・誤り＝赤、記録・文書＝紫 */
+  .title .chips{max-width:1080px} .title .chips div{font-size:22px;padding:10px 22px}
+  .dv{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px;max-width:1080px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 20px;font-size:22px;font-weight:700;color:var(--sub);white-space:nowrap}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  .fsv .cur{fill:rgba(255,153,0,.2);opacity:0}
+  .slide.active .fsv .cur{animation:show .3s var(--a) forwards,hide .3s var(--z) forwards}
+  /* 札が飛んで入る（--dx,--dy ＝出発点までのずれ） */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  /* 21. 「？」の札が裏返って正しい答えになる（.fo＝裏、.fi＝表） */
+  .fsv .fo,.fsv .fi{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .fo{animation:fo .3s ease-in var(--a) both}
+  .slide.active .fsv .fi{animation:fi .3s ease-out calc(var(--a) + .3s) both}
+  @keyframes fo{from{transform:none}to{transform:scaleY(0)}}
+  @keyframes fi{from{transform:scaleY(0)}to{transform:none}}
+  /* 16. 土台が割れて傾くブロック */
+  .iso .tilt{transform-box:fill-box;transform-origin:50% 90%}
+  .slide.active .iso .tilt{animation:tilt 1.4s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes tilt{from{transform:none}to{transform:rotate(var(--r)) translateY(6px)}}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px;line-height:1.4} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 台本つきの動き */
+  @keyframes kf0{0.00%{transform:translate(60.0px,0.0px);opacity:0}4.90%{transform:translate(60.0px,0.0px);opacity:1}9.80%{transform:translate(138.0px,0.0px);opacity:1}34.31%{transform:translate(138.0px,0.0px);opacity:1}39.22%{transform:translate(430.0px,0.0px);opacity:1}63.73%{transform:translate(430.0px,0.0px);opacity:1}68.63%{transform:translate(722.0px,0.0px);opacity:1}93.14%{transform:translate(722.0px,0.0px);opacity:1}98.04%{transform:translate(1014.0px,0.0px);opacity:1}100.00%{transform:translate(1014.0px,0.0px);opacity:1}}
+  .slide.active .kf0{animation:kf0 20.40s ease-in-out both}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M3</div>
+    <h1 class="r" style="--d:.3s">システム監査</h1>
+    <p class="r" style="--d:.9s">第三者として確かめ、助言する</p>
+    <div class="chips"><div class="r" style="--d:1.6s">独立性＝利害関係がない</div><div class="r" style="--d:2.0s">監査人は助言・勧告まで</div><div class="r" style="--d:2.3s">計画 → 実施 → 報告 → フォローアップ</div><div class="r" style="--d:2.6s">手続書は実施前・調書は実施後</div><div class="r" style="--d:3.0s">職務分離＝承認と実行を分ける</div><div class="r" style="--d:3.4s">全般統制＝土台</div><div class="r" style="--d:3.7s">監査基準＝する側・管理基準＝される側</div><div class="r" style="--d:4.0s">CAAT＝コンピュータ利用監査技法</div></div>
+    <p class="src r" style="--d:4.8s">対応：FE_M3_システム監査.md ①・T1〜T6</p>
+  </section>
+
+  <!-- 2 3つの視点 -->
+  <section class="slide" data-dur="30">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE M3 ｜ 基礎知識 M3-1</div>
+        <h1 class="r" style="--d:.3s">システムを見る3つの視点</h1>
+        <ul class="terms"><li class="r" style="--d:3.0s;--c:#7dbcff"><b>作る側の視点</b><em>M1 プロジェクトマネジメント</em></li><li class="r" style="--d:8.0s;--c:#6fdcae"><b>運用する側の視点</b><em>M2 サービスマネジメント</em></li><li class="r" style="--d:13.4s;--c:#ffb84d"><b>第三者としてチェックする側</b><em>M3 システム監査</em></li></ul>
+        <div class="why r" style="--d:21s"><span>システム監査とは</span>「安全に」「正しく」運用されているかを、<b class="o">開発・運用の担当者とは別の立場の人</b>が客観的に評価し、助言する活動。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="中央のシステムを、作る側と運用する側が囲み、少し離れた所にクリップボードを持った第三者が立つ"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 監査人の独立性 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M3 T1 ｜ Step 1 独立性とは</div>
+    <h1 class="r h1s" style="--d:.3s">監査人の独立性</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 356" height="356" xmlns="http://www.w3.org/2000/svg" aria-label="左：開発した本人が自分のシステムを監査するのはNG。右：別の部署または外部の人が監査するのはOK"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="1152.0" height="58.0" rx="12" fill="#14202f" stroke="#ffb84d" stroke-width="2.5"/><text x="24.0" y="38.0" font-size="28" font-weight="700" style="fill:#ffb84d">独立性</text><text x="126.0" y="37.0" font-size="25" font-weight="700">＝ 監査対象の開発・運用に、直接関わっていない（利害関係がない）こと</text></g><g class="ap" style="--a:4.00s"><rect x="0.0" y="74.0" width="562.0" height="278.0" rx="14" fill="#14202f" stroke="#ff5d5d" stroke-width="3"/><text x="22.0" y="112.0" font-size="24" font-weight="700" style="fill:#ff8a8a">NG例：自分が開発したシステムを、自分で監査</text></g><g class="ap" style="--a:5.00s"><g transform="translate(235,160) scale(1)"><rect x="0" y="0" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,16 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="16" r="5" fill="#eafff5"/><rect x="0" y="36" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,52 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="52" r="5" fill="#eafff5"/><rect x="0" y="72" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,88 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="88" r="5" fill="#eafff5"/></g><text x="281.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">システム</text></g><g class="ap" style="--a:5.80s"><g transform="translate(90,264) scale(1.25)"><g fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g></g><g class="ap" style="--a:5.80s"><text x="90.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">開発した人</text></g><g class="ap" style="--a:6.60s"><path class="draw" style="--a:6.60s;animation-duration:0.60s" pathLength="1" d="M142,212 H226" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a3b)"/></g><g class="ap" style="--a:6.60s"><text x="184.0" y="196.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">開発</text></g><g class="ap" style="--a:8.60s"><g class="ff" style="--a:9.00s;--dx:-384.0px;--dy:0.0px"><g transform="translate(474,264) scale(1.25)"><g fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g><g transform="translate(-36,-38) scale(1)"><rect width="26" height="34" rx="3" fill="#f4f7fb" stroke="#0f1722" stroke-width="2"/><rect x="8" y="-4" width="10" height="7" rx="2" fill="#ff9900"/><path d="M6,11h14M6,18h14M6,25h14" stroke="#5b6f8a" stroke-width="2.4"/></g></g></g></g><g class="ap" style="--a:10.00s"><text x="474.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">同じ人</text></g><g class="ap" style="--a:10.40s"><path class="draw" style="--a:10.40s;animation-duration:0.60s" pathLength="1" d="M420,212 H336" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a3o)"/></g><g class="ap" style="--a:10.40s"><text x="378.0" y="196.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">監査</text></g><g class="pop" style="--a:12.00s"><path d="M25.44,316.44 L46.56,337.56 M25.44,337.56 L46.56,316.44" fill="none" stroke="#ff5d5d" stroke-width="4.16" stroke-linecap="round" stroke-linejoin="round"/><text x="64.0" y="335.0" font-size="23" font-weight="700" style="fill:#ff8a8a">都合の悪い欠陥を見落とす・指摘しにくい</text></g><g class="ap" style="--a:18.00s"><rect x="590.0" y="74.0" width="562.0" height="278.0" rx="14" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="612.0" y="112.0" font-size="24" font-weight="700" style="fill:#6fdcae">OK例：別の部署（または外部）の人が監査</text></g><g class="ap" style="--a:19.00s"><g transform="translate(825,160) scale(1)"><rect x="0" y="0" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,16 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="16" r="5" fill="#eafff5"/><rect x="0" y="36" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,52 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="52" r="5" fill="#eafff5"/><rect x="0" y="72" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,88 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="88" r="5" fill="#eafff5"/></g><text x="871.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">システム</text></g><g class="ap" style="--a:19.80s"><g transform="translate(680,264) scale(1.25)"><g fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g></g><g class="ap" style="--a:19.80s"><text x="680.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">開発した人</text></g><g class="ap" style="--a:20.60s"><path class="draw" style="--a:20.60s;animation-duration:0.60s" pathLength="1" d="M732,212 H816" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a3b)"/></g><g class="ap" style="--a:20.60s"><text x="774.0" y="196.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">開発</text></g><g class="ap" style="--a:23.00s"><g transform="translate(1064,264) scale(1.25)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g><g transform="translate(-36,-38) scale(1)"><rect width="26" height="34" rx="3" fill="#f4f7fb" stroke="#0f1722" stroke-width="2"/><rect x="8" y="-4" width="10" height="7" rx="2" fill="#ff9900"/><path d="M6,11h14M6,18h14M6,25h14" stroke="#5b6f8a" stroke-width="2.4"/></g></g></g><g class="ap" style="--a:24.00s"><text x="1064.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">別の部署／外部</text></g><g class="ap" style="--a:24.40s"><path class="draw" style="--a:24.40s;animation-duration:0.60s" pathLength="1" d="M1010,212 H926" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a3o)"/></g><g class="ap" style="--a:24.40s"><text x="968.0" y="196.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">監査</text></g><g class="pop" style="--a:26.00s"><circle cx="626" cy="327" r="12.8" fill="none" stroke="#3ecf8e" stroke-width="3.84"/><text x="654.0" y="335.0" font-size="23" font-weight="700" style="fill:#6fdcae">問題点を客観的に指摘できる</text></g></svg><div class="why w14 r ln1" style="--d:31.0s"><span>ここがポイント</span><b class="o">利害関係のない第三者</b>が評価するからこそ、問題点を客観的に指摘できる。</div>
+  </section>
+
+  <!-- 4 できること・してはいけないこと -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE M3 T1 ｜ Step 2 助言・勧告まで</div>
+    <h1 class="r h1s" style="--d:.3s">監査人にできること・してはいけないこと</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="できること3つ、してはいけないこと3つ。監査人が自ら実装すると、次の監査で自分が作ったものを自分で監査することになり独立性が崩れる"><defs><marker id="a4s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a4o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a4p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a4y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="328.0" height="344.0" rx="14" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="164.0" y="38.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#6fdcae">監査人ができること</text></g><g class="pop" style="--a:2.00s"><rect x="14.0" y="56.0" width="300.0" height="84.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><circle cx="48" cy="98" r="16" fill="none" stroke="#3ecf8e" stroke-width="4.8"/><text x="84.0" y="92.0" font-size="24" font-weight="700">問題点を発見し、</text><text x="84.0" y="123.7" font-size="24" font-weight="700">指摘する</text></g><g class="pop" style="--a:4.40s"><rect x="14.0" y="150.0" width="300.0" height="84.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><circle cx="48" cy="192" r="16" fill="none" stroke="#3ecf8e" stroke-width="4.8"/><text x="84.0" y="186.0" font-size="24" font-weight="700">改善すべき内容を</text><text x="84.0" y="217.7" font-size="24" font-weight="700">助言・勧告する</text></g><g class="pop" style="--a:6.80s"><rect x="14.0" y="244.0" width="300.0" height="84.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><circle cx="48" cy="286" r="16" fill="none" stroke="#3ecf8e" stroke-width="4.8"/><text x="84.0" y="280.0" font-size="24" font-weight="700">改善されたかを</text><text x="84.0" y="311.7" font-size="24" font-weight="700">フォローアップで確認</text></g><g class="ap" style="--a:10.00s"><rect x="346.0" y="0.0" width="328.0" height="344.0" rx="14" fill="#14202f" stroke="#ff5d5d" stroke-width="3"/><text x="510.0" y="38.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">してはいけないこと</text></g><g class="pop" style="--a:11.00s"><rect x="360.0" y="56.0" width="300.0" height="84.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2"/><path d="M380.8,84.8 L407.2,111.2 M380.8,111.2 L407.2,84.8" fill="none" stroke="#ff5d5d" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><text x="430.0" y="92.0" font-size="24" font-weight="700">発見した問題を、</text><text x="430.0" y="123.7" font-size="24" font-weight="700">自分で修正する</text></g><g class="pop" style="--a:13.40s"><rect x="360.0" y="150.0" width="300.0" height="84.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2"/><path d="M380.8,178.8 L407.2,205.2 M380.8,205.2 L407.2,178.8" fill="none" stroke="#ff5d5d" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><text x="430.0" y="186.0" font-size="24" font-weight="700">改善策を自分で</text><text x="430.0" y="217.7" font-size="24" font-weight="700">設計・実装する</text></g><g class="pop" style="--a:15.80s"><rect x="360.0" y="244.0" width="300.0" height="84.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2"/><path d="M380.8,272.8 L407.2,299.2 M380.8,299.2 L407.2,272.8" fill="none" stroke="#ff5d5d" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><text x="430.0" y="280.0" font-size="24" font-weight="700">業務の実施方法を</text><text x="430.0" y="311.7" font-size="24" font-weight="700">指示・命令する</text></g><g class="ap" style="--a:19.00s"><rect x="694.0" y="0.0" width="458.0" height="344.0" rx="14" fill="#14202f" stroke="#9fb0c6" stroke-width="2"/><text x="714.0" y="38.0" font-size="24" font-weight="700">なぜ、自分で直してはいけないのか</text></g><g class="pop" style="--a:20.40s"><rect x="714.0" y="58.0" width="418.0" height="52.0" rx="10" fill="#172233" stroke="#ff8a8a" stroke-width="2.5"/><text x="923.0" y="92.6" font-size="24" font-weight="700" text-anchor="middle">監査人が改善策を自ら実装する</text></g><g class="ap" style="--a:20.40s"><g transform="translate(923,222) scale(1)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g><g transform="translate(-36,-38) scale(1)"><rect width="26" height="34" rx="3" fill="#f4f7fb" stroke="#0f1722" stroke-width="2"/><rect x="8" y="-4" width="10" height="7" rx="2" fill="#ff9900"/><path d="M6,11h14M6,18h14M6,25h14" stroke="#5b6f8a" stroke-width="2.4"/></g></g><text x="923.0" y="250.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffb84d">同じ監査人</text></g><g class="ap" style="--a:22.00s"><path class="draw" style="--a:22.00s;animation-duration:1.00s" pathLength="1" d="M1044,114 C1118,150 1118,196 1050,250" fill="none" stroke="#ff8a8a" stroke-width="5" marker-end="url(#a4r)"/></g><g class="ap" style="--a:22.40s"><text x="1012.0" y="182.0" font-size="22" font-weight="700" text-anchor="middle">次の監査</text></g><g class="pop" style="--a:23.60s"><rect x="714.0" y="258.0" width="418.0" height="38.0" rx="10" fill="#172233" stroke="#ff8a8a" stroke-width="2.5"/><text x="923.0" y="285.6" font-size="24" font-weight="700" text-anchor="middle">自分が作ったものを、自分で監査</text></g><g class="ap" style="--a:25.40s"><path class="draw" style="--a:25.40s;animation-duration:1.00s" pathLength="1" d="M796,252 C728,196 728,150 798,116" fill="none" stroke="#ff8a8a" stroke-width="5" marker-end="url(#a4r)"/></g><g class="ap" style="--a:27.40s"><text x="923.0" y="328.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">→ 独立性が崩れる</text></g></svg><div class="why w14 r ln1" style="--d:32.0s"><span>試験の鉄則</span>「監査人が改善策を立案し、自ら実施した」は<b class="o">それだけで誤り</b>。是正は、監査を受けた側（被監査部門）の責任で実施する。</div>
+  </section>
+
+  <!-- 5 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M3</div>
+    <h1 class="r" style="--d:.3s;font-size:56px;white-space:nowrap">T2 監査の手順</h1>
+    <p class="r" style="--d:.9s">計画から、改善されたかの確認まで</p>
+    <div class="dv r" style="--d:1.6s"><div>T1 監査人の独立性</div><div class="on">T2 監査の手順</div><div>T3 内部統制</div><div>T4 監査の実務用語</div><div>T5・T6 IT統制・基準・CAAT</div></div>
+  </section>
+
+  <!-- 6 監査の4ステップ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M3 T2 ｜ Step 1 監査の4ステップ</div>
+    <h1 class="r h1s" style="--d:.3s">監査の4ステップ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="監査計画、監査実施、監査報告、フォローアップの4つの駅を、監査人の印が左から右へ進む"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><path class="draw" style="--a:0.80s;animation-duration:1.20s" pathLength="1" d="M60,92 H1140" fill="none" stroke="#9fb0c6" stroke-width="6" marker-end="url(#a6s)"/></g><g class="ap" style="--a:2.00s"><circle cx="138" cy="92" r="13" fill="#7dbcff" stroke="#0f1722" stroke-width="3"/></g><g class="pop" style="--a:2.60s"><rect x="0.0" y="122.0" width="276.0" height="226.0" rx="14" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="18.0" y="166.0" font-size="28" font-weight="700" style="fill:#7dbcff">① 監査計画</text><text x="18.0" y="206.0" font-size="24" font-weight="700">何を、どんな基準で</text><text x="18.0" y="238.6" font-size="24" font-weight="700">チェックするか</text><text x="18.0" y="271.3" font-size="24" font-weight="700">計画を立てる</text><g transform="translate(206,276) scale(0.95)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="ap" style="--a:8.00s"><circle cx="430" cy="92" r="13" fill="#6fdcae" stroke="#0f1722" stroke-width="3"/></g><g class="pop" style="--a:8.60s"><rect x="292.0" y="122.0" width="276.0" height="226.0" rx="14" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="310.0" y="166.0" font-size="28" font-weight="700" style="fill:#6fdcae">② 監査実施</text><text x="310.0" y="206.0" font-size="24" font-weight="700">資料の閲覧・</text><text x="310.0" y="238.6" font-size="24" font-weight="700">インタビュー・突合</text><text x="310.0" y="271.3" font-size="24" font-weight="700">などで証拠を集める</text><g transform="translate(498,280) scale(1)"><circle cx="20" cy="20" r="17" fill="rgba(125,188,255,.15)" stroke="#6fdcae" stroke-width="5"/><path d="M33,33 L50,50" fill="none" stroke="#6fdcae" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="ap" style="--a:14.00s"><circle cx="722" cy="92" r="13" fill="#cdb0ff" stroke="#0f1722" stroke-width="3"/></g><g class="pop" style="--a:14.60s"><rect x="584.0" y="122.0" width="276.0" height="226.0" rx="14" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="602.0" y="166.0" font-size="28" font-weight="700" style="fill:#cdb0ff">③ 監査報告</text><text x="602.0" y="206.0" font-size="24" font-weight="700">発見した問題点と</text><text x="602.0" y="238.6" font-size="24" font-weight="700">改善提案を、</text><text x="602.0" y="271.3" font-size="24" font-weight="700">経営層等へ報告する</text><g transform="translate(790,282) scale(1)"><path d="M0,8 h10 l30,-14 v44 l-30,-14 h-10 z M48,6 q8,10 0,20" fill="none" stroke="#cdb0ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="ap" style="--a:20.00s"><circle cx="1014" cy="92" r="13" fill="#ffb84d" stroke="#0f1722" stroke-width="3"/></g><g class="pop" style="--a:20.60s"><rect x="876.0" y="122.0" width="276.0" height="226.0" rx="14" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="894.0" y="166.0" font-size="26" font-weight="700" style="fill:#ffb84d">④ フォローアップ</text><text x="894.0" y="206.0" font-size="24" font-weight="700">報告した改善提案が、</text><text x="894.0" y="238.6" font-size="24" font-weight="700">実際に対応されたかを</text><text x="894.0" y="271.3" font-size="24" font-weight="700">確認する</text><g transform="translate(1082,278) scale(1)"><path d="M46,26 a20,20 0 1 1 -7,-15 M48,2 v13 h-13 M18,26 l7,8 l13,-15" fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="kf0"><g transform="translate(0,78) scale(0.92)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g><g transform="translate(-36,-38) scale(1)"><rect width="26" height="34" rx="3" fill="#f4f7fb" stroke="#0f1722" stroke-width="2"/><rect x="8" y="-4" width="10" height="7" rx="2" fill="#ff9900"/><path d="M6,11h14M6,18h14M6,25h14" stroke="#5b6f8a" stroke-width="2.4"/></g></g></g><g class="pop" style="--a:25.00s"><rect x="766.0" y="8.0" width="204.0" height="46.0" rx="23" fill="#2a1a24" stroke="#ff5d5d" stroke-width="2.5"/><text x="868.0" y="39.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">ここで終わりではない</text><path d="M868,54 V80" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="why w14 r ln1" style="--d:30.0s"><span>試験の鉄則</span>監査は「指摘して終わり」ではなく、<b class="o">フォローアップ（改善されたかの確認）まで</b>含む。</div>
+  </section>
+
+  <!-- 7 計画・手続・手続書 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE M3 T2 ｜ Step 2 用語</div>
+    <h1 class="r h1s" style="--d:.3s">計画・手続・手続書</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="監査計画、監査手続、監査手続書の3枚の用語カード"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="346.0" rx="14" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="22.0" y="46.0" font-size="32" font-weight="700" style="fill:#7dbcff">監査計画</text><text x="22.0" y="88.0" font-size="25" font-weight="700">何を、いつ、どんな範囲・</text><text x="22.0" y="122.0" font-size="25" font-weight="700">体制でチェックするかを</text><text x="22.0" y="156.0" font-size="25" font-weight="700">定めた計画</text></g><g class="pop" style="--a:9.00s"><rect x="392.0" y="0.0" width="368.0" height="346.0" rx="14" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="414.0" y="46.0" font-size="32" font-weight="700" style="fill:#6fdcae">監査手続</text><text x="414.0" y="88.0" font-size="25" font-weight="700">監査証拠を集めるための、</text><text x="414.0" y="122.0" font-size="25" font-weight="700">具体的な作業のやり方</text></g><g class="pop" style="--a:17.00s"><rect x="784.0" y="0.0" width="368.0" height="346.0" rx="14" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="806.0" y="46.0" font-size="32" font-weight="700" style="fill:#cdb0ff">監査手続書</text><text x="806.0" y="88.0" font-size="25" font-weight="700">実施する監査手続を、</text><text x="806.0" y="122.0" font-size="25" font-weight="700">実施前にあらかじめ</text><text x="806.0" y="156.0" font-size="25" font-weight="700">文書化したもの</text></g><g class="pop" style="--a:4.50s"><rect x="22.0" y="196.0" width="324.0" height="60.0" rx="10" fill="#172233" stroke="#7dbcff" stroke-width="2.5"/><text x="184.0" y="234.6" font-size="24" font-weight="700" text-anchor="middle">基本計画（年間）</text></g><g class="pop" style="--a:6.00s"><rect x="22.0" y="268.0" width="324.0" height="60.0" rx="10" fill="#172233" stroke="#7dbcff" stroke-width="2.5"/><text x="184.0" y="306.6" font-size="24" font-weight="700" text-anchor="middle">個別計画（個別の監査ごと）</text></g><g class="ap" style="--a:12.00s"><rect x="410.0" y="160.0" width="332.0" height="170.0" rx="12" fill="#0f1826" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/><g transform="translate(444,176) scale(1.1)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(654,176) scale(1.1)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#6fdcae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M530,200 h92 m-10,-8 l10,8 l-10,8 M622,218 h-92 m10,-8 l-10,8 l10,8" fill="none" stroke="#6fdcae" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><text x="576.0" y="274.0" font-size="22" font-weight="700" text-anchor="middle">例：どの帳票を何件抽出して、</text><text x="576.0" y="306.0" font-size="22" font-weight="700" text-anchor="middle">何と突き合わせるか</text></g><g class="ap" style="--a:20.50s"><g transform="translate(848,250) scale(0.8)"><g fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g><g transform="translate(848,334) scale(0.8)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g></g><g class="ap" style="--a:21.50s"><g transform="translate(934,222) scale(1.15)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#cdb0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#cdb0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#cdb0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#cdb0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><text x="962.0" y="314.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">手続書</text></g><g class="ap" style="--a:22.00s"><path class="draw" style="--a:22.00s;animation-duration:0.40s" pathLength="1" d="M880,226 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a7s)"/></g><g class="ap" style="--a:22.60s"><path class="draw" style="--a:22.60s;animation-duration:0.40s" pathLength="1" d="M880,304 H924" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a7s)"/></g><g class="ap" style="--a:23.40s"><path class="draw" style="--a:23.40s;animation-duration:0.40s" pathLength="1" d="M998,258 H1036" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a7g)"/></g><g class="pop" style="--a:24.00s"><rect x="1042.0" y="216.0" width="94.0" height="84.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="1089.0" y="250.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#6fdcae">同じ</text><text x="1089.0" y="284.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#6fdcae">証拠</text></g></svg><div class="why w14 r ln1" style="--d:27.0s"><span>ここがポイント</span>手続書があると、<b class="o">誰が実施しても同じ手順で同じ証拠が集まる</b>状態になる。</div>
+  </section>
+
+  <!-- 8 なぜ先に作るのか -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M3 T2 ｜ Step 2 先に作る理由</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ、計画と手続書を先に作るのか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="網羅性、客観性、再現性の3つの理由。下に、手続書は実施前、調書は実施後という時間の並び"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a8y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="256.0" rx="14" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="20.0" y="46.0" font-size="30" font-weight="700" style="fill:#7dbcff">① 網羅性</text></g><g class="ap" style="--a:1.80s"><rect x="232.0" y="16.0" width="26.0" height="22.0" rx="4" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2"/><rect x="262.0" y="16.0" width="26.0" height="22.0" rx="4" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2"/><rect x="292.0" y="16.0" width="26.0" height="22.0" rx="4" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2"/><rect x="322.0" y="16.0" width="26.0" height="22.0" rx="4" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="4 3"/><rect x="232.0" y="42.0" width="26.0" height="22.0" rx="4" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2"/><rect x="262.0" y="42.0" width="26.0" height="22.0" rx="4" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2"/><rect x="292.0" y="42.0" width="26.0" height="22.0" rx="4" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="4 3"/><rect x="322.0" y="42.0" width="26.0" height="22.0" rx="4" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="4 3"/><text x="335.0" y="37.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">？</text><text x="305.0" y="64.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">？</text><text x="335.0" y="64.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">？</text></g><g class="ap" style="--a:2.60s"><text x="20.0" y="92.0" font-size="22" font-weight="700" style="fill:#9fb0c6">範囲を先に決めないと</text><text x="20.0" y="130.0" font-size="25" font-weight="700">「見ていない領域がある」</text><text x="20.0" y="164.0" font-size="25" font-weight="700">こと自体に気づけない</text></g><g class="pop" style="--a:5.00s"><rect x="16.0" y="190.0" width="336.0" height="50.0" rx="10" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2"/><text x="184.0" y="223.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">監査後に、やり直せない</text></g><g class="pop" style="--a:9.00s"><rect x="392.0" y="0.0" width="368.0" height="256.0" rx="14" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="412.0" y="46.0" font-size="30" font-weight="700" style="fill:#ffb84d">② 客観性</text></g><g class="ap" style="--a:9.80s"><g transform="translate(682,14) scale(1)"><path d="M28,0 V48 M10,52 h36 M0,10 h56 M0,10 l-10,22 h20 z M56,10 l-10,22 h20 z" fill="none" stroke="#ffb84d" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="ap" style="--a:10.60s"><text x="412.0" y="92.0" font-size="22" font-weight="700" style="fill:#9fb0c6">手順を先に決めないと</text><text x="412.0" y="130.0" font-size="25" font-weight="700">「都合の良い所だけ見た」と</text><text x="412.0" y="164.0" font-size="25" font-weight="700">いう疑いを否定できない</text></g><g class="pop" style="--a:13.00s"><rect x="408.0" y="190.0" width="336.0" height="50.0" rx="10" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="2"/><text x="576.0" y="223.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">手続どおりの記録が反論材料</text></g><g class="pop" style="--a:17.00s"><rect x="784.0" y="0.0" width="368.0" height="256.0" rx="14" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="804.0" y="46.0" font-size="30" font-weight="700" style="fill:#6fdcae">③ 再現性</text></g><g class="ap" style="--a:17.80s"><g transform="translate(1042,64) scale(0.72)"><g fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g><g transform="translate(1122,64) scale(0.72)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g><path d="M1071,44 h22 m-8,-6 l8,6 l-8,6" fill="none" stroke="#6fdcae" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="ap" style="--a:18.60s"><text x="804.0" y="92.0" font-size="22" font-weight="700" style="fill:#9fb0c6">手順を先に決めておけば</text><text x="804.0" y="130.0" font-size="25" font-weight="700">誰が実施しても、</text><text x="804.0" y="164.0" font-size="25" font-weight="700">同じ結論に至る</text></g><g class="pop" style="--a:21.00s"><rect x="800.0" y="190.0" width="336.0" height="50.0" rx="10" fill="rgba(62,207,142,.16)" stroke="#6fdcae" stroke-width="2"/><text x="968.0" y="223.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#6fdcae">質が人に依存しない</text></g><g class="pop" style="--a:25.00s"><rect x="0.0" y="274.0" width="410.0" height="68.0" rx="10" fill="#172233" stroke="#cdb0ff" stroke-width="2.5"/><text x="205.0" y="301.0" font-size="24" font-weight="700" text-anchor="middle">監査手続書</text><text x="205.0" y="332.2" font-size="24" font-weight="700" text-anchor="middle">実施の「前」に作成する文書</text></g><g class="ap" style="--a:26.00s"><path class="draw" style="--a:26.00s;animation-duration:0.40s" pathLength="1" d="M418,308 H470" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a8s)"/></g><g class="pop" style="--a:26.40s"><rect x="478.0" y="280.0" width="196.0" height="56.0" rx="10" fill="#172233" stroke="#ffb84d" stroke-width="2.5"/><text x="576.0" y="317.0" font-size="25" font-weight="700" text-anchor="middle">監査を実施</text></g><g class="ap" style="--a:27.20s"><path class="draw" style="--a:27.20s;animation-duration:0.40s" pathLength="1" d="M682,308 H734" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a8s)"/></g><g class="pop" style="--a:27.80s"><rect x="742.0" y="274.0" width="410.0" height="68.0" rx="10" fill="#172233" stroke="#cdb0ff" stroke-width="2.5"/><text x="947.0" y="301.0" font-size="24" font-weight="700" text-anchor="middle">監査調書</text><text x="947.0" y="332.2" font-size="24" font-weight="700" text-anchor="middle">実施の「後」に残す記録</text></g></svg><div class="why w14 r ln1" style="--d:32.0s"><span>試験の鉄則</span>監査手続書＝実施<b class="o">「前」に</b>作成、監査調書＝実施<b class="o">「後」に（実施しながら）</b>残す記録。</div>
+  </section>
+
+  <!-- 9 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M3</div>
+    <h1 class="r" style="--d:.3s;font-size:56px;white-space:nowrap">T3 内部統制</h1>
+    <p class="r" style="--d:.9s">不正やミスに気づける仕組み</p>
+    <div class="dv r" style="--d:1.6s"><div>T1 監査人の独立性</div><div>T2 監査の手順</div><div class="on">T3 内部統制</div><div>T4 監査の実務用語</div><div>T5・T6 IT統制・基準・CAAT</div></div>
+  </section>
+
+  <!-- 10 内部統制と職務分離 -->
+  <section class="slide" data-dur="42">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE M3 T3 ｜ Step 1・2 内部統制と職務分離</div>
+        <h1 class="r" style="--d:.3s">内部統制と職務分離</h1>
+        <ul class="terms"><li class="r" style="--d:1.5s;--c:#7dbcff"><b>内部統制</b><em>業務が適正・正確に行われるよう、組織内に組み込まれた仕組み・ルール</em></li><li class="r" style="--d:15.0s;--c:#6fdcae"><b>職務分離（代表的な仕組み）</b><em>「承認する人」と「実行する人」を別の人に分けること</em></li></ul>
+        <div class="why r" style="--d:31s"><span>ここがポイント</span>1人に権限が集中すると、不正やミスに気づけない。役割を分けると、<b class="o">お互いがチェック機能</b>を果たす。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g10" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="上の列は、1人が発注と支払い承認を兼ね、架空発注がそのまま通る。下の列は、実行する人と承認する人を分け、架空発注が承認の机で止まる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 11 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M3</div>
+    <h1 class="r" style="--d:.3s;font-size:56px;white-space:nowrap">T4 監査の実務用語</h1>
+    <p class="r" style="--d:.9s">証跡・証拠・調書、そして2段階の調査</p>
+    <div class="dv r" style="--d:1.6s"><div>T1 監査人の独立性</div><div>T2 監査の手順</div><div>T3 内部統制</div><div class="on">T4 監査の実務用語</div><div>T5・T6 IT統制・基準・CAAT</div></div>
+  </section>
+
+  <!-- 12 監査証跡と可監査性 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE M3 T4 ｜ Step 1 監査証跡と可監査性</div>
+    <h1 class="r h1s" style="--d:.3s">監査証跡 と 可監査性</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="誰が、いつ、何をしたかの記録が1行ずつ増える表と、可監査性の説明、記録をたどる監査人"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a12y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="680.0" height="346.0" rx="14" fill="#0b121c" stroke="#cdb0ff" stroke-width="3"/><text x="20.0" y="40.0" font-size="27" font-weight="700" style="fill:#cdb0ff">監査証跡（オーディットトレイル）</text><text x="660.0" y="40.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:2.00s"><rect x="12" y="58" width="656" height="50" rx="8" fill="#26354b"/><text x="24.0" y="92.0" font-size="25" font-weight="700" style="fill:#ffb84d">誰が</text><text x="190.0" y="92.0" font-size="25" font-weight="700" style="fill:#ffb84d">いつ</text><text x="330.0" y="92.0" font-size="25" font-weight="700" style="fill:#ffb84d">何をした</text></g><g class="ap" style="--a:3.60s"><text x="24.0" y="151.0" font-size="24" font-weight="700">利用者A</text></g><g class="ap" style="--a:3.95s"><text x="190.0" y="151.0" font-size="24" font-weight="700">9:05</text></g><g class="ap" style="--a:4.30s"><text x="330.0" y="151.0" font-size="24" font-weight="700">発注データを登録</text></g><g class="ap" style="--a:3.60s"><path d="M16,168 H664" stroke="#2c3d55" stroke-width="1.5"/></g><g class="ap" style="--a:5.40s"><text x="24.0" y="207.0" font-size="24" font-weight="700">利用者B</text></g><g class="ap" style="--a:5.75s"><text x="190.0" y="207.0" font-size="24" font-weight="700">9:40</text></g><g class="ap" style="--a:6.10s"><text x="330.0" y="207.0" font-size="24" font-weight="700">発注データを承認</text></g><g class="ap" style="--a:5.40s"><path d="M16,224 H664" stroke="#2c3d55" stroke-width="1.5"/></g><g class="ap" style="--a:7.20s"><text x="24.0" y="263.0" font-size="24" font-weight="700">利用者A</text></g><g class="ap" style="--a:7.55s"><text x="190.0" y="263.0" font-size="24" font-weight="700">13:20</text></g><g class="ap" style="--a:7.90s"><text x="330.0" y="263.0" font-size="24" font-weight="700">単価の設定を変更</text></g><g class="ap" style="--a:7.20s"><path d="M16,280 H664" stroke="#2c3d55" stroke-width="1.5"/></g><g class="ap" style="--a:9.00s"><text x="24.0" y="319.0" font-size="24" font-weight="700">利用者B</text></g><g class="ap" style="--a:9.35s"><text x="190.0" y="319.0" font-size="24" font-weight="700">15:10</text></g><g class="ap" style="--a:9.70s"><text x="330.0" y="319.0" font-size="24" font-weight="700">支払いデータを出力</text></g><g class="ap" style="--a:9.00s"><path d="M16,336 H664" stroke="#2c3d55" stroke-width="1.5"/></g><g class="ap" style="--a:23.00s"><rect x="10.0" y="228.0" width="660.0" height="52.0" rx="8" fill="none" stroke="#ffb84d" stroke-width="3.5"/></g><g class="ap" style="--a:13.00s"><rect x="720.0" y="0.0" width="432.0" height="192.0" rx="14" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="742.0" y="42.0" font-size="28" font-weight="700" style="fill:#7dbcff">可監査性</text><text x="742.0" y="82.0" font-size="24" font-weight="700">後から監査できる</text><text x="742.0" y="114.6" font-size="24" font-weight="700">状態（証跡を追える）に、</text><text x="742.0" y="147.3" font-size="24" font-weight="700">あらかじめ設計</text><text x="742.0" y="179.9" font-size="24" font-weight="700">されていること</text></g><g class="ap" style="--a:13.60s"><g transform="translate(1034,44) scale(0.95)"><rect x="0" y="0" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,16 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="16" r="5" fill="#eafff5"/><rect x="0" y="36" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,52 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="52" r="5" fill="#eafff5"/><rect x="0" y="72" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,88 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="88" r="5" fill="#eafff5"/></g><text x="1078.0" y="176.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">システム</text></g><g class="ap" style="--a:21.00s"><rect x="720.0" y="208.0" width="432.0" height="138.0" rx="14" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><g transform="translate(790,328) scale(1.15)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g><g transform="translate(-36,-38) scale(1)"><rect width="26" height="34" rx="3" fill="#f4f7fb" stroke="#0f1722" stroke-width="2"/><rect x="8" y="-4" width="10" height="7" rx="2" fill="#ff9900"/><path d="M6,11h14M6,18h14M6,25h14" stroke="#5b6f8a" stroke-width="2.4"/></g></g><text x="850.0" y="262.0" font-size="24" font-weight="700">後から「誰が・いつ・</text><text x="850.0" y="294.6" font-size="24" font-weight="700">何をしたか」を</text><text x="850.0" y="327.3" font-size="24" font-weight="700">追跡できる</text></g><g class="ap" style="--a:22.40s"><path class="draw" style="--a:22.40s;animation-duration:0.50s" pathLength="1" d="M716,254 H680" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a12o)"/></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.50s" pathLength="1" d="M716,92 H684" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a12b)"/></g></svg><div class="why w14 r ln1" style="--d:27.0s"><span>ここがポイント</span>記録が残っていなければ、監査人は<b class="o">何も検証できない</b>。作る段階から記録を残す設計にする。</div>
+  </section>
+
+  <!-- 13 監査証拠と監査調書 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE M3 T4 ｜ Step 2 監査証拠と監査調書</div>
+    <h1 class="r h1s" style="--d:.3s">監査証拠 と 監査調書</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="閲覧結果、インタビュー記録、突合結果と、判断の過程が監査調書に綴じられ、後から別の人が開いて検証する"><defs><marker id="a13s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a13o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a13b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a13g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a13p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a13r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a13y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="330.0" height="346.0" rx="14" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="20.0" y="42.0" font-size="28" font-weight="700" style="fill:#6fdcae">監査証拠</text><text x="20.0" y="74.0" font-size="21" font-weight="700" style="fill:#9fb0c6">判断の根拠となる客観的な資料</text></g><g class="pop" style="--a:2.00s"><rect x="20.0" y="92.0" width="290.0" height="68.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="165.0" y="135.0" font-size="25" font-weight="700" text-anchor="middle">データの閲覧結果</text></g><g class="pop" style="--a:3.10s"><rect x="20.0" y="174.0" width="290.0" height="68.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="165.0" y="217.0" font-size="25" font-weight="700" text-anchor="middle">インタビュー記録</text></g><g class="pop" style="--a:4.20s"><rect x="20.0" y="256.0" width="290.0" height="68.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="165.0" y="299.0" font-size="25" font-weight="700" text-anchor="middle">突合結果</text></g><g class="ap" style="--a:6.00s"><rect x="430" y="0" width="330" height="346" rx="14" fill="#241d3a" stroke="#cdb0ff" stroke-width="3"/><rect x="430" y="0" width="34" height="346" rx="14" fill="#4b3d78"/><circle cx="447" cy="60" r="7" fill="#0f1722" stroke="#cdb0ff" stroke-width="2.5"/><circle cx="447" cy="173" r="7" fill="#0f1722" stroke="#cdb0ff" stroke-width="2.5"/><circle cx="447" cy="286" r="7" fill="#0f1722" stroke="#cdb0ff" stroke-width="2.5"/><text x="484.0" y="42.0" font-size="28" font-weight="700" style="fill:#cdb0ff">監査調書</text></g><g class="ap" style="--a:7.35s"><g class="ff" style="--a:7.40s;--dx:-464.0px;--dy:30.0px"><rect x="484.0" y="62.0" width="256.0" height="48.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="612.0" y="94.3" font-size="23" font-weight="700" text-anchor="middle">データの閲覧結果</text></g></g><g class="ap" style="--a:8.65s"><g class="ff" style="--a:8.70s;--dx:-464.0px;--dy:54.0px"><rect x="484.0" y="120.0" width="256.0" height="48.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="612.0" y="152.3" font-size="23" font-weight="700" text-anchor="middle">インタビュー記録</text></g></g><g class="ap" style="--a:9.95s"><g class="ff" style="--a:10.00s;--dx:-464.0px;--dy:78.0px"><rect x="484.0" y="178.0" width="256.0" height="48.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="612.0" y="210.3" font-size="23" font-weight="700" text-anchor="middle">突合結果</text></g></g><g class="pop" style="--a:12.40s"><rect x="484.0" y="238.0" width="256.0" height="90.0" rx="10" fill="#2b2433" stroke="#ffb84d" stroke-width="3"/><text x="612.0" y="276.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">監査人がどう</text><text x="612.0" y="309.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">判断したかの過程</text></g><g class="ap" style="--a:6.60s"><path class="draw" style="--a:6.60s;animation-duration:0.60s" pathLength="1" d="M340,173 H418" fill="none" stroke="#9fb0c6" stroke-width="6" marker-end="url(#a13s)"/></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.60s" pathLength="1" d="M770,173 H838" fill="none" stroke="#9fb0c6" stroke-width="6" marker-end="url(#a13s)"/></g><g class="ap" style="--a:18.00s"><text x="804.0" y="150.0" font-size="22" font-weight="700" text-anchor="middle">後から</text></g><g class="ap" style="--a:19.00s"><rect x="850.0" y="0.0" width="302.0" height="346.0" rx="14" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1001.0" y="42.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#7dbcff">別の人（第三者）</text><g transform="translate(944,220) scale(1.5)"><g fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g><g transform="translate(988,140) scale(1)"><path d="M44,10 C30,-2 10,-2 0,6 V66 C10,58 30,58 44,70 C58,58 78,58 88,66 V6 C78,-2 58,-2 44,10 V70" fill="#241d3a" stroke="#cdb0ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,20 h22 M10,34 h22 M56,20 h22 M56,34 h22" fill="none" stroke="#cdb0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="pop" style="--a:21.50s"><rect x="866.0" y="240.0" width="270.0" height="90.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="1001.0" y="278.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#6fdcae">なぜこの結論に至ったか</text><text x="1001.0" y="310.2" font-size="23" font-weight="700" text-anchor="middle" style="fill:#6fdcae">を検証できる</text></g></svg><div class="why w14 r ln1" style="--d:26.0s"><span>ここがポイント</span>監査調書があると、<b class="o">監査そのものの妥当性</b>を、後から別の人が検証できる。</div>
+  </section>
+
+  <!-- 14 予備調査と本調査 -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">FE M3 T4 ｜ Step 3 予備調査と本調査</div>
+    <h1 class="r h1s" style="--d:.3s">予備調査 と 本調査</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 308" height="308" xmlns="http://www.w3.org/2000/svg" aria-label="予備調査で概要を把握し、本調査で証拠を集める2段階"><g class="pop" style="--a:1.00s"><path d="M0,0 h506 l34,52 l-34,52 h-506  z" fill="#2b4666" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/><text x="32.0" y="66.0" font-size="38" font-weight="700" style="fill:#7dbcff">予備調査</text><text x="480.0" y="64.0" font-size="26" font-weight="700" text-anchor="end">準備段階</text></g><g class="ap" style="--a:2.60s"><rect x="0.0" y="126.0" width="516.0" height="176.0" rx="14" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="28.0" y="174.0" font-size="28" font-weight="700">対象業務の概要・規程・</text><text x="28.0" y="214.6" font-size="28" font-weight="700">関連資料を、あらかじめ</text><text x="28.0" y="255.2" font-size="28" font-weight="700">把握しておく</text></g><g class="pop" style="--a:8.00s"><path d="M588,0 h530 l34,52 l-34,52 h-530 l34,-52 z" fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><text x="648.0" y="66.0" font-size="38" font-weight="700" style="fill:#ffb84d">本調査</text><text x="1092.0" y="64.0" font-size="26" font-weight="700" text-anchor="end">本番</text></g><g class="ap" style="--a:9.60s"><rect x="588.0" y="126.0" width="540.0" height="176.0" rx="14" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="616.0" y="174.0" font-size="28" font-weight="700">インタビューや記録の</text><text x="616.0" y="214.6" font-size="28" font-weight="700">突合などを行い、</text><text x="616.0" y="255.2" font-size="28" font-weight="700">証拠を集める</text></g><g class="ap" style="--a:3.40s"><g transform="translate(400,170) scale(1.2)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(420,184) scale(1.2)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(440,198) scale(1.2)"><path d="M0,0 h34 l14,14 v46 h-48 z M34,0 v14 h14" fill="#172233" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,26 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,37 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10,48 h28" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="ap" style="--a:10.60s"><g transform="translate(1010,276) scale(1.4)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g><g transform="translate(-36,-38) scale(1)"><rect width="26" height="34" rx="3" fill="#f4f7fb" stroke="#0f1722" stroke-width="2"/><rect x="8" y="-4" width="10" height="7" rx="2" fill="#ff9900"/><path d="M6,11h14M6,18h14M6,25h14" stroke="#5b6f8a" stroke-width="2.4"/></g></g><g transform="translate(1056,176) scale(1.1)"><circle cx="20" cy="20" r="17" fill="rgba(125,188,255,.15)" stroke="#ffb84d" stroke-width="5"/><path d="M33,33 L50,50" fill="none" stroke="#ffb84d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg><div class="why w14 r ln1" style="--d:16.0s"><span>ここがポイント</span>本調査は、<b class="o">予備調査で得た情報をもとに</b>行う。証拠を集める本番は、本調査のほう。</div>
+  </section>
+
+  <!-- 15 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M3</div>
+    <h1 class="r" style="--d:.3s;font-size:50px;white-space:nowrap">T5・T6 IT 統制・実施主体・基準・CAAT</h1>
+    <p class="r" style="--d:.9s">統制の2階層、監査の種類、2つの基準、監査の技法</p>
+    <div class="dv r" style="--d:1.6s"><div>T1 監査人の独立性</div><div>T2 監査の手順</div><div>T3 内部統制</div><div>T4 監査の実務用語</div><div class="on">T5・T6 IT統制・基準・CAAT</div></div>
+  </section>
+
+  <!-- 16 全般統制と業務処理統制 -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE M3 T5 ｜ Step 1 IT統制の2分類</div>
+        <h1 class="r" style="--d:.3s">全般統制と業務処理統制</h1>
+        <ul class="terms"><li class="r" style="--d:1.5s;--c:#7dbcff"><b>全般統制</b><em>IT環境全体に共通してかけられる、基盤となる統制</em></li><li class="r" style="--d:10.0s;--c:#ffb84d"><b>業務処理統制</b><em>個別の業務に組み込み、データの正確性・網羅性を確保する統制</em></li><li class="r" style="--d:16.0s;--c:#9fb0c6"><b>業務処理統制の例</b><em>入力データの二重チェック、承認がないと処理が進まない仕組み</em></li></ul>
+        <div class="why r" style="--d:30s"><span>ここがポイント</span>パスワード管理がずさんなら、承認フローが厳格でも<b class="o">誰でも成りすませる</b>。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g16" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="広い土台が全般統制。その上に業務ごとのブロック（業務処理統制）が立つ。土台にひびが入ると、上のブロックが傾く"></svg></div>
+    </div>
+  </section>
+
+  <!-- 17 監査の分類 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE M3 T5 ｜ Step 2 実施主体と目的</div>
+    <h1 class="r h1s" style="--d:.3s">内部監査・外部監査／助言型・保証型</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="内部監査と外部監査、助言型と保証型の4枚のカード。左の列が社内の改善、右の列が社外への説明責任"><g class="pop" style="--a:14.00s"><rect x="170.0" y="0.0" width="478.0" height="50.0" rx="25" fill="rgba(62,207,142,.16)" stroke="#6fdcae" stroke-width="2.5"/><text x="409.0" y="34.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#6fdcae">社内の改善のため</text></g><g class="pop" style="--a:18.00s"><rect x="674.0" y="0.0" width="478.0" height="50.0" rx="25" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="2.5"/><text x="913.0" y="34.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">社外への説明責任のため</text></g><g class="ap" style="--a:1.00s"><text x="70.0" y="118.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">誰が</text><text x="70.0" y="152.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">行うか</text><path d="M146,74 v112" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g class="ap" style="--a:7.00s"><text x="70.0" y="264.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">何が</text><text x="70.0" y="298.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">目的か</text><path d="M146,220 v112" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g class="pop" style="--a:1.80s"><rect x="170.0" y="64.0" width="478.0" height="134.0" rx="14" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="192.0" y="106.0" font-size="28" font-weight="700" style="fill:#6fdcae">内部監査</text><text x="192.0" y="144.0" font-size="24" font-weight="700">自社内の監査部門が行う</text><text x="192.0" y="178.1" font-size="24" font-weight="700">目的：社内改善</text></g><g class="pop" style="--a:4.40s"><rect x="674.0" y="64.0" width="478.0" height="134.0" rx="14" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="696.0" y="106.0" font-size="28" font-weight="700" style="fill:#ffb84d">外部監査</text><text x="696.0" y="144.0" font-size="24" font-weight="700">外部の専門家（監査法人等）が行う</text><text x="696.0" y="178.1" font-size="24" font-weight="700">目的：対外的な信頼性の証明</text></g><g class="pop" style="--a:7.80s"><rect x="170.0" y="210.0" width="478.0" height="134.0" rx="14" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="192.0" y="252.0" font-size="28" font-weight="700" style="fill:#6fdcae">助言型監査</text><text x="192.0" y="290.0" font-size="24" font-weight="700">問題点を指摘し、</text><text x="192.0" y="324.1" font-size="24" font-weight="700">改善を助言することが目的</text></g><g class="pop" style="--a:10.40s"><rect x="674.0" y="210.0" width="478.0" height="134.0" rx="14" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="696.0" y="252.0" font-size="28" font-weight="700" style="fill:#ffb84d">保証型監査</text><text x="696.0" y="290.0" font-size="24" font-weight="700">「基準を満たしている」と、</text><text x="696.0" y="324.1" font-size="24" font-weight="700">第三者に保証することが目的</text></g></svg><div class="why w14 r ln1" style="--d:25.0s"><span>試験の鉄則</span>社内の改善 → <b class="g">内部監査・助言型</b>。社外への説明責任 → <b class="o">外部監査・保証型</b>。</div>
+  </section>
+
+  <!-- 18 2つの基準 -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE M3 T6 ｜ Step 1 2つの「基準」の違い</div>
+    <h1 class="r h1s" style="--d:.3s">システム監査基準 と システム管理基準</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="左の本が監査する側の行為規範、右の本が監査される側の実践規範。中央で監査人が、管理基準というものさしをシステムに当てる"><g class="pop" style="--a:1.00s"><rect x="0" y="0" width="340" height="346" rx="12" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><rect x="0" y="0" width="26" height="346" rx="10" fill="#ffb84d"/><text x="44.0" y="46.0" font-size="31" font-weight="700" style="fill:#ffb84d">システム監査基準</text><text x="44.0" y="98.0" font-size="25" font-weight="700">監査する側（監査人）の</text><text x="44.0" y="154.0" font-size="36" font-weight="700" style="fill:#ffb84d">行為規範</text><path d="M44,190 h276" fill="none" stroke="#9fb0c6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><text x="44.0" y="222.0" font-size="22" font-weight="700" style="fill:#9fb0c6">例</text><text x="44.0" y="254.0" font-size="23" font-weight="700">・独立性を保つこと</text><text x="44.0" y="285.3" font-size="23" font-weight="700">・監査計画を策定すること</text><text x="44.0" y="316.6" font-size="23" font-weight="700">・監査調書を作成すること</text></g><g class="pop" style="--a:9.00s"><rect x="812" y="0" width="340" height="346" rx="12" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><rect x="812" y="0" width="26" height="346" rx="10" fill="#7dbcff"/><text x="856.0" y="46.0" font-size="31" font-weight="700" style="fill:#7dbcff">システム管理基準</text><text x="856.0" y="98.0" font-size="25" font-weight="700">監査される側（組織）の</text><text x="856.0" y="154.0" font-size="36" font-weight="700" style="fill:#7dbcff">実践規範</text><path d="M856,190 h276" fill="none" stroke="#9fb0c6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><text x="856.0" y="222.0" font-size="22" font-weight="700" style="fill:#9fb0c6">例</text><text x="856.0" y="254.0" font-size="23" font-weight="700">・開発工程で承認を得る</text><text x="856.0" y="285.3" font-size="23" font-weight="700">・アクセス権限を</text><text x="856.0" y="316.6" font-size="23" font-weight="700">　定期的に見直す</text></g><g class="ap" style="--a:17.00s"><g transform="translate(684,96) scale(1.05)"><rect x="0" y="0" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,16 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="16" r="5" fill="#eafff5"/><rect x="0" y="36" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,52 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="52" r="5" fill="#eafff5"/><rect x="0" y="72" width="92" height="32" rx="6" fill="#1d3350" stroke="#7dbcff" stroke-width="3"/><path d="M12,88 h40" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="76" cy="88" r="5" fill="#eafff5"/></g><text x="732.0" y="240.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">システム</text></g><g class="ap" style="--a:18.00s"><g transform="translate(452,226) scale(1.55)"><g fill="#4a3a24" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"><path d="M-28,0 a28,42 0 0 1 56,0 z"/><circle cx="0" cy="-58" r="16"/></g></g></g><g class="ap" style="--a:19.35s"><g class="ff" style="--a:19.40s;--dx:-70.0px;--dy:20.0px"><g transform="translate(642,62) scale(1)"><rect x="0" y="0" width="38" height="170" rx="5" fill="#dceaff" stroke="#7dbcff" stroke-width="3"/><path d="M14,12 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22,28 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M14,44 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22,60 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M14,76 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22,92 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M14,108 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22,124 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M14,140 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22,156 H36" fill="none" stroke="#29405f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g></g><g class="ap" style="--a:20.40s"><path d="M490,176 Q564,120 640,140" fill="none" stroke="#ffb84d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="640" cy="140" r="8" fill="#ffb84d"/></g><g class="ap" style="--a:21.60s"><text x="661.0" y="28.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">システム管理基準</text></g><g class="ap" style="--a:21.60s"><text x="674.0" y="276.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">あるべき姿</text><text x="674.0" y="308.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">＝ものさし</text></g><g class="ap" style="--a:24.00s"><text x="456.0" y="92.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffb84d">システム監査基準</text><text x="462.0" y="276.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ものさしを</text><text x="462.0" y="308.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">当てる人の作法</text></g></svg><div class="why w14 r ln1" style="--d:33.0s"><span>試験の鉄則</span><b class="o">監査＝する側、管理＝される側</b>。管理基準は、監査の判断の尺度になる。</div>
+  </section>
+
+  <!-- 19 CAAT -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE M3 T6 ｜ Step 2 CAAT</div>
+    <h1 class="r h1s" style="--d:.3s">CAAT（コンピュータ利用監査技法）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="テストデータ法、並行シミュレーション法、監査モジュール法、監査用ソフトウェアの4つの技法と、使う理由2つ"><defs><marker id="a19s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a19g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a19p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a19r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a19y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="134.0" rx="12" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="18.0" y="32.0" font-size="25" font-weight="700" style="fill:#7dbcff">テストデータ法</text></g><g class="pop" style="--a:2.00s"><rect x="16.0" y="48.0" width="168.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="100.0" y="77.9" font-size="21" font-weight="700" text-anchor="middle">正しい結果が</text><text x="100.0" y="105.2" font-size="21" font-weight="700" text-anchor="middle">分かるデータ</text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.40s" pathLength="1" d="M188,84 H212" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:3.30s"><rect x="218.0" y="48.0" width="150.0" height="72.0" rx="10" fill="#172233" stroke="#7dbcff" stroke-width="2.5"/><text x="293.0" y="77.9" font-size="21" font-weight="700" text-anchor="middle">監査対象の</text><text x="293.0" y="105.2" font-size="21" font-weight="700" text-anchor="middle">プログラム</text></g><g class="ap" style="--a:4.60s"><path class="draw" style="--a:4.60s;animation-duration:0.40s" pathLength="1" d="M372,84 H396" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:5.00s"><rect x="402.0" y="48.0" width="148.0" height="72.0" rx="10" fill="#172233" stroke="#3ecf8e" stroke-width="2.5"/><text x="476.0" y="77.9" font-size="21" font-weight="700" text-anchor="middle">出力は</text><text x="476.0" y="105.2" font-size="21" font-weight="700" text-anchor="middle">期待どおり？</text></g><g class="ap" style="--a:8.00s"><rect x="586.0" y="0.0" width="566.0" height="134.0" rx="12" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="604.0" y="32.0" font-size="25" font-weight="700" style="fill:#cdb0ff">並行シミュレーション法</text></g><g class="pop" style="--a:9.00s"><rect x="602.0" y="48.0" width="96.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="650.0" y="77.9" font-size="21" font-weight="700" text-anchor="middle">同一</text><text x="650.0" y="105.2" font-size="21" font-weight="700" text-anchor="middle">データ</text></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.40s" pathLength="1" d="M702,78 L732,66" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.40s" pathLength="1" d="M702,92 L732,104" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:10.40s"><rect x="738.0" y="46.0" width="216.0" height="36.0" rx="10" fill="#172233" stroke="#7dbcff" stroke-width="2.5"/><text x="846.0" y="71.6" font-size="21" font-weight="700" text-anchor="middle">本番のプログラム</text></g><g class="pop" style="--a:11.20s"><rect x="738.0" y="88.0" width="216.0" height="36.0" rx="10" fill="#172233" stroke="#ffb84d" stroke-width="2.5"/><text x="846.0" y="113.2" font-size="20" font-weight="700" text-anchor="middle">監査人の別プログラム</text></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:0.40s" pathLength="1" d="M958,64 L988,76" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:0.40s" pathLength="1" d="M958,106 L988,94" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:12.80s"><rect x="994.0" y="48.0" width="142.0" height="72.0" rx="10" fill="#172233" stroke="#3ecf8e" stroke-width="2.5"/><text x="1065.0" y="77.9" font-size="21" font-weight="700" text-anchor="middle">結果を</text><text x="1065.0" y="105.2" font-size="21" font-weight="700" text-anchor="middle">突き合わせる</text></g><g class="ap" style="--a:16.00s"><rect x="0.0" y="144.0" width="566.0" height="134.0" rx="12" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="18.0" y="176.0" font-size="25" font-weight="700" style="fill:#ffb84d">監査モジュール法</text></g><g class="pop" style="--a:17.00s"><rect x="16.0" y="190.0" width="322.0" height="76.0" rx="10" fill="#172233" stroke="#7dbcff" stroke-width="2.5"/><text x="30.0" y="222.0" font-size="21" font-weight="700" style="fill:#7dbcff">本番</text><text x="30.0" y="249.3" font-size="21" font-weight="700" style="fill:#7dbcff">プログラム</text></g><g class="ap" style="--a:17.95s"><g class="ff" style="--a:18.00s;--dx:0.0px;--dy:-60.0px"><rect x="170.0" y="200.0" width="156.0" height="56.0" rx="10" fill="#172233" stroke="#ffb84d" stroke-width="2.5"/><text x="248.0" y="222.2" font-size="20" font-weight="700" text-anchor="middle">監査用</text><text x="248.0" y="248.2" font-size="20" font-weight="700" text-anchor="middle">モジュール</text></g></g><g class="ap" style="--a:19.60s"><path class="draw" style="--a:19.60s;animation-duration:0.40s" pathLength="1" d="M344,228 H374" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:20.00s"><rect x="380.0" y="192.0" width="170.0" height="72.0" rx="10" fill="#172233" stroke="#3ecf8e" stroke-width="2.5"/><text x="465.0" y="221.9" font-size="21" font-weight="700" text-anchor="middle">継続的に</text><text x="465.0" y="249.2" font-size="21" font-weight="700" text-anchor="middle">抽出・記録</text></g><g class="ap" style="--a:24.00s"><rect x="586.0" y="144.0" width="566.0" height="134.0" rx="12" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="604.0" y="176.0" font-size="25" font-weight="700" style="fill:#6fdcae">監査用ソフトウェア</text></g><g class="pop" style="--a:25.00s"><rect x="602.0" y="192.0" width="168.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="686.0" y="221.9" font-size="21" font-weight="700" text-anchor="middle">本番の</text><text x="686.0" y="249.2" font-size="21" font-weight="700" text-anchor="middle">データファイル</text></g><g class="ap" style="--a:26.00s"><path class="draw" style="--a:26.00s;animation-duration:0.40s" pathLength="1" d="M774,228 H798" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:26.40s"><rect x="804.0" y="192.0" width="136.0" height="72.0" rx="10" fill="#172233" stroke="#6fdcae" stroke-width="2.5"/><text x="872.0" y="222.2" font-size="20" font-weight="700" text-anchor="middle">専用ソフトで</text><text x="872.0" y="248.2" font-size="20" font-weight="700" text-anchor="middle">直接読み取り</text></g><g class="ap" style="--a:27.60s"><path class="draw" style="--a:27.60s;animation-duration:0.40s" pathLength="1" d="M944,228 H968" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a19s)"/></g><g class="pop" style="--a:28.00s"><rect x="974.0" y="192.0" width="162.0" height="72.0" rx="10" fill="#172233" stroke="#3ecf8e" stroke-width="2.5"/><text x="1055.0" y="221.9" font-size="21" font-weight="700" text-anchor="middle">抽出・集計・</text><text x="1055.0" y="249.2" font-size="21" font-weight="700" text-anchor="middle">分析</text></g><g class="pop" style="--a:32.00s"><rect x="0.0" y="292.0" width="566.0" height="54.0" rx="27" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="24.0" y="327.0" font-size="24" font-weight="700" style="fill:#ffb84d">理由① 量</text><text x="136.0" y="327.0" font-size="24" font-weight="700">全件を機械的に走査して検証できる</text></g><g class="pop" style="--a:35.00s"><rect x="586.0" y="292.0" width="566.0" height="54.0" rx="27" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="610.0" y="327.0" font-size="24" font-weight="700" style="fill:#ffb84d">理由② 処理が見えない</text><text x="862.0" y="327.0" font-size="24" font-weight="700">外から動かして検証する</text></g></svg><div class="why w14 r ln1" style="--d:39.0s"><span>ここがポイント</span>CAAT＝監査人が<b class="o">コンピュータを使って</b>監査を行う技法の総称。</div>
+  </section>
+
+  <!-- 20 どれ？ -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE M3 T1〜T6 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 358" height="358" xmlns="http://www.w3.org/2000/svg" aria-label="8つの説明に、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a20s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a20o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a20b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a20g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a20p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a20r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a20y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="34.0" font-size="24" font-weight="700">開発・運用に</text><text x="18.0" y="65.2" font-size="24" font-weight="700">直接関わっていない</text></g><g class="ap" style="--a:1.80s"><rect x="332.0" y="0.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.90s"><path class="draw" style="--a:3.90s;animation-duration:0.40s" pathLength="1" d="M294,40 H327" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.12s"><rect x="0.0" y="92.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="126.0" font-size="24" font-weight="700">改善されたかを</text><text x="18.0" y="157.2" font-size="24" font-weight="700">確認する</text></g><g class="ap" style="--a:1.80s"><rect x="332.0" y="92.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:8.00s"><path class="draw" style="--a:8.00s;animation-duration:0.40s" pathLength="1" d="M294,132 H327" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.24s"><rect x="0.0" y="184.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="218.0" font-size="24" font-weight="700">承認する人と</text><text x="18.0" y="249.2" font-size="24" font-weight="700">実行する人を分ける</text></g><g class="ap" style="--a:1.80s"><rect x="332.0" y="184.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:12.10s"><path class="draw" style="--a:12.10s;animation-duration:0.40s" pathLength="1" d="M294,224 H327" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.36s"><rect x="0.0" y="276.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="310.0" font-size="24" font-weight="700">誰が・いつ・</text><text x="18.0" y="341.2" font-size="24" font-weight="700">何をしたかの記録</text></g><g class="ap" style="--a:1.80s"><rect x="332.0" y="276.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:16.20s"><path class="draw" style="--a:16.20s;animation-duration:0.40s" pathLength="1" d="M294,316 H327" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.48s"><rect x="592.0" y="0.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="610.0" y="34.0" font-size="24" font-weight="700">証拠と判断の過程を</text><text x="610.0" y="65.2" font-size="24" font-weight="700">記録した文書</text></g><g class="ap" style="--a:1.80s"><rect x="924.0" y="0.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:20.30s"><path class="draw" style="--a:20.30s;animation-duration:0.40s" pathLength="1" d="M886,40 H919" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.60s"><rect x="592.0" y="92.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="610.0" y="126.0" font-size="24" font-weight="700">IT環境全体に</text><text x="610.0" y="157.2" font-size="24" font-weight="700">共通する統制</text></g><g class="ap" style="--a:1.80s"><rect x="924.0" y="92.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:24.40s"><path class="draw" style="--a:24.40s;animation-duration:0.40s" pathLength="1" d="M886,132 H919" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.72s"><rect x="592.0" y="184.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="610.0" y="218.0" font-size="24" font-weight="700">監査人の</text><text x="610.0" y="249.2" font-size="24" font-weight="700">行為規範</text></g><g class="ap" style="--a:1.80s"><rect x="924.0" y="184.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:28.50s"><path class="draw" style="--a:28.50s;animation-duration:0.40s" pathLength="1" d="M886,224 H919" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.84s"><rect x="592.0" y="276.0" width="290.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="610.0" y="310.0" font-size="24" font-weight="700">監査の</text><text x="610.0" y="341.2" font-size="24" font-weight="700">判断尺度</text></g><g class="ap" style="--a:1.80s"><rect x="924.0" y="276.0" width="228.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:32.60s"><path class="draw" style="--a:32.60s;animation-duration:0.40s" pathLength="1" d="M886,316 H919" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.70s"><g class="ff" style="--a:3.40s;--dx:130px;--dy:380px"><rect x="332.0" y="0.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="446.0" y="49.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">独立性</text></g></g><g class="ap" style="--a:5.80s"><g class="ff" style="--a:7.50s;--dx:130px;--dy:288px"><rect x="332.0" y="92.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="446.0" y="141.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">フォローアップ</text></g></g><g class="ap" style="--a:9.90s"><g class="ff" style="--a:11.60s;--dx:130px;--dy:196px"><rect x="332.0" y="184.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#6fdcae" stroke-width="3"/><text x="446.0" y="233.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#6fdcae">職務分離</text></g></g><g class="ap" style="--a:14.00s"><g class="ff" style="--a:15.70s;--dx:130px;--dy:104px"><rect x="332.0" y="276.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="446.0" y="325.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">監査証跡</text></g></g><g class="ap" style="--a:18.10s"><g class="ff" style="--a:19.80s;--dx:-462px;--dy:380px"><rect x="924.0" y="0.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="1038.0" y="49.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">監査調書</text></g></g><g class="ap" style="--a:22.20s"><g class="ff" style="--a:23.90s;--dx:-462px;--dy:288px"><rect x="924.0" y="92.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1038.0" y="141.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">全般統制</text></g></g><g class="ap" style="--a:26.30s"><g class="ff" style="--a:28.00s;--dx:-462px;--dy:196px"><rect x="924.0" y="184.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="1038.0" y="233.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">システム監査基準</text></g></g><g class="ap" style="--a:30.40s"><g class="ff" style="--a:32.10s;--dx:-462px;--dy:104px"><rect x="924.0" y="276.0" width="228.0" height="80.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1038.0" y="325.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">システム管理基準</text></g></g></svg><div class="why w14 r ln1" style="--d:38.0s"><span>ここがポイント</span>問題文の<b class="o">「誰が」「いつ」「何のため」</b>が、用語を見分ける手がかりになる。</div>
+  </section>
+
+  <!-- 21 どれ？（引っかけ） -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE M3 T1〜T6 ｜ 引っかけ</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？（引っかけ）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="4つの誤った文が、裏返って正しい答えになる"><defs><marker id="a21s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a21o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a21b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a21g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a21p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a21r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a21y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="520.0" height="80.0" rx="12" fill="#251a26" stroke="#ff5d5d" stroke-width="2.5"/><path d="M28.16,24.16 L59.84,55.84 M28.16,55.84 L59.84,24.16" fill="none" stroke="#ff5d5d" stroke-width="6.24" stroke-linecap="round" stroke-linejoin="round"/><text x="92.0" y="34.0" font-size="25" font-weight="700">監査人が改善策を</text><text x="92.0" y="66.0" font-size="25" font-weight="700">自ら実施した</text></g><g class="ap" style="--a:2.60s"><path class="draw" style="--a:2.60s;animation-duration:0.40s" pathLength="1" d="M530,40 H584" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a21s)"/></g><g class="ap" style="--a:2.60s"><g class="fo" style="--a:4.0s"><rect x="596.0" y="0.0" width="556.0" height="80.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="874.0" y="54.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">？</text></g></g><g class="ap" style="--a:4.00s"><g class="fi" style="--a:4.0s"><rect x="596.0" y="0.0" width="556.0" height="80.0" rx="12" fill="#14302b" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="40" r="19.2" fill="none" stroke="#3ecf8e" stroke-width="5.76"/><text x="688.0" y="35.0" font-size="27" font-weight="700" style="fill:#6fdcae">助言・勧告まで</text><text x="688.0" y="66.0" font-size="22" font-weight="700">是正は、被監査部門の責任</text></g></g><g class="pop" style="--a:6.40s"><rect x="0.0" y="90.0" width="520.0" height="80.0" rx="12" fill="#251a26" stroke="#ff5d5d" stroke-width="2.5"/><path d="M28.16,114.16 L59.84,145.84 M28.16,145.84 L59.84,114.16" fill="none" stroke="#ff5d5d" stroke-width="6.24" stroke-linecap="round" stroke-linejoin="round"/><text x="92.0" y="124.0" font-size="25" font-weight="700">監査手続書は</text><text x="92.0" y="156.0" font-size="25" font-weight="700">実施後に作成する</text></g><g class="ap" style="--a:8.00s"><path class="draw" style="--a:8.00s;animation-duration:0.40s" pathLength="1" d="M530,130 H584" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a21s)"/></g><g class="ap" style="--a:8.00s"><g class="fo" style="--a:9.4s"><rect x="596.0" y="90.0" width="556.0" height="80.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="874.0" y="144.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">？</text></g></g><g class="ap" style="--a:9.40s"><g class="fi" style="--a:9.4s"><rect x="596.0" y="90.0" width="556.0" height="80.0" rx="12" fill="#14302b" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="130" r="19.2" fill="none" stroke="#3ecf8e" stroke-width="5.76"/><text x="688.0" y="125.0" font-size="27" font-weight="700" style="fill:#6fdcae">実施前に作成する</text><text x="688.0" y="156.0" font-size="22" font-weight="700">実施後に残すのは、監査調書</text></g></g><g class="pop" style="--a:11.80s"><rect x="0.0" y="180.0" width="520.0" height="80.0" rx="12" fill="#251a26" stroke="#ff5d5d" stroke-width="2.5"/><path d="M28.16,204.16 L59.84,235.84 M28.16,235.84 L59.84,204.16" fill="none" stroke="#ff5d5d" stroke-width="6.24" stroke-linecap="round" stroke-linejoin="round"/><text x="92.0" y="214.0" font-size="25" font-weight="700">システム管理基準は</text><text x="92.0" y="246.0" font-size="25" font-weight="700">監査人の行為規範である</text></g><g class="ap" style="--a:13.40s"><path class="draw" style="--a:13.40s;animation-duration:0.40s" pathLength="1" d="M530,220 H584" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a21s)"/></g><g class="ap" style="--a:13.40s"><g class="fo" style="--a:14.8s"><rect x="596.0" y="180.0" width="556.0" height="80.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="874.0" y="234.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">？</text></g></g><g class="ap" style="--a:14.80s"><g class="fi" style="--a:14.8s"><rect x="596.0" y="180.0" width="556.0" height="80.0" rx="12" fill="#14302b" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="220" r="19.2" fill="none" stroke="#3ecf8e" stroke-width="5.76"/><text x="688.0" y="215.0" font-size="27" font-weight="700" style="fill:#6fdcae">それは、システム監査基準</text><text x="688.0" y="246.0" font-size="22" font-weight="700">管理基準は、監査される側の実践規範</text></g></g><g class="pop" style="--a:17.20s"><rect x="0.0" y="270.0" width="520.0" height="80.0" rx="12" fill="#251a26" stroke="#ff5d5d" stroke-width="2.5"/><path d="M28.16,294.16 L59.84,325.84 M28.16,325.84 L59.84,294.16" fill="none" stroke="#ff5d5d" stroke-width="6.24" stroke-linecap="round" stroke-linejoin="round"/><text x="92.0" y="304.0" font-size="25" font-weight="700">監査は、</text><text x="92.0" y="336.0" font-size="25" font-weight="700">報告して終わりである</text></g><g class="ap" style="--a:18.80s"><path class="draw" style="--a:18.80s;animation-duration:0.40s" pathLength="1" d="M530,310 H584" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a21s)"/></g><g class="ap" style="--a:18.80s"><g class="fo" style="--a:20.2s"><rect x="596.0" y="270.0" width="556.0" height="80.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="874.0" y="324.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">？</text></g></g><g class="ap" style="--a:20.20s"><g class="fi" style="--a:20.2s"><rect x="596.0" y="270.0" width="556.0" height="80.0" rx="12" fill="#14302b" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="310" r="19.2" fill="none" stroke="#3ecf8e" stroke-width="5.76"/><text x="688.0" y="305.0" font-size="27" font-weight="700" style="fill:#6fdcae">フォローアップまで行う</text><text x="688.0" y="336.0" font-size="22" font-weight="700">改善されたかを確認する</text></g></g></svg><div class="why w14 r ln1" style="--d:24.5s"><span>ここがポイント</span><b class="o">誰の役割か・前か後か・どちら側か・どこまで含むか</b>を確かめる。</div>
+  </section>
+
+  <!-- 22 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE M3 T1〜T6 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">第三者として確かめ、助言する</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#ffb84d"><i>1</i><span>監査人は独立した第三者。できるのは指摘・助言・勧告・確認まで</span></div><div class="sm r" style="--d:3.2s;--c:#7dbcff"><i>2</i><span>手順は計画 → 実施 → 報告 → フォローアップ。手続書は前、調書は後</span></div><div class="sm r" style="--d:5.4s;--c:#6fdcae"><i>3</i><span>内部統制の代表は職務分離。全般統制は土台、業務処理統制は個別の業務</span></div><div class="sm r" style="--d:7.6s;--c:#cdb0ff"><i>4</i><span>内部監査は社内改善、外部監査は対外的な証明</span></div><div class="sm r" style="--d:9.8s;--c:#ff8a8a"><i>5</i><span>監査基準は監査する側、管理基準は監査される側。CAAT はコンピュータを使う監査技法</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：M3</small>システム監査</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>ストラテジ系 S1 システム戦略</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_M3_システム監査.md ①・T1〜T6</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE M3）の部品 ---------- */
+  var mc=0, ONc='#ffb84d', WTc='#7dbcff', G2c='#6fdcae', LRc='#ff8a8a';
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1)+'s linear '+t+'s both}'); return g; }
+  function label(par,xy,str,fs,col,an){ return text(par,xy,str,{fs:fs,bold:true,anchor:an||'middle',fill:col||'#ffffff'}); }
+  function cross(par,c,r){ mk('circle',{cx:f1(c[0]),cy:f1(c[1]),r:r,fill:'#3a1f27',stroke:RD,'stroke-width':3},par); var k=r*.42;
+    [[-k,-k,k,k],[-k,k,k,-k]].forEach(function(q){ mk('line',{x1:f1(c[0]+q[0]),y1:f1(c[1]+q[1]),x2:f1(c[0]+q[2]),y2:f1(c[1]+q[3]),stroke:RD,'stroke-width':4.5,'stroke-linecap':'round'},par); }); }
+  /* 人（画面座標。c＝足元の中心、k＝倍率、clip＝クリップボードを持つ） */
+  function pers(par,c,col,k,clip){ var x=c[0],y=c[1],pts=[],i,a;
+    for(i=0;i<=14;i++){ a=Math.PI*i/14; pts.push(f1(x-26*k*Math.cos(a))+','+f1(y-40*k*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:mix('#172233',col,.3),stroke:col,'stroke-width':3,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-56*k),r:15*k,fill:mix('#172233',col,.3),stroke:col,'stroke-width':3},par);
+    if(clip){ var X=x-30*k,Y=y-36*k; mk('rect',{x:f1(X),y:f1(Y),width:f1(24*k),height:f1(31*k),rx:3,fill:'#f4f7fb',stroke:'#0f1722','stroke-width':2},par);
+      mk('rect',{x:f1(X+7*k),y:f1(Y-3*k),width:f1(10*k),height:f1(6*k),rx:2,fill:'#ff9900'},par);
+      [10,17,24].forEach(function(d){ mk('line',{x1:f1(X+5*k),y1:f1(Y+d*k),x2:f1(X+19*k),y2:f1(Y+d*k),stroke:'#5b6f8a','stroke-width':2.2},par); }); } }
+  function srv(o,par,x,y,z,s,h,hue){ var g=o.box(par,{x:x,y:y,z:z,w:s,d:s,h:h,col:solidCol(hue),edge:'#ffffff'}), n=4;
+    for(var i=1;i<=n;i++){ var Z=z+h*i/(n+.6); pl(g,[o.p(x+9,y+s,Z),o.p(x+s-24,y+s,Z)],'rgba(15,23,34,.75)',4); var p=o.p(x+s-12,y+s,Z); mk('circle',{cx:f1(p[0]),cy:f1(p[1]),r:3.6,fill:'#eafff5'},g); } return g; }
+
+  /* ---------- スライド2：3つの視点 ---------- */
+  function build2(svg){
+    var o=new Iso(0,0,1,1), g, c, s=1.35;
+    g=lv(svg,'pl',.6); o.box(g,{x:0,y:0,z:-14,w:330,d:330,h:14,col:plateCol('#4da3ff',.16),edge:'#4a607f'});
+    g=lv(svg,'sy',1); srv(o,g,115,115,0,100,112,'#8fa6c4'); c=o.p(165,165,112); label(g,[c[0],c[1]+9],'システム',24,'#101a28');
+    var A=o.p(84,290,0), B=o.p(290,84,0), C=o.p(296,-190,0);
+    g=lv(svg,'a',3,WTc); pers(g,A,WTc,s); pill(g,add(A,-8,-118),'作る側',{fs:26,stroke:WTc,fill:WTc}); label(g,add(A,14,30),'M1',24,WTc);
+    dot(svg,lv(svg,'ad',3.6),[add(A,34,-24),add(A,92,-24)],{dur:1.8,del:3.8,r:8,col:WTc});
+    g=lv(svg,'b',8,G2c); pers(g,B,G2c,s); pill(g,add(B,16,-118),'運用する側',{fs:26,stroke:G2c,fill:G2c}); label(g,add(B,-12,30),'M2',24,G2c);
+    dot(svg,lv(svg,'bd',8.6),[add(B,-34,-24),add(B,-88,-24)],{dur:1.8,del:8.8,r:8,col:G2c});
+    g=lv(svg,'cp',13); o.box(g,{x:236,y:-250,z:-14,w:120,d:120,h:14,col:plateCol('#ff9900',.24),edge:OR});
+    g=lv(svg,'c',13.4,ONc); pers(g,C,ONc,s,true); label(g,add(C,0,-138),'第三者として',26,ONc); label(g,add(C,0,-107),'チェックする側',26,ONc); label(g,add(C,18,29),'M3',24,ONc);
+    c=o.p(208,116,112); g=lv(svg,'ey',16,ONc); pl(g,[add(C,-48,-62),add(c,8,0)],ONc,4,'flow');
+    c=o.p(372,-96,0); g=lv(svg,'in',18.5,ONc); label(g,[c[0]+10,c[1]+42],'別の立場から',24,'#ffffff'); label(g,[c[0]+10,c[1]+73],'客観的に評価',24,'#ffffff');
+  }
+  /* ---------- スライド10：職務分離 ---------- */
+  function build10(svg){
+    var o=new Iso(0,0,1,1), g, c, b, L=470, D=150, Y=262, s=1.15;
+    function paper(n,x,y,x0,t,d){ var G=lv(svg,n,t), b=mk('g',{},G); o.box(b,{x:x,y:y,z:0,w:62,d:36,h:6,col:solidCol('#ff8a8a'),edge:'#ffffff'}); mv(svg,b,-(x-x0)*C30,-(x-x0)*S30,t+.6,d); return o.p(x+31,y+18,6); }
+    function desk(par,x,y,hue){ o.box(par,{x:x,y:y,z:0,w:96,d:42,h:32,col:solidCol(hue),edge:'#ffffff'}); }
+    /* 上：1人に集中 */
+    g=lv(svg,'l1',.6); o.box(g,{x:0,y:0,z:-12,w:L,d:D,h:12,col:plateCol('#ff5d5d',.2),edge:RD});
+    g=lv(svg,'t1',.9); c=o.p(0,D,0); label(g,add(c,-8,-30),'1人に集中',27,LRc,'end');
+    g=lv(svg,'p1',1.6); c=o.p(208,26,0); pers(g,c,WTc,s); desk(g,160,48,'#8fa6c4'); pill(g,add(c,30,-104),'発注も、支払い承認も',{fs:23,stroke:WTc,fill:WTc});
+    c=paper('d1',398,106,10,5,4); g=lv(svg,'e1',10,RD); label(g,add(c,74,64),'架空発注が通る',25,LRc); label(g,add(c,74,95),'誰もチェックできない',22,'#ffffff');
+    /* 下：実行する人と承認する人を分ける */
+    g=lv(svg,'l2',15); o.box(g,{x:0,y:Y,z:-12,w:L,d:D,h:12,col:plateCol('#3ecf8e',.2),edge:GR});
+    g=lv(svg,'t2',15.4); c=o.p(0,Y+D,0); label(g,add(c,-10,-66),'職務分離',27,G2c,'start');
+    g=lv(svg,'p2',17); c=o.p(98,Y+26,0); pers(g,c,WTc,s); desk(g,50,Y+48,'#8fa6c4'); pill(g,add(c,4,-102),'実行する人',{fs:23,stroke:WTc,fill:WTc});
+    g=lv(svg,'p3',18.6); c=o.p(338,Y+26,0); pers(g,c,ONc,s); desk(g,290,Y+48,'#e0a24a'); pill(g,add(c,14,-100),'承認する人',{fs:23,stroke:ONc,fill:ONc});
+    c=paper('d2',232,Y+106,10,22,2.6); g=lv(svg,'e2',25.6,RD); cross(g,add(c,0,-6),19);
+    label(g,add(c,-84,72),'架空発注を',25,G2c); label(g,add(c,-84,103),'承認で止める',25,G2c);
+  }
+  /* ---------- スライド16：土台とブロック ---------- */
+  function build16(svg){
+    var o=new Iso(0,0,1,1), g, c, b, H=48, W=430, D=290, T=24;
+    g=lv(svg,'sl',1); o.box(g,{x:0,y:0,z:0,w:W,d:D,h:H,col:solidCol('#4d8fdc'),edge:'#cfe6ff',ew:3,cls:'base'}); dyn.push(failCss('g16','.base',T+.3));
+    g=lv(svg,'st',2); label(g,[-250,300],'全般統制＝土台',28,WTc,'start');
+    ['アクセス権限の管理','パスワードルール','変更管理の手続き'].forEach(function(n,i){ g=lv(svg,'sx'+i,3.4+i*1.3); label(g,[-250,336+i*31],'・'+n,23,'#ffffff','start'); });
+    g=lv(svg,'ck',T,RD);
+    [[[150,0],[176,60],[140,120],[186,180],[150,240],[172,D]],[[330,0],[300,70],[344,130],[306,200],[338,D]]].forEach(function(K,k){
+      var P=K.map(function(q){ return o.p(q[0],q[1],H); }), x=K[K.length-1][0]; P.push(o.p(x-10,D,H*.5),o.p(x+8,D,0));
+      pl(g,P,'#0b121c',9,'drw').setAttribute('pathLength','1'); pl(g,P,'#ffb3b3',3,'drw').setAttribute('pathLength','1'); });
+    [['会計処理',30,-9],['発注',168,8],['支払い',306,13]].forEach(function(q,i){ var t=10+i*1.4, x=q[1];
+      g=lv(svg,'b'+i,t); b=mk('g',{'class':'tilt'},g); b.style.setProperty('--a',(T+.9+i*.3)+'s'); b.style.setProperty('--r',q[2]+'deg');
+      o.box(b,{x:x,y:96,z:H,w:94,d:94,h:86,col:solidCol('#ffb84d'),edge:'#fff1d9'}); });
+    [['会計処理',30],['発注',168],['支払い',306]].forEach(function(q,i){ g=lv(svg,'n'+i,10.4+i*1.4); c=o.p(q[1]+47,143,H+86); pill(g,add(c,[-6,8,20][i],-62),q[0],{fs:24,stroke:ONc,fill:ONc}); });
+    g=lv(svg,'gt',14.6); c=o.p(260,0,H+86); label(g,add(c,20,-56),'業務処理統制',28,ONc,'start'); label(g,add(c,20,-24),'業務ごと（図は例）',22,'#ffffff','start');
+    g=lv(svg,'er',T+3,RD); label(g,[150,404],'土台が崩れると、',26,LRc,'start'); label(g,[150,438],'上の統制は意味をなさない',26,LRc,'start');
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build2(E('g2')); fitView([E('g2')],5); build10(E('g10')); fitView([E('g10')],5); build16(E('g16')); fitView([E('g16')],5);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
