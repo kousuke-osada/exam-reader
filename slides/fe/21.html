@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>主要プロトコルと LAN：プロトコルとは・ポート番号・DNS と DHCP・ハブとスイッチとルータ・無線 LAN・伝送時間の計算（FE G8 T4–T7）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE G8 T4〜T7 プロトコル・LAN 機器・無線 LAN・伝送時間）の部品 =====
+     色：Web＝青、DNS と DHCP＝緑／青、メール＝オレンジ、遠隔操作＝紫、答え＝緑の箱 */
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .mn{white-space:pre}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw var(--td,1.6s) linear var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  /* 計算パネル（calc panel）：.cpb＝地、.cph＝見出しの帯、.cur＝いま計算している行、.use＝その行が使う図の部分、.cpa＝答えの箱 */
+  .fsv .cpb{fill:#0b121c;stroke:#4a607f;stroke-width:2}
+  .fsv .cph{fill:#26354b}
+  .fsv .cur{fill:rgba(255,153,0,.17);opacity:0}
+  .fsv .use{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:9 6;opacity:0}
+  .slide.active .fsv .cur,.slide.active .fsv .use{animation:show .3s var(--a) forwards,hide .3s var(--z) forwards}
+  .fsv .cpa{fill:rgba(62,207,142,.14);stroke:#3ecf8e;stroke-width:3.5}
+  /* カードや箱が飛んで入る（.ff＝--dx,--dy から定位置へ、.fz＝定位置から --dx,--dy へ縮みながら吸い込まれて消える） */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  /* 2.4GHz／5GHz の電波：弧が順に光る */
+  .slide.active .fsv .wv{animation:wv 1.8s ease-in-out var(--a) infinite}
+  @keyframes wv{0%,100%{opacity:.6}40%{opacity:1}}
+  /* 11. DHCP と DNS の比較表 */
+  table.t11{table-layout:fixed}
+  table.t11 td,table.t11 th{padding:5px 14px;vertical-align:middle;height:46px;font-size:22px;font-weight:700;line-height:1.35}
+  table.t11 th{border-top:5px solid var(--c);color:var(--c);font-size:26px}
+  table.t11 th:first-child{border-top-color:transparent;width:180px}
+  table.t11 td:first-child{width:180px;color:var(--sub)}
+  /* 区切り・まとめ */
+  .dv{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px;max-width:1000px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G8</div>
+    <h1 class="r" style="--d:.3s;font-size:48px;white-space:nowrap">プロトコル・ポート番号・LAN 機器・伝送時間</h1>
+    <p class="r" style="--d:.9s">約束事と機器の役割、そして計算の型</p>
+    <div class="chips" style="max-width:1040px"><div class="r" style="--d:1.6s">HTTP=80・HTTPS=443</div><div class="r" style="--d:2.0s">SSH=22・SMTP=25・DNS=53</div><div class="r" style="--d:2.3s">DNS＝名前解決</div><div class="r" style="--d:2.6s">DHCP＝IP アドレスの自動割り当て</div><div class="r" style="--d:3.0s">スイッチ＝第2層・ルータ＝第3層</div><div class="r" style="--d:3.4s">2.4GHz と 5GHz</div><div class="r" style="--d:3.7s">バイトを8倍・効率は掛ける</div></div>
+    <p class="src r" style="--d:4.8s">対応：FE_G8_ネットワーク.md T4〜T7</p>
+  </section>
+
+  <!-- 2 共通の約束事 -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE G8 T4 ｜ Step 1 プロトコルとは何か</div>
+    <h1 class="r h1s" style="--d:.3s">プロトコル＝共通の約束事</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 390" height="390" xmlns="http://www.w3.org/2000/svg" aria-label="日本語とフランス語では会話が成り立たないが、日本語で話すルールを決めると通じる。PC、スマホ、ゲーム機も共通のプロトコルでつながる"><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="556.0" height="184.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="pop" style="--a:1.20s"><g transform="translate(62,104) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#7dbcff" stroke-width="3"/></g><path d="M108,60 l-14,14 l14,8 z" fill="#7dbcff"/><rect x="108.0" y="44.0" width="110.0" height="46.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="2.5"/><text x="163.0" y="75.0" font-size="23" font-weight="700" text-anchor="middle">日本語</text></g><g class="pop" style="--a:2.60s"><g transform="translate(494,104) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#cdb0ff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#cdb0ff" stroke-width="3"/></g><path d="M448,60 l14,14 l-14,8 z" fill="#cdb0ff"/><rect x="310.0" y="44.0" width="138.0" height="46.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="2.5"/><text x="379.0" y="75.0" font-size="23" font-weight="700" text-anchor="middle">フランス語</text></g><g class="pop" style="--a:4.40s"><circle cx="264" cy="67" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M257.5,60.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:5.00s"><text x="278.0" y="162.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">会話が成り立たない</text></g><g class="ap" style="--a:8.00s"><rect x="0.0" y="200.0" width="556.0" height="190.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/></g><g class="drop" style="--a:9.00s"><rect x="108.0" y="212.0" width="340.0" height="46.0" rx="10" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="278.0" y="243.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">日本語で話しましょう（ルール）</text></g><g class="ap" style="--a:8.40s"><g transform="translate(62,340) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#7dbcff" stroke-width="3"/></g><path d="M108,296 l-14,14 l14,8 z" fill="#7dbcff"/><rect x="108.0" y="280.0" width="110.0" height="46.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="2.5"/><text x="163.0" y="311.0" font-size="23" font-weight="700" text-anchor="middle">日本語</text><g transform="translate(494,340) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#cdb0ff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#cdb0ff" stroke-width="3"/></g></g><g class="pop" style="--a:11.00s"><path d="M448,296 l14,14 l-14,8 z" fill="#3ecf8e"/><rect x="338.0" y="280.0" width="110.0" height="46.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><text x="393.0" y="311.0" font-size="23" font-weight="700" text-anchor="middle">日本語</text></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:0.60s" pathLength="1" d="M224,303 H332" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="pop" style="--a:13.00s"><circle cx="278" cy="303" r="20" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M271,303 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="ap" style="--a:13.40s"><text x="278.0" y="372.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">会話が成り立つ</text></g><g class="ap" style="--a:16.00s"><rect x="580.0" y="0.0" width="572.0" height="390.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:16.20s"><text x="866.0" y="40.0" font-size="24" font-weight="700" text-anchor="middle">メーカーや OS が違う機器どうし</text></g><g class="pop" style="--a:16.80s"><g transform="translate(642,78) scale(1)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#7dbcff" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#7dbcff"/><path d="M12,16 h34 M12,28 h50" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/></g><text x="680.0" y="178.0" font-size="22" font-weight="700" text-anchor="middle">PC</text></g><g class="ap" style="--a:21.00s"><path class="draw" style="--a:21.00s;animation-duration:0.50s" pathLength="1" d="M680,192 V250" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="pop" style="--a:17.60s"><rect x="843" y="66" width="46" height="78" rx="8" fill="#0b121c" stroke="#7dbcff" stroke-width="3"/><path d="M859,134 h14 M853,84 h26 M853,98 h18" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><text x="866.0" y="178.0" font-size="22" font-weight="700" text-anchor="middle">スマホ</text></g><g class="ap" style="--a:21.30s"><path class="draw" style="--a:21.30s;animation-duration:0.50s" pathLength="1" d="M866,192 V250" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="pop" style="--a:18.40s"><path d="M1021,82 h60 a26,26 0 0 1 24,34 l-8,20 a11,11 0 0 1 -20,-2 l-6,-12 h-40 l-6,12 a11,11 0 0 1 -20,2 l-8,-20 a26,26 0 0 1 24,-34 z" fill="#0b121c" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/><path d="M1017,104 h20 m-10,-10 v20" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="1069" cy="109" r="4.5" fill="#7dbcff"/><circle cx="1082" cy="98" r="4.5" fill="#7dbcff"/><text x="1052.0" y="178.0" font-size="22" font-weight="700" text-anchor="middle">ゲーム機</text></g><g class="ap" style="--a:21.60s"><path class="draw" style="--a:21.60s;animation-duration:0.50s" pathLength="1" d="M1052,192 V250" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="pop" style="--a:20.00s"><rect x="612.0" y="250.0" width="508.0" height="66.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="866.0" y="293.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">共通のプロトコル（約束事）</text></g><g class="ap" style="--a:24.00s"><text x="866.0" y="360.0" font-size="24" font-weight="700" text-anchor="middle">世界中の機器と自由にやり取りできる</text></g><circle class="dot" r="8" style="fill:#ffffff" data-path="680,196 680,263 866,263 866,196" data-anim="3.00s linear 22.40s infinite"/><circle class="dot" r="8" style="fill:#ffffff" data-path="866,196 866,304 1052,304 1052,196" data-anim="3.00s linear 23.40s infinite"/><circle class="dot" r="8" style="fill:#ffffff" data-path="1052,196 1052,263 680,263 680,196" data-anim="3.00s linear 24.40s infinite"/></svg><div class="why w14 r ln1" style="--d:27.0s"><span>ここがポイント</span>通信するための<b class="o">「共通の言葉や手順」</b>がプロトコル。無いと、機器どうしの通信が成立しない。</div>
+  </section>
+
+  <!-- 3 決めていること -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G8 T4 ｜ Step 1 プロトコルが決めていること</div>
+    <h1 class="r h1s" style="--d:.3s">プロトコルが決めていること</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="接続の手順、データの形式、失敗時の対応、切断の手順の4枚のカード。右にHTTP、TCP、IPが積み重なる"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="372.0" height="164.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><g transform="translate(22,14)"><path d="M2,4 h42 v26 h-28 l-8,10 v-10 h-6 z" fill="#17304d" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/><path d="M66,30 h-42 v26 h28 l8,10 v-10 h6 z" fill="#16302f" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"/></g><text x="108.0" y="56.0" font-size="27" font-weight="700" style="fill:#7dbcff">接続の手順</text><text x="20.0" y="112.0" font-size="21" font-weight="700">どう挨拶し、確認するか</text><text x="20.0" y="143.0" font-size="20" font-weight="700">「接続していいですか」「OKです」</text></g><g class="pop" style="--a:4.60s"><rect x="386.0" y="0.0" width="372.0" height="164.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/><g transform="translate(408,14)"><rect x="4.0" y="4.0" width="56.0" height="12.0" rx="3" fill="none" stroke="#cdb0ff" stroke-width="2"/><rect x="4.0" y="20.0" width="56.0" height="12.0" rx="3" fill="none" stroke="#cdb0ff" stroke-width="2"/><rect x="4.0" y="36.0" width="56.0" height="12.0" rx="3" fill="none" stroke="#cdb0ff" stroke-width="2"/><rect x="4.0" y="52.0" width="56.0" height="12.0" rx="3" fill="none" stroke="#cdb0ff" stroke-width="2"/></g><text x="494.0" y="56.0" font-size="27" font-weight="700" style="fill:#cdb0ff">データの形式</text><text x="406.0" y="112.0" font-size="21" font-weight="700">データをどういう順番・</text><text x="406.0" y="143.0" font-size="21" font-weight="700">どういう形で送るか</text></g><g class="pop" style="--a:8.20s"><rect x="0.0" y="178.0" width="372.0" height="164.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><g transform="translate(22,192)"><path d="M54,20 a24,24 0 1 0 4,20" fill="none" stroke="#ffb84d" stroke-width="5" stroke-linecap="round"/><path d="M60,6 v20 h-20 z" fill="#ffb84d"/></g><text x="108.0" y="234.0" font-size="27" font-weight="700" style="fill:#ffb84d">失敗時の対応</text><text x="20.0" y="290.0" font-size="21" font-weight="700">壊れた・届かないとき、</text><text x="20.0" y="321.0" font-size="21" font-weight="700">どう送り直すか</text></g><g class="pop" style="--a:11.80s"><rect x="386.0" y="178.0" width="372.0" height="164.0" rx="14" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><g transform="translate(408,192)"><path d="M0,34 h20 M44,34 h20" stroke="#ff8a8a" stroke-width="5" stroke-linecap="round"/><path d="M22,20 v28 M42,20 v28" stroke="#ff8a8a" stroke-width="5" stroke-linecap="round"/></g><text x="494.0" y="234.0" font-size="27" font-weight="700" style="fill:#ff8a8a">切断の手順</text><text x="406.0" y="290.0" font-size="21" font-weight="700">通信が終わったら、</text><text x="406.0" y="321.0" font-size="21" font-weight="700">どう終了するか</text></g><g class="ap" style="--a:16.00s"><rect x="790.0" y="0.0" width="362.0" height="342.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="971.0" y="36.0" font-size="23" font-weight="700" text-anchor="middle">例：Web ページの閲覧</text></g><g class="drop" style="--a:21.40s"><rect x="806.0" y="54.0" width="330.0" height="72.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text class="mn" xml:space="preserve" x="824.0 842.6 861.1 879.7" y="101.0" font-size="32" style="fill:#fff">HTTP</text><text x="1122.0" y="99.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#7dbcff">アプリケーション層</text></g><g class="drop" style="--a:19.60s"><rect x="806.0" y="134.0" width="330.0" height="72.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="824.0 842.6 861.1" y="181.0" font-size="32" style="fill:#fff">TCP</text><text x="1122.0" y="179.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#cdb0ff">トランスポート層</text></g><g class="drop" style="--a:17.80s"><rect x="806.0" y="214.0" width="330.0" height="72.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="824.0 842.6" y="261.0" font-size="32" style="fill:#fff">IP</text><text x="1122.0" y="259.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#ffb84d">ネットワーク層</text></g><g class="ap" style="--a:23.00s"><text x="971.0" y="324.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">3つが同時に働く</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>Point</span>プロトコルは1つで全部を決めていない。<b class="o">層ごとに役割の違うプロトコルが積み重なって</b>、1つの通信が成立する。</div>
+  </section>
+
+  <!-- 4 一覧 -->
+  <section class="slide" data-dur="50">
+    <div class="kicker r">FE G8 T4 ｜ Step 2 よく出るプロトコル一覧</div>
+    <h1 class="r h1s" style="--d:.3s">よく出るプロトコル</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 393" height="393" xmlns="http://www.w3.org/2000/svg" aria-label="10個のプロトコルの名前、役割、ポート番号の表。関連するものを組にして順に出る"><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="34.0" rx="6" fill="#26354b" stroke="#9fb0c6" stroke-width="0"/><text x="26.0" y="25.0" font-size="20" font-weight="700" style="fill:#9fb0c6">プロトコル</text><text x="220.0" y="25.0" font-size="20" font-weight="700" style="fill:#9fb0c6">役割</text><text x="1010.0" y="25.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">ポート番号</text></g><g class="ap" style="--a:3.00s"><rect x="0" y="37.0" width="1152" height="34.0" fill="#152032"/><rect x="0" y="37.0" width="7" height="35.5" fill="#7dbcff"/><text x="26.0" y="62.0" font-size="24" font-weight="700" style="fill:#7dbcff">HTTP</text><text x="220.0" y="62.0" font-size="22" font-weight="700">Web ページを閲覧するための通信規約</text><text class="mn" xml:space="preserve" x="993.8 1010.0" y="63.5" font-size="28" style="fill:#7dbcff">80</text></g><rect class="cur" style="--a:3.30s;--z:5.40s" x="908" y="38.0" width="204" height="31.5" rx="6"/><g class="ap" style="--a:5.50s"><rect x="0" y="72.5" width="1152" height="34.0" fill="#152032"/><rect x="0" y="72.5" width="7" height="32.5" fill="#7dbcff"/><text x="26.0" y="97.5" font-size="24" font-weight="700" style="fill:#7dbcff">HTTPS</text><text x="220.0" y="97.5" font-size="22" font-weight="700">HTTP を暗号化して安全にしたもの</text><text class="mn" xml:space="preserve" x="985.6 1001.9 1018.1" y="99.0" font-size="28" style="fill:#7dbcff">443</text><path d="M0,107.0 H1152" stroke="#4a607f" stroke-width="2"/></g><rect class="cur" style="--a:5.80s;--z:7.90s" x="908" y="73.5" width="204" height="31.5" rx="6"/><g class="ap" style="--a:11.00s"><rect x="0" y="108.0" width="1152" height="34.0" fill="#152032"/><rect x="0" y="108.0" width="7" height="35.5" fill="#8ee6bf"/><text x="26.0" y="133.0" font-size="24" font-weight="700" style="fill:#8ee6bf">DNS</text><text x="220.0" y="133.0" font-size="22" font-weight="700">ドメイン名（例: example.com）を IP アドレスに変換する</text><text class="mn" xml:space="preserve" x="993.8 1010.0" y="134.5" font-size="28" style="fill:#8ee6bf">53</text></g><rect class="cur" style="--a:11.30s;--z:13.40s" x="908" y="109.0" width="204" height="31.5" rx="6"/><g class="ap" style="--a:14.00s"><rect x="0" y="143.5" width="1152" height="34.0" fill="#152032"/><rect x="0" y="143.5" width="7" height="32.5" fill="#8ee6bf"/><text x="26.0" y="168.5" font-size="24" font-weight="700" style="fill:#8ee6bf">DHCP</text><text x="220.0" y="168.5" font-size="22" font-weight="700">機器に自動で IP アドレスを割り当てる</text><text class="mn" xml:space="preserve" x="961.3 977.5 993.8 1026.2 1042.5" y="170.0" font-size="28" style="fill:#8ee6bf">67・68</text><path d="M0,178.0 H1152" stroke="#4a607f" stroke-width="2"/></g><rect class="cur" style="--a:14.30s;--z:16.40s" x="908" y="144.5" width="204" height="31.5" rx="6"/><g class="ap" style="--a:19.00s"><rect x="0" y="179.0" width="1152" height="34.0" fill="#152032"/><rect x="0" y="179.0" width="7" height="32.5" fill="#dbe6f3"/><text x="26.0" y="204.0" font-size="24" font-weight="700" style="fill:#dbe6f3">FTP</text><text x="220.0" y="204.0" font-size="22" font-weight="700">ファイルを転送するための規約</text><text class="mn" xml:space="preserve" x="961.3 977.5 993.8 1026.2 1042.5" y="205.5" font-size="28" style="fill:#dbe6f3">20・21</text><path d="M0,213.5 H1152" stroke="#4a607f" stroke-width="2"/></g><rect class="cur" style="--a:19.30s;--z:21.40s" x="908" y="180.0" width="204" height="31.5" rx="6"/><g class="ap" style="--a:24.00s"><rect x="0" y="214.5" width="1152" height="34.0" fill="#152032"/><rect x="0" y="214.5" width="7" height="35.5" fill="#ffb84d"/><text x="26.0" y="239.5" font-size="24" font-weight="700" style="fill:#ffb84d">SMTP</text><text x="220.0" y="239.5" font-size="22" font-weight="700">メールを送信するための規約</text><text class="mn" xml:space="preserve" x="993.8 1010.0" y="241.0" font-size="28" style="fill:#ffb84d">25</text></g><rect class="cur" style="--a:24.30s;--z:26.40s" x="908" y="215.5" width="204" height="31.5" rx="6"/><g class="ap" style="--a:27.00s"><rect x="0" y="250.0" width="1152" height="34.0" fill="#152032"/><rect x="0" y="250.0" width="7" height="35.5" fill="#ffb84d"/><text x="26.0" y="275.0" font-size="24" font-weight="700" style="fill:#ffb84d">POP3</text><text x="220.0" y="275.0" font-size="22" font-weight="700">メールを受信する（サーバーから取り出して手元に置く）</text><text class="mn" xml:space="preserve" x="985.6 1001.9 1018.1" y="276.5" font-size="28" style="fill:#ffb84d">110</text></g><rect class="cur" style="--a:27.30s;--z:29.40s" x="908" y="251.0" width="204" height="31.5" rx="6"/><g class="ap" style="--a:30.00s"><rect x="0" y="285.5" width="1152" height="34.0" fill="#152032"/><rect x="0" y="285.5" width="7" height="32.5" fill="#ffb84d"/><text x="26.0" y="310.5" font-size="24" font-weight="700" style="fill:#ffb84d">IMAP</text><text x="220.0" y="310.5" font-size="22" font-weight="700">メールを受信する（サーバー上に置いたまま読む）</text><text class="mn" xml:space="preserve" x="985.6 1001.9 1018.1" y="312.0" font-size="28" style="fill:#ffb84d">143</text><path d="M0,320.0 H1152" stroke="#4a607f" stroke-width="2"/></g><rect class="cur" style="--a:30.30s;--z:32.40s" x="908" y="286.5" width="204" height="31.5" rx="6"/><g class="ap" style="--a:36.00s"><rect x="0" y="321.0" width="1152" height="34.0" fill="#152032"/><rect x="0" y="321.0" width="7" height="35.5" fill="#cdb0ff"/><text x="26.0" y="346.0" font-size="24" font-weight="700" style="fill:#cdb0ff">SSH</text><text x="220.0" y="346.0" font-size="22" font-weight="700">遠隔のコンピュータを安全に操作する</text><text class="mn" xml:space="preserve" x="993.8 1010.0" y="347.5" font-size="28" style="fill:#cdb0ff">22</text></g><rect class="cur" style="--a:36.30s;--z:38.40s" x="908" y="322.0" width="204" height="31.5" rx="6"/><g class="ap" style="--a:39.00s"><rect x="0" y="356.5" width="1152" height="34.0" fill="#152032"/><rect x="0" y="356.5" width="7" height="32.5" fill="#cdb0ff"/><text x="26.0" y="381.5" font-size="24" font-weight="700" style="fill:#cdb0ff">TELNET</text><text x="220.0" y="381.5" font-size="22" font-weight="700">遠隔操作（暗号化されないため現在は非推奨）</text><text class="mn" xml:space="preserve" x="993.8 1010.0" y="383.0" font-size="28" style="fill:#cdb0ff">23</text><path d="M0,391.0 H1152" stroke="#4a607f" stroke-width="2"/></g><rect class="cur" style="--a:39.30s;--z:41.40s" x="908" y="357.5" width="204" height="31.5" rx="6"/></svg><div class="why w14 r ln1" style="--d:44.0s"><span>ここがポイント</span><b class="o">ポート番号</b>は、同じコンピュータの中で、どのサービス宛の通信かを区別する番号。</div>
+  </section>
+
+  <!-- 5 部屋番号 -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G8 T4 ｜ Step 2-2 ポート番号とは</div>
+        <h1 class="r" style="--d:.3s">ポート番号＝建物の中の<br>部屋番号</h1>
+        <ul class="terms"><li class="r" style="--d:3.0s;--c:#dbe6f3"><b>IP アドレス</b><em>どのコンピュータか（建物の住所）</em></li><li class="r" style="--d:8.0s;--c:#ffb84d"><b>ポート番号</b><em>どのサービスか（建物の中の部屋番号）</em></li><li class="r" style="--d:15.0s;--c:#7dbcff"><b>届いた通信は</b><em>番号の合う入口へ、それぞれ入る</em></li></ul>
+        <div class="why r" style="--d:30.0s"><span>ここがポイント</span>1台のサーバーが Web とメールを同時に提供できるのは、<b class="o">ポート番号で受け口が分かれている</b>から。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g5" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="1台のサーバーに80番、443番、25番の3つの入口があり、3つの通信がそれぞれ自分の入口に入る"></svg></div>
+    </div>
+  </section>
+
+  <!-- 6 覚え方 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G8 T4 ｜ Step 2-2 覚え方</div>
+    <h1 class="r h1s" style="--d:.3s">ポート番号の覚え方：組にする</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 338" height="338" xmlns="http://www.w3.org/2000/svg" aria-label="HTTP80とHTTPS443、SMTP25とPOP3 110・IMAP143、TELNET23とSSH22を組にして覚える"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="420.0" height="102.0" rx="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="20.0" y="46.0" font-size="28" font-weight="700" style="fill:#7dbcff">HTTP</text><text x="20.0" y="82.0" font-size="21" font-weight="700">Web の閲覧</text><text class="mn" xml:space="preserve" x="346.6 373.3" y="70.0" font-size="46" style="fill:#fff">80</text></g><g class="pop" style="--a:3.40s"><rect x="732.0" y="0.0" width="420.0" height="102.0" rx="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="752.0" y="46.0" font-size="28" font-weight="700" style="fill:#7dbcff">HTTPS</text><text x="752.0" y="82.0" font-size="21" font-weight="700">暗号化して安全</text><text class="mn" xml:space="preserve" x="1052.0 1078.6 1105.3" y="70.0" font-size="46" style="fill:#fff">443</text></g><g class="ap" style="--a:2.40s"><path class="draw" style="--a:2.40s;animation-duration:0.80s" pathLength="1" d="M436,58 H716" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a6b)"/></g><g class="ap" style="--a:2.80s"><text x="576.0" y="42.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">暗号化する</text></g><g class="pop" style="--a:9.00s"><rect x="0.0" y="116.0" width="420.0" height="102.0" rx="14" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="20.0" y="162.0" font-size="28" font-weight="700" style="fill:#ffb84d">SMTP</text><text x="20.0" y="198.0" font-size="21" font-weight="700">メールの送信</text><text class="mn" xml:space="preserve" x="346.6 373.3" y="186.0" font-size="46" style="fill:#fff">25</text></g><g class="pop" style="--a:12.00s"><rect x="732.0" y="116.0" width="202.0" height="102.0" rx="14" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="752.0" y="162.0" font-size="28" font-weight="700" style="fill:#ffb84d">POP3</text><text x="752.0" y="198.0" font-size="21" font-weight="700">受信</text><text class="mn" xml:space="preserve" x="847.9 869.9 892.0" y="186.0" font-size="38" style="fill:#fff">110</text></g><g class="pop" style="--a:13.40s"><rect x="950.0" y="116.0" width="202.0" height="102.0" rx="14" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="970.0" y="162.0" font-size="28" font-weight="700" style="fill:#ffb84d">IMAP</text><text x="970.0" y="198.0" font-size="21" font-weight="700">受信</text><text class="mn" xml:space="preserve" x="1065.9 1087.9 1110.0" y="186.0" font-size="38" style="fill:#fff">143</text></g><g class="ap" style="--a:10.60s"><path class="draw" style="--a:10.60s;animation-duration:0.50s" pathLength="1" d="M576,174 H716" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a6o)"/></g><g class="ap" style="--a:10.60s"><path class="draw" style="--a:10.60s;animation-duration:0.50s" pathLength="1" d="M576,174 H436" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a6o)"/></g><g class="ap" style="--a:11.00s"><text x="576.0" y="158.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">送信 と 受信</text></g><g class="pop" style="--a:18.00s"><rect x="0.0" y="232.0" width="420.0" height="102.0" rx="14" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="20.0" y="278.0" font-size="28" font-weight="700" style="fill:#cdb0ff">TELNET</text><text x="20.0" y="314.0" font-size="21" font-weight="700">暗号化されない</text><text class="mn" xml:space="preserve" x="346.6 373.3" y="302.0" font-size="46" style="fill:#fff">23</text></g><g class="pop" style="--a:20.60s"><rect x="732.0" y="232.0" width="420.0" height="102.0" rx="14" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="752.0" y="278.0" font-size="28" font-weight="700" style="fill:#cdb0ff">SSH</text><text x="752.0" y="314.0" font-size="21" font-weight="700">安全に遠隔操作</text><text class="mn" xml:space="preserve" x="1078.6 1105.3" y="302.0" font-size="46" style="fill:#fff">22</text></g><g class="ap" style="--a:19.60s"><path class="draw" style="--a:19.60s;animation-duration:0.80s" pathLength="1" d="M436,290 H716" fill="none" stroke="#cdb0ff" stroke-width="5" marker-end="url(#a6p)"/></g><g class="ap" style="--a:20.00s"><text x="576.0" y="274.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">安全にする</text></g></svg><div class="why w14 r" style="--d:27.0s"><span>試験の鉄則</span>0〜1023番は<b class="o">ウェルノウンポート</b>。HTTP=80／HTTPS=443／SSH=22／SMTP=25／DNS=53 は確実に。</div>
+  </section>
+
+  <!-- 7 POP3とIMAP -->
+  <section class="slide" data-dur="22">
+    <div class="kicker r">FE G8 T4 ｜ Step 2 メールの受信</div>
+    <h1 class="r h1s" style="--d:.3s">メール受信：POP3 と IMAP</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="POP3はメールをサーバーから手元に取り出す。IMAPはサーバー上に置いたまま読む"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="340.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="22.0" y="42.0" font-size="27" font-weight="700" style="fill:#ffb84d">POP3：手元に取り出す</text><rect x="30.0" y="70.0" width="150.0" height="176.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><path d="M46,92 h84" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/><circle cx="158" cy="92" r="5" fill="#3ecf8e"/><text x="105.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">メールサーバー</text><rect x="366.0" y="82.0" width="170.0" height="128.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><path d="M426,212 h50 l10,30 h-70 z" fill="#9fb0c6"/><text x="451.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">手元の機器</text></g><g class="ap" style="--a:2.00s"><rect x="72.0" y="110.0" width="66.0" height="44.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="6 5"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:4.00s;--dx:-308.0px;--dy:-14.0px"><rect x="380" y="124" width="66" height="44" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><path d="M383,128 l30,22 l30,-22" fill="none" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/></g></g><g class="ap" style="--a:2.00s"><rect x="72.0" y="174.0" width="66.0" height="44.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="6 5"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:5.60s;--dx:-384.0px;--dy:50.0px"><rect x="456" y="124" width="66" height="44" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><path d="M459,128 l30,22 l30,-22" fill="none" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/></g></g><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.80s" pathLength="1" d="M196,226 H350" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a7o)"/></g><g class="ap" style="--a:6.40s"><text x="283.0" y="320.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">メールは手元の機器に入る</text></g><g class="ap" style="--a:9.00s"><rect x="586.0" y="0.0" width="566.0" height="340.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="608.0" y="42.0" font-size="27" font-weight="700" style="fill:#7dbcff">IMAP：置いたまま読む</text><rect x="616.0" y="70.0" width="150.0" height="176.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><path d="M632,92 h84" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/><circle cx="744" cy="92" r="5" fill="#3ecf8e"/><text x="691.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">メールサーバー</text><rect x="952.0" y="82.0" width="170.0" height="128.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><path d="M1012,212 h50 l10,30 h-70 z" fill="#9fb0c6"/><text x="1037.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">手元の機器</text></g><g class="ap" style="--a:10.00s"><rect x="658" y="110" width="66" height="44" rx="5" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M661,114 l30,22 l30,-22" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/></g><g class="ap" style="--a:10.00s"><rect x="658" y="174" width="66" height="44" rx="5" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M661,178 l30,22 l30,-22" fill="none" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/></g><g class="ap" style="--a:12.00s"><path d="M942,146 L732,132" fill="none" stroke="#7dbcff" stroke-width="3" stroke-dasharray="8 7"/></g><g class="ap" style="--a:12.00s"><path d="M942,146 L732,196" fill="none" stroke="#7dbcff" stroke-width="3" stroke-dasharray="8 7"/></g><g class="ap" style="--a:12.00s"><text x="1037.0" y="156.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#7dbcff">読む</text></g><circle class="dot" r="8" style="fill:#7dbcff" data-path="942,146 736,132" data-anim="1.60s linear 12.40s infinite"/><circle class="dot" r="8" style="fill:#7dbcff" data-path="942,146 736,196" data-anim="1.60s linear 13.20s infinite"/><g class="ap" style="--a:14.40s"><text x="869.0" y="320.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">メールはサーバー上に残る</text></g></svg><div class="why w14 r ln1" style="--d:17.5s"><span>ここがポイント</span>どちらもメールの<b class="o">受信</b>（POP3=110、IMAP=143）。<b class="o">送信</b>は SMTP=25。</div>
+  </section>
+
+  <!-- 8 名前解決 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G8 T4 ｜ Step 3 DNS の名前解決の流れ</div>
+    <h1 class="r h1s" style="--d:.3s">DNS の名前解決</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="ブラウザにexample.comと入力すると、DNSサーバーに問い合わせ、203.0.113.1という答えを受け取り、そのIPアドレスのWebサーバーに通信を始める"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a8y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="300.0" height="344.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><path d="M2,44 H298" stroke="#7dbcff" stroke-width="2"/><text x="18.0" y="31.0" font-size="22" font-weight="700" style="fill:#7dbcff">ブラウザ</text><rect x="18.0" y="62.0" width="264.0" height="50.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="34.0 49.1 64.2 79.2 94.3 109.4 124.5 139.6 154.6 169.7 184.8" y="95.0" font-size="26" style="fill:#fff;--a:2.00s;--td:1.40s;--n:11">example.com</text><g class="ap" style="--a:2.00s"><text x="150.0" y="144.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">① 名前を入力</text></g><g class="pop" style="--a:17.00s"><rect x="18.0" y="176.0" width="264.0" height="70.0" rx="10" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="60.7 76.9 93.2 109.4 125.6 141.9 158.1 174.4 190.6 206.8 223.1" y="221.0" font-size="28" style="fill:#8ee6bf">203.0.113.1</text></g><g class="ap" style="--a:17.40s"><text x="150.0" y="274.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">IP アドレスが分かった</text></g><g class="ap" style="--a:1.20s"><rect x="852.0" y="0.0" width="300.0" height="166.0" rx="14" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1002.0" y="38.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">DNS サーバー</text><text class="mn" xml:space="preserve" x="919.1 934.1 949.2 964.3 979.4 994.5 1009.5 1024.6 1039.7 1054.8 1069.9" y="88.0" font-size="26" style="fill:#fff">example.com</text><path d="M1002,98 v14 m-7,-6 l7,8 l7,-8" fill="none" stroke="#9fb0c6" stroke-width="3"/><text class="mn" xml:space="preserve" x="919.1 934.1 949.2 964.3 979.4 994.5 1009.5 1024.6 1039.7 1054.8 1069.9" y="146.0" font-size="26" style="fill:#8ee6bf">203.0.113.1</text></g><g class="ap" style="--a:1.60s"><rect x="852.0" y="214.0" width="300.0" height="130.0" rx="14" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="1002.0" y="258.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ffb84d">Web サーバー</text><text class="mn" xml:space="preserve" x="912.7 928.9 945.2 961.4 977.6 993.9 1010.1 1026.4 1042.6 1058.8 1075.1" y="306.0" font-size="28" style="fill:#fff">203.0.113.1</text></g><g class="ap" style="--a:6.00s"><text x="576.0" y="42.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">② example.com の IP アドレスは？</text></g><g class="ap" style="--a:6.40s"><path class="draw" style="--a:6.40s;animation-duration:1.20s" pathLength="1" d="M316,58 H836" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a8b)"/></g><circle class="dot" r="8" style="fill:#7dbcff" data-path="316,58 836,58" data-anim="1.80s linear 7.80s infinite"/><g class="ap" style="--a:12.00s"><text x="576.0" y="122.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">③ 203.0.113.1 です</text></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:1.20s" pathLength="1" d="M836,138 H316" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a8g)"/></g><circle class="dot" r="8" style="fill:#3ecf8e" data-path="836,138 316,138" data-anim="1.80s linear 13.80s infinite"/><g class="ap" style="--a:20.00s"><text x="576.0" y="274.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">④ その IP アドレス宛に通信を開始</text></g><g class="ap" style="--a:20.40s"><path class="draw" style="--a:20.40s;animation-duration:1.20s" pathLength="1" d="M316,290 H836" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#a8o)"/></g><circle class="dot" r="8" style="fill:#ff9900" data-path="316,290 836,290" data-anim="1.80s linear 21.80s infinite"/><g class="pop" style="--a:24.00s"><rect x="400.0" y="176.0" width="352.0" height="56.0" rx="28" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="576.0" y="212.0" font-size="22" font-weight="700" text-anchor="middle">名前 → IP アドレス ＝ 名前解決</text></g></svg><div class="why w14 r" style="--d:27.0s"><span>ここがポイント</span>人間が覚えやすい<b class="o">「名前」</b>を、機械が使う<b class="o">「IP アドレス」</b>に変換する仕組み。</div>
+  </section>
+
+  <!-- 9 DHCP -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G8 T4 ｜ Step 4 DHCP の役割</div>
+    <h1 class="r h1s" style="--d:.3s">DHCP：IP アドレスを自動で貸し出す</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="PCがネットワークにつながるとDHCPサーバーが192.168.1.5を貸し出す。DHCPがないと全PCに手動で設定する"><defs><marker id="a9s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a9o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a9b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a9p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a9r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a9y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.60s"><rect x="0.0" y="0.0" width="676.0" height="344.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="22.0" y="42.0" font-size="27" font-weight="700" style="fill:#8ee6bf">DHCP がある</text></g><g class="ap" style="--a:2.60s"><path class="draw" style="--a:2.60s;animation-duration:0.80s" pathLength="1" d="M112,262 V312 H584 V262" fill="none" stroke="#5b6b82" stroke-width="4"/></g><g class="ap" style="--a:2.80s"><text x="348.0" y="304.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">ネットワーク</text></g><g class="drop" style="--a:1.60s"><rect x="26.0" y="112.0" width="172.0" height="104.0" rx="10" fill="#17304d" stroke="#7dbcff" stroke-width="4"/><path d="M90,216 h44 l10,24 h-64 z" fill="#7dbcff"/><text x="112.0" y="92.0" font-size="24" font-weight="700" text-anchor="middle">この PC</text></g><g class="ap" style="--a:0.80s"><rect x="524.0" y="112.0" width="120.0" height="136.0" rx="6" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><path d="M533,134.667 H620" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="632" cy="134.667" r="4" fill="#3ecf8e"/><path d="M533,180 H620" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="632" cy="180" r="4" fill="#3ecf8e"/><path d="M533,225.333 H620" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="632" cy="225.333" r="4" fill="#3ecf8e"/><text x="584.0" y="92.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">DHCP サーバー</text></g><g class="ap" style="--a:5.00s"><text x="352.0" y="90.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">この PC に IP アドレスを</text></g><g class="ap" style="--a:5.00s"><text x="352.0" y="118.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">1つ貸して</text></g><g class="ap" style="--a:5.40s"><path class="draw" style="--a:5.40s;animation-duration:0.90s" pathLength="1" d="M214,134 H500" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a9b)"/></g><circle class="dot" r="8" style="fill:#7dbcff" data-path="214,134 500,134" data-anim="1.70s linear 6.40s infinite"/><g class="ap" style="--a:9.60s"><text x="352.0" y="192.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">192.168.1.5 をどうぞ</text></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.90s" pathLength="1" d="M500,214 H214" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a9g)"/></g><circle class="dot" r="8" style="fill:#3ecf8e" data-path="500,214 214,214" data-anim="1.70s linear 11.00s infinite"/><g class="pop" style="--a:12.00s"><rect x="33.0" y="140.0" width="158.0" height="46.0" rx="8" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="45.0 57.2 69.4 81.6 93.7 105.9 118.1 130.3 142.4 154.6 166.8" y="170.0" font-size="21" style="fill:#8ee6bf">192.168.1.5</text></g><g class="ap" style="--a:15.00s"><rect x="700.0" y="0.0" width="452.0" height="344.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="722.0" y="42.0" font-size="27" font-weight="700" style="fill:#ff8a8a">DHCP がない</text></g><g class="pop" style="--a:16.00s"><g transform="translate(728,70) scale(1)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#9fb0c6"/><path d="M12,16 h34 M12,28 h50" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/></g><rect x="816.0" y="76.0" width="96.0" height="42.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="864.0" y="105.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">手入力</text></g><g class="pop" style="--a:16.90s"><g transform="translate(934,70) scale(1)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#9fb0c6"/><path d="M12,16 h34 M12,28 h50" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/></g><rect x="1022.0" y="76.0" width="96.0" height="42.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="1070.0" y="105.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">手入力</text></g><g class="pop" style="--a:17.80s"><g transform="translate(728,176) scale(1)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#9fb0c6"/><path d="M12,16 h34 M12,28 h50" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/></g><rect x="816.0" y="182.0" width="96.0" height="42.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="864.0" y="211.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">手入力</text></g><g class="pop" style="--a:18.70s"><g transform="translate(934,176) scale(1)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#9fb0c6" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#9fb0c6"/><path d="M12,16 h34 M12,28 h50" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/></g><rect x="1022.0" y="182.0" width="96.0" height="42.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="1070.0" y="211.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">手入力</text></g><g class="ap" style="--a:20.40s"><text x="926.0" y="302.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">全 PC に手動で設定</text></g><g class="ap" style="--a:21.00s"><text x="926.0" y="331.0" font-size="21" font-weight="700" text-anchor="middle">管理が非常に煩雑になる</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>試験の鉄則</span>DHCP は<b class="o">「IP アドレスの自動割り当て」</b>、DNS は<b class="o">「名前 → IP アドレスの変換」</b>。この2つの混同が頻出。</div>
+  </section>
+
+  <!-- 10 ホテル -->
+  <section class="slide" data-dur="40">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G8 T4 ｜ Step 5 ホテルのたとえ</div>
+        <h1 class="r" style="--d:.3s">DNS と DHCP：<br>ホテルのたとえ</h1>
+        <ul class="terms"><li class="r" style="--d:7.4s;--c:#8ee6bf"><b>DHCP＝受付係</b><em>ホテルに着いたとき、あなた専用の部屋番号（IP アドレス）を割り当てる</em></li><li class="r" style="--d:21.4s;--c:#7dbcff"><b>DNS＝電話帳・案内人</b><em>行きたい場所の部屋番号（IP アドレス）を教えてくれる</em></li></ul>
+        <div class="why r" style="--d:31.0s"><span>ここがポイント</span>DHCP は番号を<b class="o">貸し出す</b>。DNS は名前から番号に<b class="o">変換する</b>。やっていることは全く別。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g10" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="ホテルのロビー。フロントデスクがDHCPで301号室を割り当て、コンシェルジュがDNSでプールは202号室と教える"></svg></div>
+    </div>
+  </section>
+
+  <!-- 11 比較 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G8 T4 ｜ Step 5 2つの比較</div>
+    <h1 class="r h1s" style="--d:.3s">DNS と DHCP の比較</h1>
+    <table class="t11"><tr class="r" style="--d:.8s"><th></th><th style="--c:#6fdcae">DHCP</th><th style="--c:#7dbcff">DNS</th></tr><tr class="r" style="--d:2.0s"><td>正式名称</td><td>Dynamic Host Configuration Protocol</td><td>Domain Name System</td></tr><tr class="r" style="--d:6.0s"><td>主な役割</td><td>IP アドレスの<b class="g">自動割り当て</b>（設定）</td><td>ドメイン名と IP アドレスの<b class="b">変換</b>（名前解決）</td></tr><tr class="r" style="--d:12.0s"><td>例え</td><td>受付係</td><td>電話帳・コンシェルジュ</td></tr><tr class="r" style="--d:16.0s"><td>動くタイミング</td><td>Wi-Fi や LAN に<b class="g">接続した瞬間</b></td><td>Web サイトを開くなど通信を<b class="b">始めるとき</b></td></tr><tr class="r" style="--d:22.0s"><td>やり取りの例</td><td>「この PC に IP アドレスを1つ貸して」<br>「192.168.1.5 をどうぞ」</td><td>「example.com はどこ？」<br>「203.0.113.1 です」</td></tr></table><div class="why w14 r" style="--d:28.0s"><span>試験の鉄則</span>DHCP は<b class="o">「接続した瞬間」</b>に1回だけ、DNS は<b class="o">「通信のたび」</b>。問題文に「自動的に設定」とあれば DHCP、「名前解決」「ドメイン名から」とあれば DNS。</div>
+  </section>
+
+  <!-- 12 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G8</div>
+    <h1 class="r" style="--d:.3s;font-size:60px;white-space:nowrap">T5・T6 LAN 機器と無線 LAN</h1>
+    <p class="r" style="--d:.9s">送り先の決め方と、電波の特性</p>
+    <div class="dv r" style="--d:1.6s"><div>T4 主要プロトコル</div><div class="on">T5 LAN 機器</div><div class="on">T6 無線 LAN</div><div>T7 伝送時間の計算</div></div>
+  </section>
+
+  <!-- 13 LAN機器 -->
+  <section class="slide" data-dur="46">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G8 T5 ｜ Step 1 役割の違い</div>
+        <h1 class="r" style="--d:.3s">ハブ・スイッチ・ルータ</h1>
+        <ul class="terms"><li class="r" style="--d:5.0s;--c:#ffb84d"><b>ハブ＝単純な分配器</b><em>全ての機器に送る</em></li><li class="r" style="--d:17.0s;--c:#8ee6bf"><b>スイッチ＝賢い分配器</b><em>MAC アドレスを見て、宛先の機器にだけ送る</em></li><li class="r" style="--d:30.0s;--c:#cdb0ff"><b>ルータ＝経路を選ぶ</b><em>異なるネットワークをつなぎ、IP アドレスを見て決める</em></li></ul>
+        <div class="why r" style="--d:38.0s"><span>試験の鉄則</span>同じネットワーク内の振り分け → <b class="o nw">スイッチ（第2層）</b>。異なるネットワーク間の経路選択 → <b class="o nw">ルータ（第3層）</b>。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g13" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="ハブは全員にコピーを送り、スイッチは宛先だけに送り、ルータは2つのネットワークをつないで経路を選ぶ"></svg></div>
+    </div>
+  </section>
+
+  <!-- 14 無線LAN -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G8 T6 ｜ Step 1・2 規格・周波数帯・セキュリティ</div>
+    <h1 class="r h1s" style="--d:.3s">無線 LAN：規格と周波数帯</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 391" height="391" xmlns="http://www.w3.org/2000/svg" aria-label="IEEE802.11のb、g、n、ac、axは新しいほど高速。2.4GHz帯は壁を通り抜けやすいが電子レンジと干渉しやすい。5GHz帯は高速だが壁に弱い"><defs><marker id="a14s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a14o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a14b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a14g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a14p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a14r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a14y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><text x="0.0" y="56.0" font-size="26" font-weight="700">IEEE802.11</text></g><g class="ap" style="--a:0.80s"><text x="0.0" y="86.0" font-size="20" font-weight="700" style="fill:#9fb0c6">無線 LAN の規格</text></g><g class="pop" style="--a:1.40s"><rect x="196.0" y="52.0" width="132.0" height="44.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text class="mn" xml:space="preserve" x="253.3" y="84.0" font-size="30" style="fill:#fff">b</text></g><g class="pop" style="--a:2.10s"><rect x="342.0" y="41.0" width="132.0" height="55.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text class="mn" xml:space="preserve" x="399.3" y="78.5" font-size="30" style="fill:#fff">g</text></g><g class="pop" style="--a:2.80s"><rect x="488.0" y="30.0" width="132.0" height="66.0" rx="8" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text class="mn" xml:space="preserve" x="545.3" y="73.0" font-size="30" style="fill:#fff">n</text></g><g class="pop" style="--a:3.50s"><rect x="634.0" y="19.0" width="132.0" height="77.0" rx="8" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text class="mn" xml:space="preserve" x="682.6 700.0" y="67.5" font-size="30" style="fill:#fff">ac</text></g><g class="pop" style="--a:4.20s"><rect x="780.0" y="8.0" width="132.0" height="88.0" rx="8" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="828.6 846.0" y="62.0" font-size="30" style="fill:#fff">ax</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:0.80s" pathLength="1" d="M940,92 L1040,24" fill="none" stroke="#ffb84d" stroke-width="7" marker-end="url(#a14o)"/></g><g class="ap" style="--a:5.40s"><text x="1050.0" y="52.0" font-size="21" font-weight="700" style="fill:#ffb84d">新しいほど</text></g><g class="ap" style="--a:5.40s"><text x="1060.0" y="80.0" font-size="26" font-weight="700" style="fill:#ffb84d">高速</text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="114.0" width="566.0" height="276.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="20.0" y="150.0" font-size="28" font-weight="700" style="fill:#7dbcff">2.4GHz 帯</text></g><g class="ap" style="--a:9.60s"><rect x="26.0" y="212.0" width="58.0" height="28.0" rx="6" fill="#17304d" stroke="#7dbcff" stroke-width="2.5"/><path d="M38,212 v-26 M72,212 v-26" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/><circle cx="40" cy="226" r="4" fill="#7dbcff"/><g><rect x="372.0" y="170.0" width="26.0" height="110.0" rx="2" fill="#4a5568" stroke="#9fb0c6" stroke-width="2"/><path d="M372,192 h26" stroke="#9fb0c6" stroke-width="1.5"/><path d="M372,214 h26" stroke="#9fb0c6" stroke-width="1.5"/><path d="M372,236 h26" stroke="#9fb0c6" stroke-width="1.5"/><path d="M372,258 h26" stroke="#9fb0c6" stroke-width="1.5"/></g><text x="385.0" y="162.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">壁</text><rect x="490" y="188" width="46" height="78" rx="8" fill="#0b121c" stroke="#7dbcff" stroke-width="3"/><path d="M506,256 h14 M500,206 h26 M500,220 h18" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/></g><g class="ap" style="--a:10.40s"><path class="wv" style="--a:10.40s" d="M100.3,208.5 A35,35 0 0 1 100.3,243.5" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:10.58s" d="M128.9,192.0 A68,68 0 0 1 128.9,260.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:10.76s" d="M159.9,180.0 A101,101 0 0 1 159.9,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:10.94s" d="M195.9,180.0 A134,134 0 0 1 195.9,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:11.12s" d="M230.5,180.0 A167,167 0 0 1 230.5,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:11.30s" d="M264.6,180.0 A200,200 0 0 1 264.6,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:11.48s" d="M298.4,180.0 A233,233 0 0 1 298.4,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:11.66s" d="M332.0,180.0 A266,266 0 0 1 332.0,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:11.84s" d="M356.3,180.0 A290,290 0 0 1 356.3,272.0" fill="none" stroke="#7dbcff" stroke-width="4.5" stroke-linecap="round"/></g><g class="ap" style="--a:12.00s"><path class="wv" style="--a:11.60s" d="M411.9,180.0 A345,345 0 0 1 411.9,272.0" fill="none" stroke="#7dbcff" stroke-width="3.5" stroke-linecap="round"/><path class="wv" style="--a:11.78s" d="M439.1,180.0 A372,372 0 0 1 439.1,272.0" fill="none" stroke="#7dbcff" stroke-width="3.5" stroke-linecap="round"/><path class="wv" style="--a:11.96s" d="M466.3,180.0 A399,399 0 0 1 466.3,272.0" fill="none" stroke="#7dbcff" stroke-width="3.5" stroke-linecap="round"/></g><g class="pop" style="--a:13.20s"><circle cx="513" cy="160" r="15" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M506,160 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="pop" style="--a:14.60s"><rect x="170.0" y="124.0" width="84.0" height="42.0" rx="6" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><rect x="176" y="131" width="50" height="28" rx="3" fill="#0b121c" stroke="#ff8a8a" stroke-width="2"/><circle cx="241" cy="138" r="3" fill="#ff8a8a"/><circle cx="241" cy="151" r="3" fill="#ff8a8a"/><path class="blk" style="--a:15.0s" d="M212,170 l-9,12 h14 l-9,14" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><text x="262.0" y="153.0" font-size="20" font-weight="700" style="fill:#ff8a8a">電子レンジ</text></g><g class="ap" style="--a:13.40s"><circle cx="36" cy="310" r="14" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M29,310 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="62.0" y="318.0" font-size="24" font-weight="700" style="fill:#8ee6bf">壁を通り抜けやすく、範囲が広い</text></g><g class="ap" style="--a:15.00s"><circle cx="36" cy="354" r="14" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M29.5,347.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="62.0" y="362.0" font-size="24" font-weight="700" style="fill:#ff8a8a">電子レンジ等と干渉しやすい</text></g><g class="ap" style="--a:20.00s"><rect x="586.0" y="114.0" width="566.0" height="276.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/><text x="606.0" y="150.0" font-size="28" font-weight="700" style="fill:#cdb0ff">5GHz 帯</text></g><g class="ap" style="--a:20.60s"><rect x="612.0" y="212.0" width="58.0" height="28.0" rx="6" fill="#17304d" stroke="#cdb0ff" stroke-width="2.5"/><path d="M624,212 v-26 M658,212 v-26" stroke="#cdb0ff" stroke-width="4" stroke-linecap="round"/><circle cx="626" cy="226" r="4" fill="#cdb0ff"/><g><rect x="886.0" y="170.0" width="26.0" height="110.0" rx="2" fill="#4a5568" stroke="#9fb0c6" stroke-width="2"/><path d="M886,192 h26" stroke="#9fb0c6" stroke-width="1.5"/><path d="M886,214 h26" stroke="#9fb0c6" stroke-width="1.5"/><path d="M886,236 h26" stroke="#9fb0c6" stroke-width="1.5"/><path d="M886,258 h26" stroke="#9fb0c6" stroke-width="1.5"/></g><text x="899.0" y="162.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">壁</text><rect x="1076" y="188" width="46" height="78" rx="8" fill="#0b121c" stroke="#cdb0ff" stroke-width="3"/><path d="M1092,256 h14 M1086,206 h26 M1086,220 h18" stroke="#cdb0ff" stroke-width="4" stroke-linecap="round"/></g><g class="ap" style="--a:21.40s"><path class="wv" style="--a:21.40s" d="M686.3,208.5 A35,35 0 0 1 686.3,243.5" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:21.58s" d="M706.2,197.0 A58,58 0 0 1 706.2,255.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:21.76s" d="M726.1,185.5 A81,81 0 0 1 726.1,266.5" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:21.94s" d="M749.3,180.0 A104,104 0 0 1 749.3,272.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:22.12s" d="M774.4,180.0 A127,127 0 0 1 774.4,272.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:22.30s" d="M798.8,180.0 A150,150 0 0 1 798.8,272.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:22.48s" d="M822.8,180.0 A173,173 0 0 1 822.8,272.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:22.66s" d="M846.5,180.0 A196,196 0 0 1 846.5,272.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/><path class="wv" style="--a:22.84s" d="M870.1,180.0 A219,219 0 0 1 870.1,272.0" fill="none" stroke="#cdb0ff" stroke-width="4.5" stroke-linecap="round"/></g><g class="pop" style="--a:23.60s"><circle cx="944" cy="226" r="18" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M937.5,219.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:24.40s"><circle cx="622" cy="310" r="14" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M615,310 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="648.0" y="318.0" font-size="24" font-weight="700" style="fill:#8ee6bf">干渉が少なく、高速</text></g><g class="ap" style="--a:26.00s"><circle cx="622" cy="354" r="14" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M615.5,347.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="648.0" y="362.0" font-size="24" font-weight="700" style="fill:#ff8a8a">障害物に弱く、範囲が狭い</text></g></svg><div class="why w14 r ln1" style="--d:30.0s"><span>セキュリティ</span>電波は誰でも受信できてしまう → <b class="o">WPA2・WPA3 等で暗号化</b>して守る。</div>
+  </section>
+
+  <!-- 15 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G8</div>
+    <h1 class="r" style="--d:.3s;font-size:60px;white-space:nowrap">T7 伝送時間の計算</h1>
+    <p class="r" style="--d:.9s">手順を型として覚える</p>
+    <div class="dv r" style="--d:1.6s"><div>T4 主要プロトコル</div><div>T5 LAN 機器</div><div>T6 無線 LAN</div><div class="on">T7 伝送時間の計算</div></div>
+  </section>
+
+  <!-- 16 公式と関門 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">FE G8 T7 ｜ Step 1・2 公式と単位</div>
+    <h1 class="r h1s" style="--d:.3s">公式と2つの関門</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="伝送時間はデータ量割る実効速度。実効速度は回線速度かける伝送効率。関門1は1バイトが8ビット、関門2は伝送効率60%なら公称速度の60%だけ使える"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="1152.0" height="112.0" rx="14" fill="#12262a" stroke="#3ecf8e" stroke-width="3"/><text x="24.0" y="46.0" font-size="32" font-weight="700" style="fill:#fff">伝送時間 ＝ データ量（ビット）÷ 実効速度（ビット/秒）</text></g><g class="ap" style="--a:4.00s"><text x="24.0" y="92.0" font-size="28" font-weight="700"><tspan style="fill:#ffb84d">実効速度</tspan><tspan> ＝ 回線速度 × 伝送効率</tspan></text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="126.0" width="566.0" height="216.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="20.0" y="162.0" font-size="25" font-weight="700" style="fill:#7dbcff">関門① バイトとビットが混在</text></g><g class="pop" style="--a:10.40s"><rect x="20.0" y="182.0" width="136.0" height="60.0" rx="8" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="88.0" y="221.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#fff">1バイト</text></g><g class="ap" style="--a:11.60s"><text x="178.0" y="222.0" font-size="28" font-weight="700" text-anchor="middle">＝</text></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-110px;--dy:0px"><rect x="204.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-141px;--dy:0px"><rect x="235.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-172px;--dy:0px"><rect x="266.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-203px;--dy:0px"><rect x="297.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-234px;--dy:0px"><rect x="328.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-265px;--dy:0px"><rect x="359.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-296px;--dy:0px"><rect x="390.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:11.90s"><g class="ff" style="--a:12.00s;--dx:-327px;--dy:0px"><rect x="421.0" y="182.0" width="28.0" height="60.0" rx="5" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/></g></g><g class="ap" style="--a:13.00s"><text x="505.0" y="221.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">8ビット</text></g><g class="ap" style="--a:14.60s"><text x="20.0" y="284.0" font-size="22" font-weight="700">データ量はバイト、回線速度はビット/秒</text></g><g class="ap" style="--a:16.00s"><text x="20.0" y="322.0" font-size="25" font-weight="700" style="fill:#ffb84d">→ データ量を8倍してビットに揃える</text></g><g class="ap" style="--a:20.00s"><rect x="586.0" y="126.0" width="566.0" height="216.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="606.0" y="162.0" font-size="25" font-weight="700" style="fill:#ffb84d">関門② 伝送効率</text><text x="806.0" y="162.0" font-size="22" font-weight="700" style="fill:#9fb0c6">例：60%</text></g><g class="ap" style="--a:21.00s"><rect x="606.0" y="178.0" width="526.0" height="72.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="3"/></g><rect class="grx" style="--a:22.4s" x="609" y="181" width="312" height="66" rx="5" fill="#2fae78"/><g class="ap" style="--a:24.00s"><text x="765.0" y="222.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#fff">使えるのは60%</text></g><g class="ap" style="--a:24.00s"><text x="1028.0" y="221.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">使えない</text></g><circle class="dot" r="8" style="fill:#ffffff" data-path="612,191 915,191" data-anim="2.20s linear 24.40s infinite"/><circle class="dot" r="8" style="fill:#ffffff" data-path="612,237 915,237" data-anim="2.20s linear 25.10s infinite"/><g class="ap" style="--a:25.40s"><text x="606.0" y="284.0" font-size="22" font-weight="700">公称速度の100%を出せるわけではない</text></g><g class="ap" style="--a:27.00s"><text x="606.0" y="322.0" font-size="25" font-weight="700" style="fill:#ffb84d">→ 回線速度に効率を掛ける</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>試験の鉄則</span>バイトは <b class="o">B（大文字）</b>、ビットは <b class="o">b（小文字）</b>。MB/秒 と Mbps を混同すると答えが<b class="o">8倍ずれる</b>。</div>
+  </section>
+
+  <!-- 17 計算例 -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE G8 T7 ｜ Step 3 具体例で計算する</div>
+    <h1 class="r h1s" style="--d:.3s">計算例：揃える → 実効速度 → 割る</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="4Mバイトを8倍して32Mビット。20Mビット/秒に0.8を掛けて16Mビット/秒。32割る16で2秒"><defs><marker id="a17s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a17o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a17b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a17g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a17p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a17r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a17y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect class="cpb" x="0" y="0" width="668" height="344" rx="12"/><path class="cph" d="M1,39 v-27 a11,11 0 0 1 11,-11 h644 a11,11 0 0 1 11,11 v27 z"/><text x="18.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">データ量 4Mバイト ／ 回線速度 20Mビット/秒 ／ 伝送効率 80%</text></g><rect class="cur" style="--a:4.00s;--z:13.00s" x="8" y="48" width="652" height="94" rx="8"/><g class="ap" style="--a:4.00s"><text x="24.0" y="80.0" font-size="22" font-weight="700" style="fill:#7dbcff">手順① データ量をビットに揃える</text></g><g class="ap" style="--a:5.40s"><text x="24.0" y="124.0" font-size="29" font-weight="700"><tspan>4Mバイト × 8 ＝ </tspan></text></g><g class="ap" style="--a:8.00s"><text x="232.0" y="124.0" font-size="31" font-weight="700" style="fill:#7dbcff">32Mビット</text></g><rect class="cur" style="--a:13.00s;--z:23.00s" x="8" y="146" width="652" height="94" rx="8"/><g class="ap" style="--a:13.00s"><text x="24.0" y="178.0" font-size="22" font-weight="700" style="fill:#ffb84d">手順② 実効速度を求める</text></g><g class="ap" style="--a:14.40s"><text x="24.0" y="222.0" font-size="29" font-weight="700"><tspan>20Mビット/秒 × 0.8 ＝ </tspan></text></g><g class="ap" style="--a:17.00s"><text x="307.0" y="222.0" font-size="31" font-weight="700" style="fill:#ffb84d">16Mビット/秒</text></g><rect class="cur" style="--a:23.00s;--z:32.00s" x="8" y="244" width="652" height="94" rx="8"/><g class="ap" style="--a:23.00s"><text x="24.0" y="276.0" font-size="22" font-weight="700" style="fill:#8ee6bf">手順③ 割り算は最後</text></g><g class="ap" style="--a:24.40s"><text x="24.0" y="320.0" font-size="29" font-weight="700"><tspan>32Mビット ÷ 16Mビット/秒 ＝ </tspan></text></g><g class="pop" style="--a:28.00s"><rect class="cpa" x="390" y="281" width="120" height="54" rx="10"/></g><g class="ap" style="--a:28.20s"><text x="450.0" y="320.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">2秒</text></g><g class="ap" style="--a:1.00s"><text x="700.0" y="26.0" font-size="22" font-weight="700" style="fill:#7dbcff">データ量</text></g><g class="pop" style="--a:1.00s"><rect x="700.0" y="38.0" width="150.0" height="58.0" rx="8" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="775.0" y="76.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#fff">4Mバイト</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.50s" pathLength="1" d="M858,67 H944" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a17s)"/></g><g class="ap" style="--a:7.00s"><text x="900.0" y="54.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">×8</text></g><g class="pop" style="--a:8.40s"><rect x="952.0" y="38.0" width="200.0" height="58.0" rx="8" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1052.0" y="76.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#fff">32Mビット</text></g><g class="ap" style="--a:1.60s"><text x="700.0" y="134.0" font-size="22" font-weight="700" style="fill:#ffb84d">回線の太さ（公称 20Mビット/秒）</text></g><g class="ap" style="--a:1.60s"><rect x="700.0" y="146.0" width="452.0" height="62.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="3"/></g><rect class="grx" style="--a:16s" x="703" y="149" width="358" height="56" rx="5" fill="#2fae78"/><g class="ap" style="--a:17.40s"><text x="880.8" y="186.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">16Mビット/秒（80%）</text></g><g class="ap" style="--a:17.40s"><text x="1106.8" y="185.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">20%</text></g><g class="ap" style="--a:24.00s"><text x="700.0" y="248.0" font-size="22" font-weight="700" style="fill:#8ee6bf">32Mビットを送り終わるまで</text></g><g class="ap" style="--a:24.00s"><rect x="700.0" y="260.0" width="452.0" height="38.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/></g><rect class="grx" style="--a:26s;--td:2s" x="703" y="263" width="446" height="32" rx="5" fill="#2fae78"/><g class="ap" style="--a:24.40s"><path d="M701,298 v10" stroke="#9fb0c6" stroke-width="3"/><text x="700.0" y="332.0" font-size="21" font-weight="700" text-anchor="start" style="fill:#9fb0c6">0秒</text></g><g class="ap" style="--a:25.40s"><path d="M926,298 v10" stroke="#9fb0c6" stroke-width="3"/><text x="926.0" y="332.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1秒</text></g><g class="ap" style="--a:26.40s"><path d="M1151,298 v10" stroke="#9fb0c6" stroke-width="3"/><text x="1152.0" y="332.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#8ee6bf">2秒</text></g></svg><div class="why w14 r" style="--d:34.0s"><span>試験の鉄則</span>検算：効率100%なら 32 ÷ 20 ＝ 1.6秒 → 効率80%なので <b class="o">2秒（長くなる向き）</b>なら正しい。</div>
+  </section>
+
+  <!-- 18 3方向 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE G8 T7 ｜ Step 3 3方向の出題</div>
+    <h1 class="r h1s" style="--d:.3s">3方向の出題と1本の式</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="データ量は回線速度かける効率かける時間という1本の式から、時間、効率、必要な回線速度の3方向を解く"><defs><marker id="a18s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a18o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a18b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a18g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a18p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a18r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a18y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="76.0" y="0.0" width="1000.0" height="96.0" rx="16" fill="#12262a" stroke="#3ecf8e" stroke-width="3.5"/><text x="576.0" y="62.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#fff">データ量（bit）＝ 回線速度 × 効率 × 時間</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:0.70s" pathLength="1" d="M184,96 V176" fill="none" stroke="#3ecf8e" stroke-width="6" marker-end="url(#a18g)"/></g><g class="pop" style="--a:5.70s"><rect x="0.0" y="182.0" width="368.0" height="156.0" rx="14" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="184.0" y="228.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">時間を求める</text><text x="184.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">データ量 ＝</text><text x="184.0" y="308.0" font-size="25" font-weight="700" text-anchor="middle"><tspan>回線速度 × 効率 × </tspan><tspan style="fill:#ffd27a">？</tspan><tspan></tspan></text></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.70s" pathLength="1" d="M576,96 V176" fill="none" stroke="#ff9900" stroke-width="6" marker-end="url(#a18o)"/></g><g class="pop" style="--a:10.70s"><rect x="392.0" y="182.0" width="368.0" height="156.0" rx="14" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="576.0" y="228.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">効率を求める</text><text x="576.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">データ量 ＝</text><text x="576.0" y="308.0" font-size="25" font-weight="700" text-anchor="middle"><tspan>回線速度 × </tspan><tspan style="fill:#ffd27a">？</tspan><tspan> × 時間</tspan></text></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.70s" pathLength="1" d="M968,96 V176" fill="none" stroke="#b78cff" stroke-width="6" marker-end="url(#a18p)"/></g><g class="pop" style="--a:15.70s"><rect x="784.0" y="182.0" width="368.0" height="156.0" rx="14" fill="#2a2745" stroke="#b78cff" stroke-width="3"/><text x="968.0" y="228.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">必要な回線速度を求める</text><text x="968.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">データ量 ＝</text><text x="968.0" y="308.0" font-size="25" font-weight="700" text-anchor="middle"><tspan></tspan><tspan style="fill:#ffd27a">？</tspan><tspan> × 効率 × 時間</tspan></text></g></svg><div class="why w14 r" style="--d:22.0s"><span>試験の鉄則</span><b class="o">「揃える → 実効速度を出す → 割る」</b>。効率は割るのではなく掛ける。分からないものを未知数として解く。</div>
+  </section>
+
+  <!-- 19 どれ？ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G8 T4〜T7 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 326" height="326" xmlns="http://www.w3.org/2000/svg" aria-label="8つの問いに、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a19s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a19g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a19p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a19r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a19y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="45.0" font-size="24" font-weight="700">ポート番号 443</text></g><g class="ap" style="--a:1.60s"><rect x="330.0" y="0.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.60s"><path class="draw" style="--a:3.60s;animation-duration:0.40s" pathLength="1" d="M282,36 H325" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.12s"><rect x="0.0" y="84.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="129.0" font-size="24" font-weight="700">ポート番号 22</text></g><g class="ap" style="--a:1.60s"><rect x="330.0" y="84.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:7.40s"><path class="draw" style="--a:7.40s;animation-duration:0.40s" pathLength="1" d="M282,120 H325" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.24s"><rect x="0.0" y="168.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="213.0" font-size="24" font-weight="700">ポート番号 25</text></g><g class="ap" style="--a:1.60s"><rect x="330.0" y="168.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:11.20s"><path class="draw" style="--a:11.20s;animation-duration:0.40s" pathLength="1" d="M282,204 H325" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.36s"><rect x="0.0" y="252.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="297.0" font-size="24" font-weight="700">ポート番号 110</text></g><g class="ap" style="--a:1.60s"><rect x="330.0" y="252.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.40s" pathLength="1" d="M282,288 H325" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.48s"><rect x="590.0" y="0.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="608.0" y="45.0" font-size="24" font-weight="700">名前解決</text></g><g class="ap" style="--a:1.60s"><rect x="920.0" y="0.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:18.80s"><path class="draw" style="--a:18.80s;animation-duration:0.40s" pathLength="1" d="M872,36 H915" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.60s"><rect x="590.0" y="84.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="608.0" y="115.0" font-size="22" font-weight="700">IP アドレスを</text><text x="608.0" y="143.0" font-size="22" font-weight="700">自動で割り当てる</text></g><g class="ap" style="--a:1.60s"><rect x="920.0" y="84.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.60s"><path class="draw" style="--a:22.60s;animation-duration:0.40s" pathLength="1" d="M872,120 H915" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.72s"><rect x="590.0" y="168.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="608.0" y="199.0" font-size="22" font-weight="700">MAC アドレスを見て</text><text x="608.0" y="227.0" font-size="22" font-weight="700">宛先にだけ送る</text></g><g class="ap" style="--a:1.60s"><rect x="920.0" y="168.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:26.40s"><path class="draw" style="--a:26.40s;animation-duration:0.40s" pathLength="1" d="M872,204 H915" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.84s"><rect x="590.0" y="252.0" width="278.0" height="72.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="608.0" y="283.0" font-size="22" font-weight="700">異なるネットワークを</text><text x="608.0" y="311.0" font-size="22" font-weight="700">つなぎ、経路を選ぶ</text></g><g class="ap" style="--a:1.60s"><rect x="920.0" y="252.0" width="232.0" height="72.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:30.20s"><path class="draw" style="--a:30.20s;animation-duration:0.40s" pathLength="1" d="M872,288 H915" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a19s)"/></g><g class="ap" style="--a:1.40s"><g class="ff" style="--a:3.00s;--dx:130px;--dy:-92px"><rect x="330.0" y="0.0" width="232.0" height="72.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="446.0" y="46.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#7dbcff">HTTPS</text></g></g><g class="ap" style="--a:5.20s"><g class="ff" style="--a:6.80s;--dx:130px;--dy:-176px"><rect x="330.0" y="84.0" width="232.0" height="72.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="446.0" y="130.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">SSH</text></g></g><g class="ap" style="--a:9.00s"><g class="ff" style="--a:10.60s;--dx:130px;--dy:-260px"><rect x="330.0" y="168.0" width="232.0" height="72.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="446.0" y="214.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ffb84d">SMTP</text></g></g><g class="ap" style="--a:12.80s"><g class="ff" style="--a:14.40s;--dx:130px;--dy:-344px"><rect x="330.0" y="252.0" width="232.0" height="72.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="446.0" y="298.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ffb84d">POP3</text></g></g><g class="ap" style="--a:16.60s"><g class="ff" style="--a:18.20s;--dx:-460px;--dy:-92px"><rect x="920.0" y="0.0" width="232.0" height="72.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="1036.0" y="46.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#7dbcff">DNS</text></g></g><g class="ap" style="--a:20.40s"><g class="ff" style="--a:22.00s;--dx:-460px;--dy:-176px"><rect x="920.0" y="84.0" width="232.0" height="72.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1036.0" y="130.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">DHCP</text></g></g><g class="ap" style="--a:24.20s"><g class="ff" style="--a:25.80s;--dx:-460px;--dy:-260px"><rect x="920.0" y="168.0" width="232.0" height="72.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1036.0" y="214.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">スイッチ</text></g></g><g class="ap" style="--a:28.00s"><g class="ff" style="--a:29.60s;--dx:-460px;--dy:-344px"><rect x="920.0" y="252.0" width="232.0" height="72.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="1036.0" y="298.0" font-size="30" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">ルータ</text></g></g></svg><div class="why w14 r ln1" style="--d:34.0s"><span>ここがポイント</span><b class="o">「番号・名前・割り当て・振り分け」</b>のどの話かを、まず見分ける。</div>
+  </section>
+
+  <!-- 20 もう一度 -->
+  <section class="slide" data-dur="14">
+    <div class="kicker r">FE G8 T4 ｜ 確実に覚える5つ</div>
+    <h1 class="r h1s" style="--d:.3s">ポート番号をもう一度</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 306" height="306" xmlns="http://www.w3.org/2000/svg" aria-label="80はHTTP、443はHTTPS、22はSSH、25はSMTP、53はDNS"><g class="pop" style="--a:1.00s"><rect x="0.0" y="20.0" width="220.0" height="270.0" rx="18" fill="#17304d" stroke="#7dbcff" stroke-width="4"/><text class="mn" xml:space="preserve" x="61.3 110.0" y="140.0" font-size="84" style="fill:#fff">80</text><text x="110.0" y="210.0" font-size="40" font-weight="700" text-anchor="middle" style="fill:#7dbcff">HTTP</text><text x="110.0" y="258.0" font-size="23" font-weight="700" text-anchor="middle">Web の閲覧</text></g><g class="pop" style="--a:2.40s"><rect x="233.0" y="20.0" width="220.0" height="270.0" rx="18" fill="#17304d" stroke="#7dbcff" stroke-width="4"/><text class="mn" xml:space="preserve" x="269.9 318.6 367.4" y="140.0" font-size="84" style="fill:#fff">443</text><text x="343.0" y="210.0" font-size="40" font-weight="700" text-anchor="middle" style="fill:#7dbcff">HTTPS</text><text x="343.0" y="258.0" font-size="23" font-weight="700" text-anchor="middle">暗号化した Web</text></g><g class="pop" style="--a:3.80s"><rect x="466.0" y="20.0" width="220.0" height="270.0" rx="18" fill="#2a2745" stroke="#cdb0ff" stroke-width="4"/><text class="mn" xml:space="preserve" x="527.3 576.0" y="140.0" font-size="84" style="fill:#fff">22</text><text x="576.0" y="210.0" font-size="40" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">SSH</text><text x="576.0" y="258.0" font-size="23" font-weight="700" text-anchor="middle">安全な遠隔操作</text></g><g class="pop" style="--a:5.20s"><rect x="699.0" y="20.0" width="220.0" height="270.0" rx="18" fill="#2b2211" stroke="#ffb84d" stroke-width="4"/><text class="mn" xml:space="preserve" x="760.3 809.0" y="140.0" font-size="84" style="fill:#fff">25</text><text x="809.0" y="210.0" font-size="40" font-weight="700" text-anchor="middle" style="fill:#ffb84d">SMTP</text><text x="809.0" y="258.0" font-size="23" font-weight="700" text-anchor="middle">メールの送信</text></g><g class="pop" style="--a:6.60s"><rect x="932.0" y="20.0" width="220.0" height="270.0" rx="18" fill="#16302f" stroke="#8ee6bf" stroke-width="4"/><text class="mn" xml:space="preserve" x="993.3 1042.0" y="140.0" font-size="84" style="fill:#fff">53</text><text x="1042.0" y="210.0" font-size="40" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">DNS</text><text x="1042.0" y="258.0" font-size="23" font-weight="700" text-anchor="middle">名前解決</text></g></svg><div class="why w14 r ln1" style="--d:9.0s"><span>ここがポイント</span>頻出の5つ。<b class="o">番号を見て名前、名前を見て番号</b>が言えるように。</div>
+  </section>
+
+  <!-- 21 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE G8 T4〜T7 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">約束事・機器の役割・計算の型</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#7dbcff"><i>1</i><span>プロトコルは通信の共通の約束事。ポート番号はサービスを区別する</span></div><div class="sm r" style="--d:3.2s;--c:#ffb84d"><i>2</i><span>HTTP=80、HTTPS=443、SSH=22、SMTP=25、DNS=53</span></div><div class="sm r" style="--d:5.4s;--c:#3ecf8e"><i>3</i><span>DNS は名前解決、DHCP は IP アドレスの自動割り当て</span></div><div class="sm r" style="--d:7.6s;--c:#cdb0ff"><i>4</i><span>スイッチは MAC アドレス（第2層）、ルータは IP アドレス（第3層）</span></div><div class="sm r" style="--d:9.8s;--c:#ffd27a"><i>5</i><span>伝送時間＝データ量(bit) ÷（回線速度×効率）。バイトは8倍する</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：G8 T4〜T7</small>プロトコルと LAN</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>G9 セキュリティ</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_G8_ネットワーク.md T4〜T7</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE G8 T4〜T7）の部品 ---------- */
+  var mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1)+'s ease-in-out '+t+'s both}'); return g; }
+  function label(par,xy,str,fs,col,an,cls){ return text(par,xy,str,{fs:fs,bold:true,anchor:an||'middle',fill:col||'#ffffff',cls:cls}); }
+  /* 吹き出し：中央 c、行 L、しっぽの先 q */
+  function bubble(par,c,L,w,col,q){ var h=L.length*29+18, y=c[1]-h/2;
+    mk('polygon',{points:[[c[0]-14,y+h-2],[c[0]+14,y+h-2],q].map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:col},par);
+    mk('rect',{x:f1(c[0]-w/2),y:f1(y),width:w,height:h,rx:14,fill:'#131d2b',stroke:col,'stroke-width':3},par);
+    L.forEach(function(s,i){ label(par,[c[0],y+31+i*29],s,22); }); }
+
+  /* ---------- スライド5：1台のサーバーに3つの入口 ---------- */
+  function build5(svg){
+    var o=new Iso(0,0,1,1), g, c, b, H=104, D=120;
+    var K=[[':80',['Web サーバー'],'#7dbcff','http:// 宛て'],[':443',['Web サーバー','（暗号化）'],'#6fdcae','https:// 宛て'],[':25',['メールサーバー'],'#ffb84d','メール送信']];
+    g=lv(svg,'gr',.5); o.box(g,{x:-24,y:-24,z:-10,w:498,d:392,h:10,col:plateCol('#9fb0c6',.1),edge:'#5b7190'});
+    K.forEach(function(k,i){ var x=i*150, m=x+75;
+      g=lv(svg,'b'+i,1+i*.3); o.box(g,{x:x,y:0,z:0,w:150,d:D,h:H,col:solidCol(k[2]),edge:'#ffffff'});
+      mk('polygon',{points:o.pts([[m-34,D,0],[m+34,D,0],[m+34,D,74],[m-34,D,74]]),fill:'#0b121c',stroke:'#ffffff','stroke-width':2.5},g);
+      c=o.p(m,D/2,H); var n=k[1].length, y=c[1]-(n-1)*10; g=lv(svg,'r'+i,7+i*2.2);
+      label(g,[c[0],y+2],k[0],32,'#101a28','middle','mn'); k[1].forEach(function(s,j){ label(g,[c[0],y+26+j*23],s,21,'#101a28'); });
+    });
+    K.forEach(function(k,i){ var m=i*150+75, t=15+i*3.6, a=o.p(m,346,0), e=o.p(m,D+4,0);
+      g=lv(svg,'ln'+i,t-1,k[2]); pl(g,[a,e],k[2],4,'flow'); pill(g,[a[0]-14,a[1]+22],k[3],{fs:22,stroke:k[2],fill:k[2]});
+      g=lv(svg,'pk'+i,t); b=mk('g',{},g); o.box(b,{x:m-19,y:D+4,z:0,w:38,d:44,h:26,col:solidCol('#eef3f9'),edge:k[2],ew:3,hl:true}); mv(svg,b,-170*C30,85,t+.3,1.8);
+      dot(svg,lv(svg,'d'+i,t+3),[o.p(m,336,6),o.p(m,D+56,6)],{dur:1.8,del:t+3,r:7,col:k[2]}); });
+    g=lv(svg,'ip',3,'#dbe6f3'); c=o.p(180,40,H); leader(g,[232,-112],[c[0]+20,c[1]-24],'#dbe6f3'); pill(g,[222,-130],'サーバー（IP アドレス 203.0.113.1）',{fs:23,stroke:'#dbe6f3',fill:'#dbe6f3',hl:true});
+  }
+  /* ---------- スライド10：ホテルのロビー ---------- */
+  function build10(svg){
+    var o=new Iso(0,0,1,1), g, c, b, GN='#6fdcae', BU='#7dbcff', YE='#ffb84d';
+    g=lv(svg,'fl',.5); o.box(g,{x:0,y:0,z:-12,w:460,d:360,h:12,col:plateCol('#ffb84d',.12),edge:'#8a7550'});
+    [[70,150,GN],[250,60,BU]].forEach(function(q,i){ var t=2+i*14.5;
+      g=lv(svg,'st'+i,t); person(g,i?o.p(330,28,8):o.p(36,240,8),q[2]);
+      o.box(g,i?{x:250,y:64,z:0,w:160,d:54,h:46,col:solidCol('#4d8fdc'),edge:'#cfe6ff'}:{x:74,y:160,z:0,w:54,d:160,h:46,col:solidCol('#2fae78'),edge:'#c9f5df'}); });
+    var G1=o.p(205,250,0), G2=o.p(315,215,0);
+    g=lv(svg,'g1',5,YE); b=mk('g',{},g); person(b,G1,YE); mv(svg,b,110,64,5,1.4); label(lv(svg,'g1t',6.4),[G1[0],G1[1]+27],'① 到着したとき',21,YE);
+    g=lv(svg,'b1',7.4); bubble(g,[-196,-34],['お部屋は301号室を','お使いください'],236,GN,[-180,56]);
+    g=lv(svg,'ky',9.6); b=mk('g',{},g); mk('rect',{x:f1(G1[0]-36),y:f1(G1[1]-106),width:72,height:34,rx:8,fill:'#16302f',stroke:GN,'stroke-width':3},b); label(b,[G1[0],G1[1]-81],'301',24,'#fff','middle','mn'); mv(svg,b,-90,10,10,1.4);
+    g=lv(svg,'g2',18,YE); b=mk('g',{},g); person(b,G2,YE); mv(svg,b,G1[0]-G2[0],G1[1]-G2[1],18,1.6); label(lv(svg,'g2t',19.8),[G2[0]+14,G2[1]+27],'② 部屋に入った後',21,YE);
+    pill(lv(svg,'q2',20.4),[G2[0]-20,G2[1]-84],'プール？',{fs:21,stroke:YE,fill:YE});
+    g=lv(svg,'b2',21.4); bubble(g,[274,12],['プールは','202号室ですよ'],196,BU,[262,96]);
+    g=lv(svg,'l1',3,GN); c=o.p(110,320,10); leader(g,[-240,268],c,GN); pill(g,[-232,284],'フロントデスク＝DHCP',{fs:23,stroke:GN,fill:GN});
+    g=lv(svg,'l2',17.4,BU); c=o.p(410,96,10); leader(g,[318,318],c,BU); pill(g,[300,336],'コンシェルジュ＝DNS',{fs:23,stroke:BU,fill:BU});
+  }
+  /* ---------- スライド13：ハブ・スイッチ・ルータ ---------- */
+  function build13(svg){
+    var topLab=[], o=new Iso(0,0,1,1), g, c, S=256, X2=436, M=S/2, OG='#ffb84d', GN='#6fdcae', BU='#7dbcff', PP='#cdb0ff';
+    var N=[[10,S-54],[10,10],[S-54,10],[S-54,S-54]], ct=function(k,dx){ return [N[k][0]+22+dx,N[k][1]+22]; };
+    function wire(par,a,b,col,cls,w){ pl(par,[o.p(a[0],a[1],0),o.p(b[0],b[1],0)],col,w||3,cls); }
+    function pp(L){ return L.map(function(q){ return o.p(q[0],q[1],5); }); }
+    function island(id,x,t,hue,col,dev,dc,names,nm,np){
+      g=lv(svg,id+'p',t); o.box(g,{x:x,y:0,z:-12,w:S,d:S,h:12,col:plateCol(hue,.16),edge:col}); label(g,np,nm,23,col);
+      N.forEach(function(q,k){ wire(g,ct(k,x),[x+M,M],'#5b6b82'); });
+      return function(){ g=lv(svg,id+'d',t+.2);
+        [1,2,0].forEach(function(k){ pcb(g,k); }); o.box(g,{x:x+M-40,y:M-40,z:0,w:80,d:80,h:26,col:solidCol(dc),edge:'#ffffff',ew:2.5}); c=o.p(x+M,M,26); topLab.push([id+'n',t+.2,[c[0],c[1]+8],dev]); pcb(g,3); };
+      function pcb(par,k){ var q=N[k]; o.box(par,{x:x+q[0],y:q[1],z:0,w:44,d:44,h:28,col:solidCol('#a9b8cb'),edge:'#ffffff'}); var p=o.p(x+q[0]+22,q[1]+22,28); label(par,[p[0],p[1]+8],names[k],24,'#101a28'); }
+    }
+    var R=[S+(X2-S)/2,M], A2=X2+M;
+    var fa=island('a',0,.6,'#ffb84d',OG,'ハブ','#ffb84d',['A','B','C','D'],'ネットワーク1',[-165,238]);
+    /* ハブ：全員へ */
+    g=lv(svg,'aw',5,OG); wire(g,ct(0,0),[M,M],OG,'flow',4); [1,2,3].forEach(function(k){ wire(lv(svg,'aw'+k,6.4,OG),[M,M],ct(k,0),OG,'flow',4); });
+    var fb=island('b',X2,14,'#3ecf8e',GN,'スイッチ','#6fdcae',['E','F','G','H'],'ネットワーク2',[166,432]);
+    g=lv(svg,'bw',18,GN); wire(g,ct(0,X2),[A2,M],GN,'flow',4); wire(g,[A2,M],ct(2,X2),GN,'flow',4);
+    g=lv(svg,'rw',28); wire(g,[S-30,M],[X2+30,M],'#5b6b82','',4); wire(lv(svg,'rv',31,PP),[M,M],[A2,M],PP,'flow',5);
+    fa(); 
+    g=lv(svg,'rt',28,PP); o.box(g,{x:R[0]-36,y:M-36,z:0,w:72,d:72,h:40,col:solidCol('#cdb0ff'),edge:'#ffffff',ew:2.5,hl:true}); c=o.p(R[0],M,40); topLab.push(['rn',28,[c[0],c[1]+8],'ルータ']);
+    fb();
+    /* 動く点は機器より後に描く（機器の陰に隠れず、通り道が見える） */
+    dot(svg,lv(svg,'ad',5),pp([ct(0,0),[M,M]]),{dur:3,del:5,r:9,col:OG,b:45,fade:'occ'}); [1,2,3].forEach(function(k){ dot(svg,lv(svg,'ad'+k,6.3),pp([[M,M],ct(k,0)]),{dur:3,del:6.3,r:9,col:OG,b:45,fade:'occ'}); });
+    dot(svg,lv(svg,'bd',18),pp([ct(0,X2),[A2,M],ct(2,X2)]),{dur:2.6,del:18,r:9,col:GN});
+    dot(svg,lv(svg,'rd',31),pp([ct(0,0),[M,M],[A2,M],ct(3,X2)]),{dur:4,del:31,r:10,col:PP});
+    topLab.forEach(function(q){ label(lv(svg,q[0],q[1]),q[2],q[3],24,'#101a28'); });   /* 機器名は点より上に描く（点が通っても読める） */
+    pill(lv(svg,'t1',8,OG),[176,-14],'全ての機器に送る',{fs:23,stroke:OG,fill:OG});
+    pill(lv(svg,'t2',21,GN),[560,232],'例：宛先 G にだけ',{fs:23,stroke:GN,fill:GN});
+    pill(lv(svg,'t3',33,PP),[404,112],'別のネットワークへ',{fs:23,stroke:PP,fill:PP});
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build5(E('g5')); build10(E('g10')); build13(E('g13'));
+  ['g5','g10','g13'].forEach(function(i){ fitView([E(i)],6); });
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>セキュリティ対策技術とマネジメント：ファイアウォール・DMZ・IDS と IPS・WAF・VPN・リスクアセスメント・リスク対応の4分類・ISMS とセキュリティポリシー（FE G9 T5–T6）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE G9 T5–T6 対策技術とマネジメント）の部品 =====
+     色：許可・守られている＝緑、攻撃・禁止＝赤、ファイアウォールと注目＝オレンジ、社内＝青 */
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .mn{white-space:pre}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw var(--td,1.6s) linear var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  /* 表のいま見ている行 */
+  .fsv .cur{fill:rgba(255,153,0,.2);opacity:0}
+  .slide.active .fsv .cur{animation:show .3s var(--a) forwards,hide .3s var(--z) forwards}
+  .fsv .cpa{fill:rgba(62,207,142,.14);stroke:#3ecf8e;stroke-width:3.5}
+  /* 通り道を進む札（パケット）。data-fade="keepin" は着いた所に残る */
+  .fsv .pk{opacity:0}
+  @keyframes keepin{0%{opacity:0}8%,100%{opacity:1}}
+  /* 裏返って出る札 */
+  .fsv .flip{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .flip{animation:flip .7s ease-out var(--a) both}
+  @keyframes flip{0%{opacity:0;transform:scaleY(0)}30%{opacity:1}100%{opacity:1;transform:none}}
+  /* 警報ベル */
+  .fsv .ring{transform-box:fill-box;transform-origin:50% 0}
+  .slide.active .fsv .ring{animation:ring .5s ease-in-out var(--a) 12}
+  @keyframes ring{25%{transform:rotate(16deg)}75%{transform:rotate(-16deg)}}
+  /* 縮む・動く（リスクの玉） */
+  .fsv .shr{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .shr{animation:shr 1.6s ease-in-out var(--a) both}
+  @keyframes shr{from{transform:scale(2.3)}to{transform:none}}
+  /* PDCA の輪 */
+  .fsv .whl{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .whl{animation:whl 12s linear infinite}
+  @keyframes whl{to{transform:rotate(360deg)}}
+  /* カードや箱が飛んで入る（.ff＝--dx,--dy から定位置へ、.fz＝定位置から --dx,--dy へ縮みながら吸い込まれて消える） */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .fsv .fz{opacity:0}
+  .slide.active .fsv .fz{animation:fz 1.6s ease-in-out var(--a) both}
+  @keyframes fz{0%{opacity:0;transform:none}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
+  /* 区切り・まとめ */
+  .dv{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px;max-width:1000px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G9</div>
+    <h1 class="r" style="--d:.3s;font-size:56px;white-space:nowrap">セキュリティ対策技術・<br>情報セキュリティマネジメント</h1>
+    <p class="r" style="--d:.9s">どの層で、何を見て防ぐか。組織としてどう決めるか</p>
+    <div class="chips" style="max-width:1060px;margin-top:30px"><div class="r" style="--d:1.6s">原則すべて拒否</div><div class="r" style="--d:2.0s">DMZ → 内部は禁止</div><div class="r" style="--d:2.3s">IDS は検知・IPS は遮断</div><div class="r" style="--d:2.6s">WAF は通信内容を見る</div><div class="r" style="--d:3.0s">VPN＝暗号化されたトンネル</div><div class="r" style="--d:3.4s">特定 → 分析 → 評価</div><div class="r" style="--d:3.7s">低減・回避・移転・保有</div><div class="r" style="--d:4.0s">基本方針・対策基準・実施手順</div></div>
+    <p class="src r" style="--d:4.8s">対応：FE_G9_セキュリティ.md T5〜T6</p>
+  </section>
+
+  <!-- 2 ファイアウォール -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5 ｜ Step 1 ファイアウォール</div>
+    <h1 class="r h1s" style="--d:.3s">ファイアウォール：出入口の門番</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="443番宛の通信は開いた窓口を通ってWebサーバへ届き、22番、25番、21番宛は閉じた窓口で止まる"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a2y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.60s"><text x="0.0" y="26.0" font-size="21" font-weight="700" style="fill:#9fb0c6">インターネットから届く通信（例）</text></g><g class="ap" style="--a:0.80s"><text x="515.0" y="26.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ファイアウォール</text></g><g class="ap" style="--a:0.80s"><rect x="462" y="42" width="106" height="300" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M520.3,42.0 v25.0M464,67.0 H566M497.0,67.0 v25.0M541.5,67.0 v25.0M464,92.0 H566M520.3,92.0 v25.0M464,117.0 H566M497.0,117.0 v25.0M541.5,117.0 v25.0M464,142.0 H566M520.3,142.0 v25.0M464,167.0 H566M497.0,167.0 v25.0M541.5,167.0 v25.0M464,192.0 H566M520.3,192.0 v25.0M464,217.0 H566M497.0,217.0 v25.0M541.5,217.0 v25.0M464,242.0 H566M520.3,242.0 v25.0M464,267.0 H566M497.0,267.0 v25.0M541.5,267.0 v25.0M464,292.0 H566M520.3,292.0 v25.0M464,317.0 H566M497.0,317.0 v25.0M541.5,317.0 v25.0" stroke="#2b1c08" stroke-width="2.5" fill="none"/></g><g class="ap" style="--a:1.40s"><path d="M4,82 H440" fill="none" stroke="#33455f" stroke-width="3" stroke-dasharray="7 7"/></g><g class="ap" style="--a:5.40s"><path class="draw" style="--a:5.40s;animation-duration:0.50s" pathLength="1" d="M582,82 H716" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a2g)"/></g><g class="pk" data-path="105,82 640,82" data-anim="4.60s linear 3.00s infinite" data-fade="ends"><rect x="-103.0" y="-18.0" width="206.0" height="36.0" rx="18" fill="#131d2b" stroke="#8ee6bf" stroke-width="2.5"/><text x="0.0" y="7.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">443番宛（HTTPS）</text></g><g class="pop" style="--a:1.60s"><rect x="450.0" y="56.0" width="130.0" height="52.0" rx="8" fill="#12352a" stroke="#3ecf8e" stroke-width="3"/><text x="515.0" y="90.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">443番 開</text></g><g class="ap" style="--a:1.40s"><path d="M4,156 H440" fill="none" stroke="#33455f" stroke-width="3" stroke-dasharray="7 7"/></g><g class="pop" style="--a:1.85s"><rect x="450.0" y="130.0" width="130.0" height="52.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="515.0" y="164.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">22番 閉</text></g><g class="pk" data-path="110,156 340,156 200,156" data-anim="2.40s linear 9.00s 1" data-fade="keepin"><rect x="-85.0" y="-18.0" width="170.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="0.0" y="7.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">22番宛（SSH）</text></g><g class="pop" style="--a:10.40s"><circle cx="424" cy="156" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M417.5,149.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:1.40s"><path d="M4,230 H440" fill="none" stroke="#33455f" stroke-width="3" stroke-dasharray="7 7"/></g><g class="pop" style="--a:2.10s"><rect x="450.0" y="204.0" width="130.0" height="52.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="515.0" y="238.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">25番 閉</text></g><g class="pk" data-path="110,230 340,230 200,230" data-anim="2.40s linear 13.00s 1" data-fade="keepin"><rect x="-91.0" y="-18.0" width="182.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="0.0" y="7.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">25番宛（SMTP）</text></g><g class="pop" style="--a:14.40s"><circle cx="424" cy="230" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M417.5,223.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:1.40s"><path d="M4,304 H440" fill="none" stroke="#33455f" stroke-width="3" stroke-dasharray="7 7"/></g><g class="pop" style="--a:2.35s"><rect x="450.0" y="278.0" width="130.0" height="52.0" rx="8" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="515.0" y="312.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">21番 閉</text></g><g class="pk" data-path="110,304 340,304 200,304" data-anim="2.40s linear 17.00s 1" data-fade="keepin"><rect x="-85.0" y="-18.0" width="170.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="0.0" y="7.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">21番宛（FTP）</text></g><g class="pop" style="--a:18.40s"><circle cx="424" cy="304" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M417.5,297.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="pop" style="--a:2.20s"><rect x="726.0" y="42.0" width="426.0" height="80.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><rect x="742.0" y="54.0" width="60.0" height="56.0" rx="6" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><path d="M751,63.3333 H778" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="790" cy="63.3333" r="4" fill="#3ecf8e"/><path d="M751,82 H778" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="790" cy="82" r="4" fill="#3ecf8e"/><path d="M751,100.667 H778" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="790" cy="100.667" r="4" fill="#3ecf8e"/><text x="820.0" y="76.0" font-size="24" font-weight="700" style="fill:#8ee6bf">Webサーバ</text><text x="820.0" y="106.0" font-size="21" font-weight="700">443番の窓口で受け取る</text></g><g class="ap" style="--a:21.00s"><rect x="622.0" y="142.0" width="530.0" height="200.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:21.40s"><text x="644.0" y="180.0" font-size="24" font-weight="700" style="fill:#7dbcff">IPアドレス ＝ 建物の住所</text></g><g class="ap" style="--a:23.40s"><text x="644.0" y="220.0" font-size="24" font-weight="700" style="fill:#ffb84d">ポート番号 ＝ その建物の何番窓口宛か</text></g><g class="ap" style="--a:26.40s"><text x="644.0" y="272.0" font-size="24" font-weight="700" style="fill:#ff8a8a">閉じた窓口には、外部から到達できない</text></g><g class="ap" style="--a:29.00s"><text x="644.0" y="312.0" font-size="22" font-weight="700">許可されていない通信を遮断する＝防火壁</text></g></svg><div class="why w14 r" style="--d:32.0s"><span>ここがポイント</span><b class="o">IPアドレスとポートのルール</b>で通信を制御。窓口を閉じておけば、そのサービスに脆弱性があっても外部から到達できない。</div>
+  </section>
+
+  <!-- 3 ルール -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5 ｜ Step 1 フィルタリング</div>
+    <h1 class="r h1s" style="--d:.3s">フィルタリングのルール</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="送信元、宛先、ポート、動作の4行のルール表。上から順に照合し、どれにも合わない通信は最後の行で拒否する"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="40" rx="8" fill="#26354b"/><text x="20.0" y="28.0" font-size="21" font-weight="700" style="fill:#ffb84d">送信元</text><text x="270.0" y="28.0" font-size="21" font-weight="700" style="fill:#ffb84d">宛先</text><text x="520.0" y="28.0" font-size="21" font-weight="700" style="fill:#ffb84d">ポート</text><text x="680.0" y="28.0" font-size="21" font-weight="700" style="fill:#ffb84d">動作</text></g><rect class="cur" style="--a:9.60s;--z:12.00s" x="0" y="41" width="1152" height="45" rx="8"/><rect class="cur" style="--a:15.00s;--z:15.80s" x="0" y="41" width="1152" height="45" rx="8"/><rect class="cur" style="--a:15.80s;--z:16.60s" x="0" y="88" width="1152" height="45" rx="8"/><rect class="cur" style="--a:16.60s;--z:19.00s" x="0" y="135" width="1152" height="45" rx="8"/><rect class="cur" style="--a:22.60s;--z:23.40s" x="0" y="41" width="1152" height="45" rx="8"/><rect class="cur" style="--a:23.40s;--z:24.20s" x="0" y="88" width="1152" height="45" rx="8"/><rect class="cur" style="--a:24.20s;--z:25.00s" x="0" y="135" width="1152" height="45" rx="8"/><rect class="cur" style="--a:25.00s;--z:27.40s" x="0" y="182" width="1152" height="45" rx="8"/><g class="ap" style="--a:30.00s"><rect x="0.0" y="183.0" width="1152.0" height="43.0" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3"/></g><g class="ap" style="--a:1.60s"><path d="M0,87 H1152" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="72.0" font-size="23" font-weight="700">インターネット</text><text x="270.0" y="72.0" font-size="23" font-weight="700">Webサーバ</text><text x="520.0" y="72.0" font-size="23" font-weight="700">443</text><text x="680.0" y="72.0" font-size="23" font-weight="700" style="fill:#8ee6bf">許可</text></g><g class="ap" style="--a:2.80s"><path d="M0,134 H1152" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="119.0" font-size="23" font-weight="700">インターネット</text><text x="270.0" y="119.0" font-size="23" font-weight="700">社内DBサーバ</text><text x="520.0" y="119.0" font-size="23" font-weight="700">3306</text><text x="680.0" y="119.0" font-size="23" font-weight="700" style="fill:#ff8a8a">拒否</text></g><g class="ap" style="--a:4.00s"><path d="M0,181 H1152" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="166.0" font-size="23" font-weight="700">社内LAN</text><text x="270.0" y="166.0" font-size="23" font-weight="700">インターネット</text><text x="520.0" y="166.0" font-size="23" font-weight="700">443</text><text x="680.0" y="166.0" font-size="23" font-weight="700" style="fill:#8ee6bf">許可</text></g><g class="ap" style="--a:5.20s"><path d="M0,228 H1152" stroke="#2c3d55" stroke-width="1.5"/><text x="20.0" y="213.0" font-size="23" font-weight="700">それ以外</text><text x="270.0" y="213.0" font-size="23" font-weight="700">それ以外</text><text x="520.0" y="213.0" font-size="23" font-weight="700">すべて</text><text x="680.0" y="213.0" font-size="23" font-weight="700" style="fill:#ff8a8a">拒否</text><text x="830.0" y="213.0" font-size="22" font-weight="700" style="fill:#ffb84d">← 最後は原則すべて拒否</text></g><g class="pop" style="--a:8.40s"><rect x="0.0" y="244.0" width="372.0" height="106.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><rect x="14.0" y="253.0" width="48.0" height="28.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="38.0" y="273.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">例</text><text x="74.0" y="274.0" font-size="20" font-weight="700">インターネット → Webサーバ</text><text x="74.0" y="304.0" font-size="21" font-weight="700" style="fill:#7dbcff">443番宛</text></g><g class="ap" style="--a:11.40s"><circle cx="36" cy="322" r="15" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M29,322 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="74.0" y="336.0" font-size="22" font-weight="700" style="fill:#8ee6bf">1行目に一致 → 許可</text></g><g class="pop" style="--a:13.60s"><rect x="390.0" y="244.0" width="372.0" height="106.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><rect x="404.0" y="253.0" width="48.0" height="28.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="428.0" y="273.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">例</text><text x="464.0" y="274.0" font-size="20" font-weight="700">社内LAN → インターネット</text><text x="464.0" y="304.0" font-size="21" font-weight="700" style="fill:#7dbcff">443番宛</text></g><g class="ap" style="--a:18.00s"><circle cx="426" cy="322" r="15" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M419,322 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="464.0" y="336.0" font-size="22" font-weight="700" style="fill:#8ee6bf">3行目に一致 → 許可</text></g><g class="pop" style="--a:21.20s"><rect x="780.0" y="244.0" width="372.0" height="106.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><rect x="794.0" y="253.0" width="48.0" height="28.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="818.0" y="273.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#ffb84d">例</text><text x="854.0" y="274.0" font-size="20" font-weight="700">インターネット → Webサーバ</text><text x="854.0" y="304.0" font-size="21" font-weight="700" style="fill:#7dbcff">22番宛</text></g><g class="ap" style="--a:26.40s"><circle cx="816" cy="322" r="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M809.5,315.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="854.0" y="336.0" font-size="22" font-weight="700" style="fill:#ff8a8a">どれにも合わない → 拒否</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>試験の鉄則</span><b class="o">原則すべて拒否し、必要な通信だけを個別に許可</b>（ホワイトリスト方式）。「危険な通信だけ拒否」は、想定外の通信を見落とす。</div>
+  </section>
+
+  <!-- 4 悪い構成 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5 ｜ Step 2 なぜもう1つ区画が要るのか</div>
+    <h1 class="r h1s" style="--d:.3s">公開サーバーをどこに置くか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="公開サーバーを社内LANの中に置いた悪い構成。Webサーバが乗っ取られ、社員PCと基幹DBに攻撃が広がる"><defs><marker id="a4s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a4o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a4p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a4y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="330.0" height="52.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="165.0" y="33.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">公開＝外部から接続を受け付ける</text></g><g class="ap" style="--a:3.60s"><path class="draw" style="--a:3.60s;animation-duration:0.40s" pathLength="1" d="M334,26 H378" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a4s)"/></g><g class="pop" style="--a:3.60s"><rect x="384.0" y="0.0" width="400.0" height="52.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="2"/><text x="584.0" y="33.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">外部から到達できる場所に置くしかない</text></g><g class="ap" style="--a:6.20s"><path class="draw" style="--a:6.20s;animation-duration:0.40s" pathLength="1" d="M788,26 H832" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a4s)"/></g><g class="pop" style="--a:6.20s"><rect x="838.0" y="0.0" width="314.0" height="52.0" rx="12" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2"/><text x="995.0" y="33.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">いつか侵入される可能性がある</text></g><g class="pop" style="--a:9.00s"><path transform="translate(0,166) scale(1.02)" d="M30,84 a25,25 0 0 1 0,-50 a36,36 0 0 1 68,-10 a30,30 0 0 1 32,60 z" fill="#1b2940" stroke="#9fb0c6" stroke-width="3" stroke-linejoin="round"/><text x="84.0" y="238.0" font-size="19" font-weight="700" text-anchor="middle">インターネット</text></g><g class="ap" style="--a:10.00s"><path d="M164,212 H470" fill="none" stroke="#6f84a3" stroke-width="3.5"/></g><g class="pop" style="--a:9.60s"><rect x="232" y="136" width="64" height="152" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M267.2,136.0 v25.3M234,161.3 H294M253.1,161.3 v25.3M280.0,161.3 v25.3M234,186.7 H294M267.2,186.7 v25.3M234,212.0 H294M253.1,212.0 v25.3M280.0,212.0 v25.3M234,237.3 H294M267.2,237.3 v25.3M234,262.7 H294M253.1,262.7 v25.3M280.0,262.7 v25.3" stroke="#2b1c08" stroke-width="2.5" fill="none"/></g><g class="ap" style="--a:9.60s"><text x="264.0" y="122.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ファイアウォール</text></g><g class="ap" style="--a:10.40s"><rect x="372.0" y="76.0" width="780.0" height="272.0" rx="16" fill="#14243a" stroke="#4da3ff" stroke-width="3"/><text x="392.0" y="108.0" font-size="24" font-weight="700" style="fill:#7dbcff">社内LAN</text></g><g class="pop" style="--a:11.20s"><g class="hd2" style="--a:19.00s"><rect x="470.0" y="160.0" width="96.0" height="92.0" rx="6" fill="#16302f" stroke="#3ecf8e" stroke-width="2.5"/><path d="M479,175.333 H542" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="554" cy="175.333" r="4" fill="#3ecf8e"/><path d="M479,206 H542" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="554" cy="206" r="4" fill="#3ecf8e"/><path d="M479,236.667 H542" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="554" cy="236.667" r="4" fill="#3ecf8e"/></g></g><g class="ap" style="--a:19.00s"><rect x="470.0" y="160.0" width="96.0" height="92.0" rx="6" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M479,175.333 H542" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><circle cx="554" cy="175.333" r="4" fill="#3a4e6b"/><path d="M479,206 H542" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><circle cx="554" cy="206" r="4" fill="#3a4e6b"/><path d="M479,236.667 H542" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><circle cx="554" cy="236.667" r="4" fill="#3a4e6b"/></g><g class="ap" style="--a:11.40s"><text x="518.0" y="280.0" font-size="21" font-weight="700" text-anchor="middle">Webサーバ（公開）</text></g><g class="pop" style="--a:19.60s"><rect x="437.0" y="299.0" width="162.0" height="38.0" rx="19" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2.5"/><text x="518.0" y="325.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">乗っ取られた</text></g><g class="pop" style="--a:12.20s"><g class="hd2" style="--a:26.00s"><g transform="translate(820,120) scale(1.05)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#7dbcff" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#7dbcff"/><path d="M12,16 h34 M12,28 h50" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/></g></g></g><g class="ap" style="--a:26.00s"><g transform="translate(820,120) scale(1.05)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#ff5d5d" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#ff5d5d"/><path d="M12,16 h34 M12,28 h50" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:12.40s"><text x="914.0" y="158.0" font-size="23" font-weight="700">社員PC</text></g><g class="pop" style="--a:13.00s"><g class="hd2" style="--a:28.40s"><path d="M828,258 v58 a36,10 0 0 0 72,0 v-58 a36,10 0 0 0 -72,0 z" fill="#2a2745" stroke="#cdb0ff" stroke-width="2.5"/><path d="M828,258 a36,10 0 0 0 72,0" fill="none" stroke="#cdb0ff" stroke-width="2.5"/></g></g><g class="ap" style="--a:28.40s"><path d="M828,258 v58 a36,10 0 0 0 72,0 v-58 a36,10 0 0 0 -72,0 z" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M828,258 a36,10 0 0 0 72,0" fill="none" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:13.20s"><text x="914.0" y="300.0" font-size="23" font-weight="700">基幹DB</text></g><circle class="dot" r="10" style="fill:#ff8a8a" data-path="150,212 462,212" data-anim="2.00s linear 15.00s 2"/><g class="ap" style="--a:23.60s"><path class="draw" style="--a:23.60s;animation-duration:0.80s" pathLength="1" d="M576,196 L804,156" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a4r)"/></g><circle class="dot" r="8" style="fill:#ff8a8a" data-path="576,196 804,156" data-anim="1.60s linear 24.40s infinite"/><g class="ap" style="--a:26.40s"><path class="draw" style="--a:26.40s;animation-duration:0.80s" pathLength="1" d="M576,220 L808,290" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a4r)"/></g><circle class="dot" r="8" style="fill:#ff8a8a" data-path="576,220 808,290" data-anim="1.60s linear 27.20s infinite"/><g class="pop" style="--a:30.60s"><rect x="1002.0" y="172.0" width="136.0" height="92.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="1070.0" y="212.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">被害が</text><text x="1070.0" y="244.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">全社に波及</text></g></svg><div class="why w14 r" style="--d:33.0s"><span>ここがポイント</span>【悪い構成】乗っ取られた瞬間、攻撃者は<b class="r">「社内LANの中」に立てる</b> → 内部から自由に攻撃できてしまう。</div>
+  </section>
+
+  <!-- 5 DMZ -->
+  <section class="slide" data-dur="50">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G9 T5 ｜ Step 2 DMZ（非武装地帯）</div>
+        <h1 class="r" style="--d:.3s">DMZ：第3の区画</h1>
+        <ul class="terms"><li class="r" style="--d:6.0s;--c:#ffb84d"><b>DMZ</b><em>外部に公開するサーバーを置く、インターネットとも社内LANとも切り離された区画</em></li><li class="r" style="--d:20.0s;--c:#ff8a8a"><b>Webサーバが乗っ取られても</b><em>攻撃者がいるのは DMZ の中</em></li><li class="r" style="--d:27.0s;--c:#8ee6bf"><b>内部ファイアウォールが止める</b><em>「DMZ → 社内LAN」の通信は通さない</em></li></ul>
+        <div class="why r" style="--d:34s"><span>ここがポイント</span>被害を <b class="o">DMZ の中に閉じ込められる</b>。<span class="nw" style="display:inline;font:inherit;color:inherit">社内LANには進めない。</span></div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g5" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左上からインターネット、外部ファイアウォール、DMZ、内部ファイアウォール、社内LANの順に並ぶ。乗っ取られたWebサーバから社内LANへの攻撃は内部ファイアウォールで止まる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 6 通信ルール -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5 ｜ Step 2 向きごとの可否</div>
+    <h1 class="r h1s" style="--d:.3s">DMZ の通信ルール</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="外部からDMZは許可、外部から内部は禁止、DMZから内部は禁止で最重要、内部からDMZは許可、内部から外部は制限付きで許可"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="150.0" height="350.0" rx="12" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2"/><text x="75.0" y="34.0" font-size="25" font-weight="700" text-anchor="middle">外部</text></g><g class="ap" style="--a:0.80s"><rect x="280.0" y="0.0" width="170.0" height="350.0" rx="12" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><text x="365.0" y="34.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">DMZ</text></g><g class="ap" style="--a:0.80s"><rect x="580.0" y="0.0" width="150.0" height="350.0" rx="12" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2"/><text x="655.0" y="34.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">内部</text></g><g class="ap" style="--a:1.40s"><rect x="202" y="50" width="26" height="296" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M216.3,50.0 v21.1M204,71.1 H226M210.6,71.1 v21.1M221.5,71.1 v21.1M204,92.3 H226M216.3,92.3 v21.1M204,113.4 H226M210.6,113.4 v21.1M221.5,113.4 v21.1M204,134.6 H226M216.3,134.6 v21.1M204,155.7 H226M210.6,155.7 v21.1M221.5,155.7 v21.1M204,176.9 H226M216.3,176.9 v21.1M204,198.0 H226M210.6,198.0 v21.1M221.5,198.0 v21.1M204,219.1 H226M216.3,219.1 v21.1M204,240.3 H226M210.6,240.3 v21.1M221.5,240.3 v21.1M204,261.4 H226M216.3,261.4 v21.1M204,282.6 H226M210.6,282.6 v21.1M221.5,282.6 v21.1M204,303.7 H226M216.3,303.7 v21.1M204,324.9 H226M210.6,324.9 v21.1M221.5,324.9 v21.1" stroke="#2b1c08" stroke-width="2.5" fill="none"/></g><g class="ap" style="--a:1.40s"><text x="215.0" y="20.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">外部ファイア</text></g><g class="ap" style="--a:1.40s"><text x="215.0" y="44.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ウォール</text></g><g class="ap" style="--a:1.40s"><rect x="502" y="50" width="26" height="296" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M516.3,50.0 v21.1M504,71.1 H526M510.6,71.1 v21.1M521.5,71.1 v21.1M504,92.3 H526M516.3,92.3 v21.1M504,113.4 H526M510.6,113.4 v21.1M521.5,113.4 v21.1M504,134.6 H526M516.3,134.6 v21.1M504,155.7 H526M510.6,155.7 v21.1M521.5,155.7 v21.1M504,176.9 H526M516.3,176.9 v21.1M504,198.0 H526M510.6,198.0 v21.1M521.5,198.0 v21.1M504,219.1 H526M516.3,219.1 v21.1M504,240.3 H526M510.6,240.3 v21.1M521.5,240.3 v21.1M504,261.4 H526M516.3,261.4 v21.1M504,282.6 H526M510.6,282.6 v21.1M521.5,282.6 v21.1M504,303.7 H526M516.3,303.7 v21.1M504,324.9 H526M510.6,324.9 v21.1M521.5,324.9 v21.1" stroke="#2b1c08" stroke-width="2.5" fill="none"/></g><g class="ap" style="--a:1.40s"><text x="515.0" y="20.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">内部ファイア</text></g><g class="ap" style="--a:1.40s"><text x="515.0" y="44.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ウォール</text></g><g><g class="ap" style="--a:3.00s"><circle cx="75" cy="82" r="9" fill="#8ee6bf"/></g><g class="ap" style="--a:3.20s"><path class="draw" style="--a:3.20s;animation-duration:1.00s" pathLength="1" d="M75,82 H365" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a6g)"/></g></g><circle class="dot" r="8" style="fill:#8ee6bf" data-path="75,82 357,82" data-anim="2.00s linear 4.40s infinite"/><g class="ap" style="--a:4.50s"><text x="762.0" y="90.0" font-size="25" font-weight="700" style="fill:#8ee6bf">許可</text></g><g class="ap" style="--a:4.80s"><text x="830.0" y="90.0" font-size="21" font-weight="700">公開サービスの提供に必要</text></g><g><g class="ap" style="--a:9.00s"><circle cx="75" cy="140" r="9" fill="#ff8a8a"/></g><g class="ap" style="--a:9.20s"><path class="draw" style="--a:9.20s;animation-duration:1.00s" pathLength="1" d="M75,140 H191" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a6r)"/></g></g><circle class="dot" r="8" style="fill:#ff8a8a" data-path="75,140 183,140" data-anim="2.00s linear 10.40s infinite"/><g class="pop" style="--a:10.30s"><circle cx="215" cy="140" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M208.5,133.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:10.50s"><text x="762.0" y="148.0" font-size="25" font-weight="700" style="fill:#ff8a8a">禁止</text></g><g class="ap" style="--a:10.80s"><text x="830.0" y="148.0" font-size="21" font-weight="700">外部から直接触らせない</text></g><g class="ap" style="--a:16.60s"><rect x="748.0" y="171.0" width="404.0" height="54.0" rx="10" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/></g><g><g class="ap" style="--a:15.00s"><circle cx="365" cy="198" r="9" fill="#ff8a8a"/></g><g class="ap" style="--a:15.20s"><path class="draw" style="--a:15.20s;animation-duration:1.00s" pathLength="1" d="M365,198 H491" fill="none" stroke="#ff5d5d" stroke-width="7" marker-end="url(#a6r)"/></g></g><circle class="dot" r="8" style="fill:#ff8a8a" data-path="365,198 483,198" data-anim="2.00s linear 16.40s infinite"/><g class="pop" style="--a:16.30s"><circle cx="515" cy="198" r="19" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M508.5,191.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:16.50s"><text x="762.0" y="206.0" font-size="25" font-weight="700" style="fill:#ff8a8a">禁止</text></g><g class="ap" style="--a:16.80s"><text x="830.0" y="206.0" font-size="21" font-weight="700">乗っ取られても侵入させない</text></g><g><g class="ap" style="--a:22.00s"><circle cx="655" cy="256" r="9" fill="#8ee6bf"/></g><g class="ap" style="--a:22.20s"><path class="draw" style="--a:22.20s;animation-duration:1.00s" pathLength="1" d="M655,256 H365" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a6g)"/></g></g><circle class="dot" r="8" style="fill:#8ee6bf" data-path="655,256 373,256" data-anim="2.00s linear 23.40s infinite"/><g class="ap" style="--a:23.50s"><text x="762.0" y="264.0" font-size="25" font-weight="700" style="fill:#8ee6bf">許可</text></g><g class="ap" style="--a:23.80s"><text x="830.0" y="264.0" font-size="21" font-weight="700">自社サイトやメールの利用</text></g><g><g class="ap" style="--a:27.00s"><circle cx="655" cy="314" r="9" fill="#8ee6bf"/></g><g class="ap" style="--a:27.20s"><path class="draw" style="--a:27.20s;animation-duration:1.00s" pathLength="1" d="M655,314 H75" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a6g)"/></g></g><circle class="dot" r="8" style="fill:#8ee6bf" data-path="655,314 83,314" data-anim="2.00s linear 28.40s infinite"/><g class="ap" style="--a:28.50s"><text x="762.0" y="322.0" font-size="25" font-weight="700" style="fill:#8ee6bf">許可</text></g><g class="ap" style="--a:28.80s"><text x="830.0" y="322.0" font-size="21" font-weight="700">制限付き。ネット利用のため</text></g><g class="pop" style="--a:17.40s"><rect x="1048.0" y="151.0" width="90.0" height="32.0" rx="16" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2.5"/><text x="1093.0" y="174.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">最重要</text></g></svg><div class="why w14 r" style="--d:32.5s"><span>試験の鉄則</span>公開サーバーは<b class="o">いつか侵入されるものとして扱う</b>。侵入を防ぐのではなく、<b class="o">侵入後の被害の広がりを止める</b>ための構成。</div>
+  </section>
+
+  <!-- 7 IDSとIPS -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5 ｜ Step 3 IDS／IPS</div>
+    <h1 class="r h1s" style="--d:.3s">IDS と IPS</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="IDSは不審な通信を検知し管理者に通知するが通信は通る。IPSは自動的に遮断する"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="562.0" height="350.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:1.00s"><text x="20.0" y="38.0" font-size="30" font-weight="700" style="fill:#ffb84d">IDS</text></g><g class="ap" style="--a:1.00s"><text x="84.0" y="37.0" font-size="23" font-weight="700">（侵入検知システム）</text></g><g class="ap" style="--a:1.50s"><text x="20.0" y="68.0" font-size="21" font-weight="700"><tspan style="fill:#9fb0c6">Intrusion </tspan><tspan style="fill:#ffb84d">Detection</tspan><tspan style="fill:#9fb0c6"> System</tspan></text></g><g class="ap" style="--a:1.80s"><path d="M20,132 H420" fill="none" stroke="#5b6b82" stroke-width="3.5"/></g><g class="pop" style="--a:2.00s"><rect x="430.0" y="92.0" width="84.0" height="80.0" rx="6" fill="#17304d" stroke="#4da3ff" stroke-width="2.5"/><path d="M439,105.333 H490" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="502" cy="105.333" r="4" fill="#4da3ff"/><path d="M439,132 H490" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="502" cy="132" r="4" fill="#4da3ff"/><path d="M439,158.667 H490" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="502" cy="158.667" r="4" fill="#4da3ff"/></g><g class="ap" style="--a:2.00s"><text x="472.0" y="198.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">社内</text></g><g class="pk" data-path="85,132 130,132" data-anim="1.20s linear 3.40s 1" data-fade="keepin"><rect x="-65.0" y="-18.0" width="130.0" height="36.0" rx="18" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2.5"/><text x="0.0" y="7.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">不審な通信</text></g><circle class="dot" r="10" style="fill:#ff8a8a" data-path="200,132 424,132" data-anim="2.60s linear 5.00s infinite"/><g class="pop" style="--a:2.20s"><rect x="216.0" y="98.0" width="110.0" height="68.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="271.0" y="142.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">IDS</text></g><g class="ap" style="--a:6.60s"><text x="378.0" y="118.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">通過</text></g><g class="ap" style="--a:5.60s"><g class="ring" style="--a:6.0s"><g transform="translate(246,206) scale(1.15)"><path d="M-22,14 q7,-6 7,-22 a15,15 0 0 1 30,0 q0,16 7,22 z" fill="#2b2211" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><circle cx="0" cy="20" r="5" fill="#ffb84d"/></g></g></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.50s" pathLength="1" d="M282,206 H338" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a7o)"/></g><g class="ap" style="--a:7.40s"><g transform="translate(372,216) scale(0.9)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#7dbcff" stroke-width="3"/></g></g><g class="ap" style="--a:7.40s"><text x="40.0" y="214.0" font-size="21" font-weight="700" style="fill:#ffb84d">管理者に通知する</text></g><g class="ap" style="--a:9.00s"><path d="M16,248 H546" stroke="#2c3d55" stroke-width="2"/><text x="20.0" y="286.0" font-size="21" font-weight="700" style="fill:#9fb0c6">対応</text><text x="80.0" y="286.0" font-size="23" font-weight="700" style="fill:#ffb84d">検知のみ（人の判断が必要）</text></g><g class="ap" style="--a:11.40s"><text x="20.0" y="328.0" font-size="21" font-weight="700" style="fill:#9fb0c6">弱点</text><text x="80.0" y="328.0" font-size="23" font-weight="700" style="fill:#ff8a8a">人が対応するまでの間、被害が進む</text></g><g class="ap" style="--a:16.00s"><rect x="590.0" y="0.0" width="562.0" height="350.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:16.00s"><text x="610.0" y="38.0" font-size="30" font-weight="700" style="fill:#8ee6bf">IPS</text></g><g class="ap" style="--a:16.00s"><text x="674.0" y="37.0" font-size="23" font-weight="700">（侵入防止システム）</text></g><g class="ap" style="--a:16.50s"><text x="610.0" y="68.0" font-size="21" font-weight="700"><tspan style="fill:#9fb0c6">Intrusion </tspan><tspan style="fill:#8ee6bf">Prevention</tspan><tspan style="fill:#9fb0c6"> System</tspan></text></g><g class="ap" style="--a:16.80s"><path d="M610,132 H805" fill="none" stroke="#5b6b82" stroke-width="3.5"/></g><g class="ap" style="--a:16.80s"><path d="M920,132 H1010" fill="none" stroke="#4a5b74" stroke-width="3.5" stroke-dasharray="7 7"/></g><g class="pop" style="--a:17.00s"><rect x="1020.0" y="92.0" width="84.0" height="80.0" rx="6" fill="#17304d" stroke="#4da3ff" stroke-width="2.5"/><path d="M1029,105.333 H1080" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="1092" cy="105.333" r="4" fill="#4da3ff"/><path d="M1029,132 H1080" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="1092" cy="132" r="4" fill="#4da3ff"/><path d="M1029,158.667 H1080" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="1092" cy="158.667" r="4" fill="#4da3ff"/></g><g class="ap" style="--a:17.00s"><text x="1062.0" y="198.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">社内</text></g><g class="pk" data-path="675,132 720,132" data-anim="1.20s linear 18.40s 1" data-fade="keepin"><rect x="-65.0" y="-18.0" width="130.0" height="36.0" rx="18" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2.5"/><text x="0.0" y="7.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">不審な通信</text></g><circle class="dot" r="8" style="fill:#ff8a8a" data-path="780,132 804,132" data-anim="0.90s linear 20.00s infinite"/><g class="pop" style="--a:17.20s"><rect x="806.0" y="98.0" width="110.0" height="68.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="861.0" y="142.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">IPS</text></g><g class="pop" style="--a:20.60s"><circle cx="942" cy="132" r="22" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M935.5,125.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:21.00s"><text x="861.0" y="212.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">自動的に遮断する</text></g><g class="ap" style="--a:24.00s"><path d="M606,248 H1136" stroke="#2c3d55" stroke-width="2"/><text x="610.0" y="286.0" font-size="21" font-weight="700" style="fill:#9fb0c6">対応</text><text x="670.0" y="286.0" font-size="23" font-weight="700" style="fill:#8ee6bf">検知 ＋ 自動対応</text></g><g class="ap" style="--a:26.40s"><text x="610.0" y="328.0" font-size="21" font-weight="700" style="fill:#9fb0c6">弱点</text><text x="670.0" y="328.0" font-size="23" font-weight="700" style="fill:#ff8a8a">誤検知の際、正常な業務通信まで遮断</text></g></svg><div class="why w14 r" style="--d:32.0s"><span>試験の鉄則</span>「検知して知らせるだけ」→ <b class="o">IDS（Detection）</b>。「検知して自動的に防ぐ」→ <b class="g">IPS（Prevention）</b>。D と P で区別。</div>
+  </section>
+
+  <!-- 8 WAF -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5 ｜ Step 4 WAF（Web Application Firewall）</div>
+    <h1 class="r h1s" style="--d:.3s">WAF：Webアプリ専門の検査官</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="443番宛のHTTPS通信はファイアウォールを通過する。WAFが中身を読んでSQLインジェクションを見つけ、Webアプリの手前で遮断する"><g class="ap" style="--a:1.00s"><path d="M20,160 H262" fill="none" stroke="#6f84a3" stroke-width="3.5"/></g><g class="ap" style="--a:1.00s"><path d="M422,160 H440" fill="none" stroke="#6f84a3" stroke-width="3.5"/></g><g class="ap" style="--a:1.00s"><path d="M756,160 H950" fill="none" stroke="#4a5b74" stroke-width="3.5" stroke-dasharray="7 7"/></g><g class="pk" data-path="90,160 90,160 530,160" data-anim="6.00s linear 3.00s 1" data-fade="keepin"><rect x="-84" y="-42" width="168" height="84" rx="10" fill="#1c2b42" stroke="#dbe6f3" stroke-width="3"/><text x="0.0" y="-8.0" font-size="22" font-weight="700" text-anchor="middle">443番宛</text><text x="0.0" y="22.0" font-size="21" font-weight="700" text-anchor="middle">HTTPS通信</text></g><g class="pop" style="--a:1.20s"><rect x="262" y="96" width="166" height="128" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M353.3,96.0 v25.6M264,121.6 H426M316.8,121.6 v25.6M386.5,121.6 v25.6M264,147.2 H426M353.3,147.2 v25.6M264,172.8 H426M316.8,172.8 v25.6M386.5,172.8 v25.6M264,198.4 H426M353.3,198.4 v25.6" stroke="#2b1c08" stroke-width="2.5" fill="none"/><rect x="270.0" y="132.0" width="150.0" height="58.0" rx="8" fill="#2b2211" stroke="#ff9900" stroke-width="2.5"/><text x="345.0" y="157.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ファイア</text><text x="345.0" y="181.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ウォール</text></g><g class="pop" style="--a:6.40s"><rect x="230.0" y="0.0" width="230.0" height="78.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2"/><text x="345.0" y="32.0" font-size="21" font-weight="700" text-anchor="middle">見るのは IP とポート</text><text x="345.0" y="63.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">443番宛 → 許可</text></g><g class="pop" style="--a:1.80s"><rect x="640.0" y="96.0" width="116.0" height="128.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="698.0" y="136.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">WAF</text><circle cx="692" cy="176" r="17" fill="rgba(255,255,255,.06)" stroke="#8ee6bf" stroke-width="5"/><path d="M704.24,188.24 l13.6,13.6" stroke="#8ee6bf" stroke-width="7" stroke-linecap="round"/></g><g class="pop" style="--a:14.00s"><rect x="556.0" y="0.0" width="284.0" height="78.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/><text x="698.0" y="32.0" font-size="22" font-weight="700" text-anchor="middle">中身（本文）まで読む</text><text x="698.0" y="63.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">攻撃を発見 → 遮断</text></g><g class="pop" style="--a:2.20s"><rect x="958.0" y="96.0" width="194.0" height="128.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><g transform="translate(1017,108) scale(1)"><rect x="0" y="0" width="76" height="50" rx="6" fill="#0b121c" stroke="#7dbcff" stroke-width="3"/><path d="M28,50 h20 l4,12 h-28 z" fill="#7dbcff"/><path d="M12,16 h34 M12,28 h50" stroke="#7dbcff" stroke-width="4" stroke-linecap="round"/></g><text x="1055.0" y="208.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#7dbcff">Webアプリ</text></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:0.40s" pathLength="1" d="M530,204 V236" fill="none" stroke="#ff8a8a" stroke-width="3"/></g><g class="pop" style="--a:12.60s"><rect x="410.0" y="236.0" width="346.0" height="44.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><g transform="translate(434,258) scale(0.7)"><path d="M-20,-10 l8,5 M20,-10 l-8,5 M-22,4 h9 M22,4 h-9 M-18,18 l7,-6 M18,18 l-7,-6" stroke="#ff8a8a" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="0" cy="3" rx="13" ry="16" fill="#7a2530" stroke="#ff8a8a" stroke-width="3"/><circle cx="0" cy="-16" r="7" fill="#ff8a8a"/></g><text x="458.0" y="266.0" font-size="22" font-weight="700" style="fill:#ff8a8a">中身：SQLインジェクション</text></g><g class="pop" style="--a:16.00s"><circle cx="856" cy="160" r="24" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M849.5,153.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:16.60s"><text x="856.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">届かない</text></g><g class="ap" style="--a:20.00s"><text x="0.0" y="314.0" font-size="23" font-weight="700">SQLインジェクションも XSS も、正規の「443番ポート宛のHTTPS通信」として届く</text></g><g class="ap" style="--a:23.60s"><text x="0.0" y="347.0" font-size="23" font-weight="700" style="fill:#ffb84d">→ ファイアウォールから見れば「許可すべき通信」にしか見えない</text></g></svg><div class="why w14 r" style="--d:30.0s"><span>ここがポイント</span><b class="o">中身を読まないと攻撃だと判断できない</b>。そこで WAF が、Webアプリの通信内容そのものを検査して防御する。</div>
+  </section>
+
+  <!-- 9 比較と役割 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G9 T5 ｜ Step 4 守備範囲の違い</div>
+    <h1 class="r h1s" style="--d:.3s">ファイアウォール と WAF、そして3つの役割</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="ファイアウォールとWAFの比較表。見るもの、対応する層、防げる攻撃。下に3つの役割カード"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="42" rx="8" fill="#26354b"/><text x="170.0" y="29.0" font-size="24" font-weight="700" style="fill:#ffb84d">ファイアウォール</text><text x="690.0" y="29.0" font-size="24" font-weight="700" style="fill:#8ee6bf">WAF</text></g><g class="ap" style="--a:2.00s"><rect x="0" y="42" width="1152" height="48" fill="#172233"/><text x="16.0" y="74.0" font-size="22" font-weight="700" style="fill:#9fb0c6">見るもの</text></g><g class="ap" style="--a:2.50s"><text x="170.0" y="74.0" font-size="22" font-weight="700">IPアドレス・ポート番号</text></g><g class="ap" style="--a:3.40s"><text x="690.0" y="74.0" font-size="22" font-weight="700">通信内容（HTTPリクエストの中身）</text></g><g class="ap" style="--a:5.00s"><text x="16.0" y="122.0" font-size="22" font-weight="700" style="fill:#9fb0c6">対応する層</text></g><g class="ap" style="--a:5.50s"><text x="170.0" y="122.0" font-size="22" font-weight="700">ネットワーク層〜トランスポート層</text></g><g class="ap" style="--a:6.40s"><text x="690.0" y="122.0" font-size="22" font-weight="700">アプリケーション層（第7層）</text></g><g class="ap" style="--a:8.00s"><rect x="0" y="138" width="1152" height="48" fill="#172233"/><text x="16.0" y="170.0" font-size="22" font-weight="700" style="fill:#9fb0c6">防げる攻撃</text></g><g class="ap" style="--a:8.50s"><text x="170.0" y="170.0" font-size="22" font-weight="700">不要なポートへの接続、不正なIPからのアクセス</text></g><g class="ap" style="--a:9.40s"><text x="690.0" y="170.0" font-size="22" font-weight="700">SQLインジェクション、XSSなど</text></g><g class="pop" style="--a:13.00s"><rect x="0.0" y="204.0" width="372.0" height="142.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><rect x="20" y="232" width="70" height="84" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M58.5,232.0 v16.8M22,248.8 H88M43.1,248.8 v16.8M72.5,248.8 v16.8M22,265.6 H88M58.5,265.6 v16.8M22,282.4 H88M43.1,282.4 v16.8M72.5,282.4 v16.8M22,299.2 H88M58.5,299.2 v16.8" stroke="#2b1c08" stroke-width="2.5" fill="none"/><text x="112.0" y="264.0" font-size="27" font-weight="700" style="fill:#ffb84d">ファイアウォール</text><text x="112.0" y="304.0" font-size="22" font-weight="700">入口の門番</text></g><g class="pop" style="--a:16.40s"><rect x="390.0" y="204.0" width="372.0" height="142.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><g transform="translate(446,276) scale(1.5)"><path d="M-22,14 q7,-6 7,-22 a15,15 0 0 1 30,0 q0,16 7,22 z" fill="#17304d" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/><circle cx="0" cy="20" r="5" fill="#7dbcff"/></g><text x="502.0" y="264.0" font-size="27" font-weight="700" style="fill:#7dbcff">IDS／IPS</text><text x="502.0" y="304.0" font-size="22" font-weight="700">不審な動きの見張り</text></g><g class="pop" style="--a:19.80s"><rect x="780.0" y="204.0" width="372.0" height="142.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><circle cx="832" cy="266" r="24" fill="rgba(255,255,255,.06)" stroke="#8ee6bf" stroke-width="6"/><path d="M849.28,283.28 l19.2,19.2" stroke="#8ee6bf" stroke-width="8" stroke-linecap="round"/><text x="892.0" y="264.0" font-size="27" font-weight="700" style="fill:#8ee6bf">WAF</text><text x="892.0" y="304.0" font-size="22" font-weight="700">Webアプリ専門の検査官</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>試験の鉄則</span>ファイアウォールは<b class="o">「ネットワーク層の通信制御」</b>、WAF は<b class="g">「アプリケーション層の攻撃防御」</b>。守備範囲の違いが問われる。</div>
+  </section>
+
+  <!-- 10 VPN -->
+  <section class="slide" data-dur="42">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G9 T5 ｜ Step 5 VPN（仮想私設網）</div>
+        <h1 class="r" style="--d:.3s">VPN：暗号化されたトンネル</h1>
+        <ul class="terms"><li class="r" style="--d:9.0s;--c:#7dbcff"><b>なぜ必要か</b><em>専用線は非常に高額。安価なインターネット回線を、暗号化して安全に使う</em></li><li class="r" style="--d:16.0s;--c:#8ee6bf"><b>VPN＝仮想のトンネル</b><em>共用の回線の上に、暗号化された「専用線のようなトンネル」を作る</em></li><li class="r" style="--d:25.0s;--c:#ffb84d"><b>用途</b><em>社外からのリモートアクセス／本社と支社の拠点間接続／公衆Wi-Fiの保護</em></li></ul>
+        <div class="why r" style="--d:34s"><span>ここがポイント</span>途中で盗聴されても中身は読めず、<b class="o">社内LANに直接つながるのと同じように</b>使える。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g10" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="在宅勤務のPCと社内サーバがインターネットをはさんで向かい合う。VPNなしでは盗聴者に内容が読まれ、VPNありでは暗号化されたトンネルの中を通るので読めない"></svg></div>
+    </div>
+  </section>
+
+  <!-- 11 VPNとTLS -->
+  <section class="slide" data-dur="24">
+    <div class="kicker r">FE G9 T5 ｜ Step 5 保護する範囲</div>
+    <h1 class="r h1s" style="--d:.3s">VPN と TLS の違い</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 356" height="356" xmlns="http://www.w3.org/2000/svg" aria-label="TLSはブラウザとWebサーバ間など特定のアプリケーションの通信だけを保護し、VPNは端末の通信全体をトンネルに通す"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="562.0" height="318.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:1.00s"><text x="20.0" y="42.0" font-size="32" font-weight="700" style="fill:#7dbcff">TLS</text></g><g class="ap" style="--a:1.60s"><text x="94.0" y="41.0" font-size="22" font-weight="700">保護：特定のアプリケーションの通信だけ</text></g><g class="ap" style="--a:1.80s"><rect x="20.0" y="66.0" width="166.0" height="208.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="103.0" y="304.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">端末</text></g><g class="pop" style="--a:4.00s"><rect x="196" y="80" width="180" height="40" rx="20" fill="rgba(77,163,255,.22)" stroke="#7dbcff" stroke-width="3.5"/></g><g class="pop" style="--a:2.00s"><rect x="32.0" y="77.0" width="142.0" height="46.0" rx="8" fill="#17304d" stroke="#7dbcff" stroke-width="2"/><text x="103.0" y="108.0" font-size="21" font-weight="700" text-anchor="middle">ブラウザ</text></g><g class="ap" style="--a:2.60s"><path d="M176,100 H392" fill="none" stroke="#8c9cb3" stroke-width="3"/></g><circle class="dot" r="8" style="fill:#7dbcff" data-path="180,100 390,100" data-anim="2.20s linear 4.60s infinite"/><g class="pop" style="--a:2.20s"><rect x="32.0" y="147.0" width="142.0" height="46.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="103.0" y="178.0" font-size="21" font-weight="700" text-anchor="middle">メール</text></g><g class="ap" style="--a:2.60s"><path d="M176,170 H392" fill="none" stroke="#5b6b82" stroke-width="3" stroke-dasharray="7 7"/></g><circle class="dot" r="8" style="fill:#9fb0c6" data-path="180,170 390,170" data-anim="2.20s linear 5.00s infinite"/><g class="pop" style="--a:2.40s"><rect x="32.0" y="217.0" width="142.0" height="46.0" rx="8" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="103.0" y="248.0" font-size="21" font-weight="700" text-anchor="middle">その他</text></g><g class="ap" style="--a:2.60s"><path d="M176,240 H392" fill="none" stroke="#5b6b82" stroke-width="3" stroke-dasharray="7 7"/></g><circle class="dot" r="8" style="fill:#9fb0c6" data-path="180,240 390,240" data-anim="2.20s linear 5.40s infinite"/><g class="pop" style="--a:2.40s"><rect x="396.0" y="76.0" width="148.0" height="48.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="470.0" y="108.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">Webサーバ</text></g><g class="ap" style="--a:5.40s"><text x="470.0" y="178.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">他の通信は</text></g><g class="ap" style="--a:5.40s"><text x="470.0" y="206.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">保護の対象外</text></g><g class="ap" style="--a:8.60s"><rect x="590.0" y="0.0" width="562.0" height="318.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:8.60s"><text x="610.0" y="42.0" font-size="32" font-weight="700" style="fill:#8ee6bf">VPN</text></g><g class="ap" style="--a:9.20s"><text x="684.0" y="41.0" font-size="22" font-weight="700">保護：その端末が行う通信全体</text></g><g class="ap" style="--a:9.40s"><rect x="610.0" y="66.0" width="166.0" height="208.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="2.5"/><text x="693.0" y="304.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">端末</text></g><g class="pop" style="--a:11.60s"><rect x="786" y="74" width="180" height="192" rx="40" fill="rgba(62,207,142,.18)" stroke="#3ecf8e" stroke-width="3.5"/></g><g class="pop" style="--a:9.60s"><rect x="622.0" y="77.0" width="142.0" height="46.0" rx="8" fill="#16302f" stroke="#8ee6bf" stroke-width="2"/><text x="693.0" y="108.0" font-size="21" font-weight="700" text-anchor="middle">ブラウザ</text></g><g class="ap" style="--a:10.20s"><path d="M766,100 H982" fill="none" stroke="#8c9cb3" stroke-width="3"/></g><circle class="dot" r="8" style="fill:#8ee6bf" data-path="770,100 980,100" data-anim="2.20s linear 12.20s infinite"/><g class="pop" style="--a:9.80s"><rect x="622.0" y="147.0" width="142.0" height="46.0" rx="8" fill="#16302f" stroke="#8ee6bf" stroke-width="2"/><text x="693.0" y="178.0" font-size="21" font-weight="700" text-anchor="middle">メール</text></g><g class="ap" style="--a:10.20s"><path d="M766,170 H982" fill="none" stroke="#8c9cb3" stroke-width="3"/></g><circle class="dot" r="8" style="fill:#8ee6bf" data-path="770,170 980,170" data-anim="2.20s linear 12.60s infinite"/><g class="pop" style="--a:10.00s"><rect x="622.0" y="217.0" width="142.0" height="46.0" rx="8" fill="#16302f" stroke="#8ee6bf" stroke-width="2"/><text x="693.0" y="248.0" font-size="21" font-weight="700" text-anchor="middle">その他</text></g><g class="ap" style="--a:10.20s"><path d="M766,240 H982" fill="none" stroke="#8c9cb3" stroke-width="3"/></g><circle class="dot" r="8" style="fill:#8ee6bf" data-path="770,240 980,240" data-anim="2.20s linear 13.00s infinite"/><g class="ap" style="--a:11.80s"><g transform="translate(876,206) scale(1.1)"><path d="M-10,-4 v-9 a10,10 0 0 1 20,0 v9" fill="none" stroke="#3ecf8e" stroke-width="4"/><rect x="-16" y="-4" width="32" height="24" rx="5" fill="#3ecf8e"/></g></g><g class="ap" style="--a:12.20s"><text x="876.0" y="144.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">全部まとめて</text></g><g class="pop" style="--a:10.00s"><rect x="986.0" y="74.0" width="148.0" height="192.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1060.0" y="164.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">社内</text><text x="1060.0" y="196.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">ネットワーク</text></g><g class="ap" style="--a:15.00s"><text x="576.0" y="350.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffb84d">どちらも「通信を暗号化する」点は同じ。違うのは保護する範囲</text></g></svg><div class="why w14 r" style="--d:18.0s"><span>ここがポイント</span>「社外から<b class="g">社内ネットワークに接続しているかのように</b>使いたい」という要件が出たら → <b class="g">VPN</b>。</div>
+  </section>
+
+  <!-- 12 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G9</div>
+    <h1 class="r" style="--d:.3s;font-size:60px;white-space:nowrap">T6 情報セキュリティマネジメント</h1>
+    <p class="r" style="--d:.9s">「何を、どこまで守るのか」を組織として決める</p>
+    <div class="dv r" style="--d:1.6s"><div>T5 セキュリティ対策技術</div><div class="on">T6 情報セキュリティマネジメント</div></div>
+  </section>
+
+  <!-- 13 流れ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T6 ｜ Step 1 リスクアセスメント</div>
+    <h1 class="r h1s" style="--d:.3s">リスクマネジメントの流れ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="リスク特定、リスク分析、リスク評価の3つがリスクアセスメントで、その後にリスク対応が続く"><defs><marker id="a13s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a13o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a13b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a13g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a13p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a13r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a13y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.40s"><rect x="0.0" y="66.0" width="264.0" height="278.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="132.0" y="106.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#7dbcff">① リスク特定</text></g><g class="pop" style="--a:2.20s"><circle cx="124" cy="166" r="24" fill="rgba(255,255,255,.06)" stroke="#7dbcff" stroke-width="6"/><path d="M141.28,183.28 l19.2,19.2" stroke="#7dbcff" stroke-width="8" stroke-linecap="round"/></g><g class="ap" style="--a:3.00s"><text x="132.0" y="238.0" font-size="23" font-weight="700" text-anchor="middle">資産・脅威・</text></g><g class="ap" style="--a:3.00s"><text x="132.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">脆弱性を</text></g><g class="ap" style="--a:3.00s"><text x="132.0" y="306.0" font-size="23" font-weight="700" text-anchor="middle">洗い出す</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.40s" pathLength="1" d="M266,200 H291" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a13s)"/></g><g class="pop" style="--a:7.40s"><rect x="296.0" y="66.0" width="264.0" height="278.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="428.0" y="106.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#7dbcff">② リスク分析</text></g><g class="pop" style="--a:8.20s"><rect x="380" y="172" width="26" height="20" rx="4" fill="#3ecf8e"/><rect x="414" y="154" width="26" height="38" rx="4" fill="#ffb84d"/><rect x="448" y="134" width="26" height="58" rx="4" fill="#ff5d5d"/></g><g class="ap" style="--a:9.00s"><text x="428.0" y="238.0" font-size="23" font-weight="700" text-anchor="middle">可能性と影響の</text></g><g class="ap" style="--a:9.00s"><text x="428.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">大きさから</text></g><g class="ap" style="--a:9.00s"><text x="428.0" y="306.0" font-size="23" font-weight="700" text-anchor="middle">リスクレベルを算出</text></g><g class="ap" style="--a:13.00s"><path class="draw" style="--a:13.00s;animation-duration:0.40s" pathLength="1" d="M562,200 H587" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a13s)"/></g><g class="pop" style="--a:13.40s"><rect x="592.0" y="66.0" width="264.0" height="278.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="724.0" y="106.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#7dbcff">③ リスク評価</text></g><g class="pop" style="--a:14.20s"><rect x="676" y="172" width="26" height="20" rx="4" fill="#5b6b82"/><rect x="710" y="154" width="26" height="38" rx="4" fill="#ffb84d"/><rect x="744" y="134" width="26" height="58" rx="4" fill="#ff5d5d"/><path d="M660,166 h128" stroke="#fff" stroke-width="3" stroke-dasharray="7 5"/></g><g class="ap" style="--a:15.00s"><text x="724.0" y="238.0" font-size="23" font-weight="700" text-anchor="middle">受容基準と比較し</text></g><g class="ap" style="--a:15.00s"><text x="724.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">優先順位を</text></g><g class="ap" style="--a:15.00s"><text x="724.0" y="306.0" font-size="23" font-weight="700" text-anchor="middle">決める</text></g><g class="ap" style="--a:19.00s"><path class="draw" style="--a:19.00s;animation-duration:0.40s" pathLength="1" d="M858,200 H883" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a13s)"/></g><g class="pop" style="--a:19.40s"><rect x="888.0" y="66.0" width="264.0" height="278.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1020.0" y="106.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">④ リスク対応</text></g><g class="pop" style="--a:20.20s"><g transform="translate(1020,166) scale(0.9)"><path d="M0,-34 l28,10 v20 q0,26 -28,40 q-28,-14 -28,-40 v-20 z" fill="#16302f" stroke="#8ee6bf" stroke-width="3.5" stroke-linejoin="round"/><path d="M-12,0 l9,10 l16,-19" fill="none" stroke="#8ee6bf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="ap" style="--a:21.00s"><text x="1020.0" y="238.0" font-size="23" font-weight="700" text-anchor="middle">4分類から</text></g><g class="ap" style="--a:21.00s"><text x="1020.0" y="272.0" font-size="23" font-weight="700" text-anchor="middle">具体的な対応を</text></g><g class="ap" style="--a:21.00s"><text x="1020.0" y="306.0" font-size="23" font-weight="700" text-anchor="middle">選び、実行する</text></g><g class="ap" style="--a:20.40s"><path class="draw" style="--a:20.40s;animation-duration:1.20s" pathLength="1" d="M0.0,56.0 v-16 H856.0 v16" fill="none" stroke="#ff9900" stroke-width="3"/></g><g class="pop" style="--a:21.40s"><rect x="221.0" y="0.0" width="414.0" height="40.0" rx="20" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="428.0" y="28.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">リスクアセスメント（①〜③だけ）</text></g><g class="pop" style="--a:26.00s"><rect x="961.0" y="15.0" width="118.0" height="38.0" rx="19" fill="#131d2b" stroke="#8ee6bf" stroke-width="2.5"/><text x="1020.0" y="41.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">含まない</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>試験の鉄則</span>アセスメントは<b class="o">「特定 → 分析 → 評価」の3段階</b>。対応は含まない。<b class="b">分析＝大きさを算出</b>、<b class="b">評価＝基準と比較して優先順位を決める</b>。</div>
+  </section>
+
+  <!-- 14 用語 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">FE G9 T6 ｜ Step 1 用語の区別</div>
+    <h1 class="r h1s" style="--d:.3s">情報資産・脅威・脆弱性・リスク</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="脅威が壁のひび割れである脆弱性を通って情報資産に損害を与える。ひびを塞ぐと脅威は通れない"><g class="ap" style="--a:1.00s"><text x="120.0" y="28.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">脅威</text></g><g class="ap" style="--a:1.60s"><text x="120.0" y="56.0" font-size="20" font-weight="700" text-anchor="middle">資産に損害を与える要因</text></g><g class="pop" style="--a:2.00s"><rect x="10.0" y="72.0" width="220.0" height="60.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><g transform="translate(44,102) scale(0.85)"><path d="M-20,-10 l8,5 M20,-10 l-8,5 M-22,4 h9 M22,4 h-9 M-18,18 l7,-6 M18,18 l-7,-6" stroke="#ff8a8a" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="0" cy="3" rx="13" ry="16" fill="#7a2530" stroke="#ff8a8a" stroke-width="3"/><circle cx="0" cy="-16" r="7" fill="#ff8a8a"/></g><text x="76.0" y="110.0" font-size="19" font-weight="700">例：不正アクセス</text></g><g class="pop" style="--a:2.60s"><rect x="10.0" y="146.0" width="220.0" height="60.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><path d="M44,194 c-22,-10 -14,-26 -4,-34 c2,8 6,10 8,2 c14,10 16,24 -4,32 z" fill="#ffb84d"/><text x="76.0" y="184.0" font-size="19" font-weight="700">例：火災</text></g><g class="ap" style="--a:6.00s"><rect x="500" y="4" width="104" height="226" rx="6" fill="#2a3850" stroke="#9fb0c6" stroke-width="3"/><path d="M557.2,4.0 v25.1M502,29.1 H602M534.3,29.1 v25.1M578.0,29.1 v25.1M502,54.2 H602M557.2,54.2 v25.1M502,79.3 H602M534.3,79.3 v25.1M578.0,79.3 v25.1M502,104.4 H602M557.2,104.4 v25.1M502,129.6 H602M534.3,129.6 v25.1M578.0,129.6 v25.1M502,154.7 H602M557.2,154.7 v25.1M502,179.8 H602M534.3,179.8 v25.1M578.0,179.8 v25.1M502,204.9 H602M557.2,204.9 v25.1" stroke="#17212f" stroke-width="2.5" fill="none"/></g><g class="pop" style="--a:7.00s"><path d="M498,112 l26,-18 l18,14 l22,-20 l18,16 l24,-10 v44 l-22,8 l-20,-14 l-22,18 l-20,-12 l-24,8 z" fill="#0f1722" stroke="#ff8a8a" stroke-width="3"/></g><g class="ap" style="--a:8.00s"><text x="552.0" y="256.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">脆弱性 ＝ つけこまれる弱点</text></g><g class="ap" style="--a:8.80s"><text x="552.0" y="284.0" font-size="20" font-weight="700" text-anchor="middle">例：OSの未修正の欠陥、単純なパスワード</text></g><g class="pop" style="--a:4.00s"><path d="M900,100 q0,-44 44,-44 h84 q44,0 44,44 z" fill="#4a3510" stroke="#ffb84d" stroke-width="3.5"/><rect x="900" y="100" width="172" height="92" rx="6" fill="#4a3510" stroke="#ffb84d" stroke-width="3.5"/><rect x="972" y="90" width="28" height="32" rx="5" fill="#ffb84d"/></g><g class="ap" style="--a:4.40s"><text x="986.0" y="226.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">情報資産 ＝ 守るべきもの</text></g><g class="ap" style="--a:4.80s"><text x="986.0" y="254.0" font-size="20" font-weight="700" text-anchor="middle">例：顧客情報のデータベース</text></g><g class="ap" style="--a:11.00s"><g class="hd2" style="--a:18.00s"><path d="M236,118 H880" fill="none" stroke="#ff5d5d" stroke-width="5"/></g></g><circle class="dot" r="11" style="fill:#ff8a8a" data-path="236,118 890,118" data-anim="2.40s linear 11.00s 3"/><g class="ap" style="--a:13.00s"><g class="hd2" style="--a:18.60s"><path d="M900,100 q0,-44 44,-44 h84 q44,0 44,44 z" fill="#4a2028" stroke="#ff5d5d" stroke-width="3.5"/><rect x="900" y="100" width="172" height="92" rx="6" fill="#4a2028" stroke="#ff5d5d" stroke-width="3.5"/><rect x="972" y="90" width="28" height="32" rx="5" fill="#ff5d5d"/></g></g><g class="ap" style="--a:13.40s"><g class="hd2" style="--a:18.00s"><rect x="633.0" y="64.0" width="230.0" height="36.0" rx="18" fill="#3a1f27" stroke="#ff8a8a" stroke-width="2.5"/><text x="748.0" y="89.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">損害の可能性＝リスク</text></g></g><g class="ap" style="--a:19.00s"><g class="ff" style="--a:19s;--dx:0px;--dy:-60px"><rect x="490.0" y="84.0" width="124.0" height="74.0" rx="8" fill="#16503a" stroke="#3ecf8e" stroke-width="3.5"/><circle cx="502" cy="96" r="4" fill="#8ee6bf"/><circle cx="502" cy="146" r="4" fill="#8ee6bf"/><circle cx="602" cy="96" r="4" fill="#8ee6bf"/><circle cx="602" cy="146" r="4" fill="#8ee6bf"/><text x="552.0" y="129.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#fff">塞ぐ</text></g></g><g class="ap" style="--a:20.40s"><path d="M236,118 H440" fill="none" stroke="#ff5d5d" stroke-width="5"/></g><circle class="dot" r="11" style="fill:#ff8a8a" data-path="236,118 446,118" data-anim="1.60s linear 20.40s infinite"/><g class="pop" style="--a:21.60s"><circle cx="462" cy="118" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M455.5,111.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:22.00s"><text x="748.0" y="126.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">通れない</text></g><g class="ap" style="--a:25.00s"><rect class="cpa" x="0" y="302" width="1152" height="46" rx="12"/></g><g class="ap" style="--a:25.00s"><text x="576.0" y="333.0" font-size="24" font-weight="700" text-anchor="middle"><tspan style="fill:#ffb84d">リスク ＝ </tspan><tspan style="fill:#ff8a8a">脅威</tspan><tspan> が </tspan><tspan style="fill:#ffb84d">脆弱性</tspan><tspan> につけこんで、</tspan><tspan style="fill:#ffb84d">情報資産</tspan><tspan> に損害を与える可能性</tspan></text></g></svg><div class="why w14 r" style="--d:30.0s"><span>ここがポイント</span><b class="r">脅威そのものはなくせない</b>が、<b class="g">脆弱性は塞げる</b>。だから対策は脆弱性側に打つことが多い。</div>
+  </section>
+
+  <!-- 15 4分類 -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE G9 T6 ｜ Step 2 リスク対応</div>
+    <h1 class="r h1s" style="--d:.3s">リスク対応の4分類</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 394" height="394" xmlns="http://www.w3.org/2000/svg" aria-label="リスク低減、リスク回避、リスク移転、リスク保有の4枚のカード。別の訳語と内容と具体例"><defs><marker id="a15s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a15o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a15b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a15g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a15p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a15r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a15y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="276.0" height="392.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:1.00s"><text x="138.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">リスク低減</text></g><g class="ap" style="--a:1.80s"><text x="138.0" y="68.0" font-size="22" font-weight="700" text-anchor="middle">＝ 軽減</text></g><g><g class="ap" style="--a:2.00s"><g class="shr" style="--a:4.0s"><circle cx="104" cy="126" r="17" fill="#8a2f3b" stroke="#ff8a8a" stroke-width="3"/><path d="M104,117.5 v9.35" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><circle cx="104" cy="134.16" r="2.21" fill="#fff"/></g></g><g class="pop" style="--a:4.00s"><g transform="translate(186,130) scale(0.95)"><path d="M0,-34 l28,10 v20 q0,26 -28,40 q-28,-14 -28,-40 v-20 z" fill="#16302f" stroke="#3ecf8e" stroke-width="3.5" stroke-linejoin="round"/><path d="M-12,0 l9,10 l16,-19" fill="none" stroke="#3ecf8e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g></g><g class="ap" style="--a:5.00s"><text x="138.0" y="206.0" font-size="23" font-weight="700" text-anchor="middle">対策を講じて</text></g><g class="ap" style="--a:5.00s"><text x="138.0" y="236.0" font-size="23" font-weight="700" text-anchor="middle">小さくする</text></g><g class="ap" style="--a:6.40s"><path d="M14,254 H262" stroke="#2c3d55" stroke-width="2"/></g><g class="ap" style="--a:6.40s"><text x="18.0" y="282.0" font-size="20" font-weight="700" style="fill:#9fb0c6">具体例</text></g><g class="ap" style="--a:6.80s"><text x="18.0" y="312.0" font-size="20.5" font-weight="700" style="fill:#8ee6bf">ウイルス対策ソフトの導入</text></g><g class="ap" style="--a:7.40s"><text x="18.0" y="342.0" font-size="20.5" font-weight="700" style="fill:#8ee6bf">アクセス制御の強化</text></g><g class="ap" style="--a:8.00s"><text x="18.0" y="372.0" font-size="20.5" font-weight="700" style="fill:#8ee6bf">社員教育</text></g><g class="ap" style="--a:10.00s"><rect x="292.0" y="0.0" width="276.0" height="392.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/></g><g class="ap" style="--a:10.00s"><text x="430.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">リスク回避</text></g><g class="ap" style="--a:10.80s"><text x="430.0" y="68.0" font-size="22" font-weight="700" text-anchor="middle">＝ 回避（同じ）</text></g><g class="pop" style="--a:11.00s"><g class="hd2" style="--a:13.00s"><rect x="364.0" y="92.0" width="132.0" height="70.0" rx="10" fill="#2a2745" stroke="#cdb0ff" stroke-width="2.5"/><text x="430.0" y="136.0" font-size="25" font-weight="700" text-anchor="middle">活動</text></g></g><g class="ap" style="--a:13.10s"><rect x="364.0" y="92.0" width="132.0" height="70.0" rx="10" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5" stroke-dasharray="8 6"/><text x="430.0" y="136.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#8c9cb3">活動</text></g><g class="pop" style="--a:13.20s"><circle cx="494" cy="98" r="19" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M487.5,91.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:14.00s"><text x="430.0" y="206.0" font-size="23" font-weight="700" text-anchor="middle">原因となる活動</text></g><g class="ap" style="--a:14.00s"><text x="430.0" y="236.0" font-size="23" font-weight="700" text-anchor="middle">そのものをやめる</text></g><g class="ap" style="--a:15.40s"><path d="M306,254 H554" stroke="#2c3d55" stroke-width="2"/></g><g class="ap" style="--a:15.40s"><text x="310.0" y="282.0" font-size="20" font-weight="700" style="fill:#9fb0c6">具体例</text></g><g class="ap" style="--a:15.80s"><text x="310.0" y="312.0" font-size="20.5" font-weight="700" style="fill:#cdb0ff">危険な機能の提供中止</text></g><g class="ap" style="--a:16.40s"><text x="310.0" y="342.0" font-size="20.5" font-weight="700" style="fill:#cdb0ff">該当サービスの停止</text></g><g class="ap" style="--a:17.00s"><text x="310.0" y="372.0" font-size="20.5" font-weight="700" style="fill:#cdb0ff">新技術の採用中止</text></g><g class="ap" style="--a:19.00s"><rect x="584.0" y="0.0" width="276.0" height="392.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:19.00s"><text x="722.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">リスク移転</text></g><g class="ap" style="--a:19.80s"><text x="722.0" y="68.0" font-size="22" font-weight="700" text-anchor="middle">＝ 転嫁 ＝ 共有</text></g><g class="pop" style="--a:20.00s"><rect x="602.0" y="110.0" width="92.0" height="58.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="648.0" y="147.0" font-size="22" font-weight="700" text-anchor="middle">自社</text></g><g class="pop" style="--a:20.40s"><rect x="750.0" y="110.0" width="92.0" height="58.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="796.0" y="134.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">保険</text><text x="796.0" y="158.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">会社等</text></g><g class="ap" style="--a:21.60s"><path class="draw" style="--a:21.60s;animation-duration:0.50s" pathLength="1" d="M698,139 H744" fill="none" stroke="#7dbcff" stroke-width="4" marker-end="url(#a15b)"/></g><g class="pk" data-path="648,95 796,95" data-anim="1.80s linear 22.00s 1" data-fade="keepin"><circle cx="0" cy="0" r="13" fill="#8a2f3b" stroke="#ff8a8a" stroke-width="3"/><path d="M0,-6.5 v7.15" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="0" cy="6.24" r="1.69" fill="#fff"/></g><g class="ap" style="--a:23.00s"><text x="722.0" y="206.0" font-size="23" font-weight="700" text-anchor="middle">他者に肩代わり</text></g><g class="ap" style="--a:23.00s"><text x="722.0" y="236.0" font-size="23" font-weight="700" text-anchor="middle">してもらう</text></g><g class="ap" style="--a:24.40s"><path d="M598,254 H846" stroke="#2c3d55" stroke-width="2"/></g><g class="ap" style="--a:24.40s"><text x="602.0" y="282.0" font-size="20" font-weight="700" style="fill:#9fb0c6">具体例</text></g><g class="ap" style="--a:24.80s"><text x="602.0" y="312.0" font-size="20.5" font-weight="700" style="fill:#7dbcff">サイバー保険への加入</text></g><g class="ap" style="--a:25.40s"><text x="602.0" y="342.0" font-size="20.5" font-weight="700" style="fill:#7dbcff">業務の外部委託</text></g><g class="ap" style="--a:28.00s"><rect x="876.0" y="0.0" width="276.0" height="392.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:28.00s"><text x="1014.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">リスク保有</text></g><g class="ap" style="--a:28.80s"><text x="1014.0" y="68.0" font-size="22" font-weight="700" text-anchor="middle">＝ 受容</text></g><g class="pop" style="--a:29.00s"><rect x="948.0" y="112.0" width="132.0" height="52.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="1014.0" y="146.0" font-size="22" font-weight="700" text-anchor="middle">自社</text></g><g class="pop" style="--a:30.00s"><circle cx="1014" cy="96" r="14" fill="#8a2f3b" stroke="#ff8a8a" stroke-width="3"/><path d="M1014,89 v7.7" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><circle cx="1014" cy="102.72" r="1.82" fill="#fff"/></g><g class="ap" style="--a:32.00s"><text x="1014.0" y="206.0" font-size="23" font-weight="700" text-anchor="middle">対応コストが見合わず</text></g><g class="ap" style="--a:32.00s"><text x="1014.0" y="236.0" font-size="23" font-weight="700" text-anchor="middle">そのまま受け入れる</text></g><g class="ap" style="--a:33.40s"><path d="M890,254 H1138" stroke="#2c3d55" stroke-width="2"/></g><g class="ap" style="--a:33.40s"><text x="894.0" y="282.0" font-size="20" font-weight="700" style="fill:#9fb0c6">具体例</text></g><g class="ap" style="--a:33.80s"><text x="894.0" y="312.0" font-size="20.5" font-weight="700" style="fill:#ffb84d">影響が軽微なリスクに</text></g><g class="ap" style="--a:34.40s"><text x="894.0" y="342.0" font-size="20.5" font-weight="700" style="fill:#ffb84d">追加対策を行わない</text></g></svg><div class="why w14 r ln1" style="--d:39.0s"><span>ここがポイント</span>訳語が違っても同じ4つ。<b class="o">低減＝軽減、移転＝転嫁＝共有、保有＝受容</b>。</div>
+  </section>
+
+  <!-- 16 3つの問い -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G9 T6 ｜ Step 2 判定の手順</div>
+    <h1 class="r h1s" style="--d:.3s">3つの問いで判定する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="原因となる活動を続けないなら回避、自社で負担しないなら移転、追加の対策を打つなら低減、打たないなら保有"><defs><marker id="a16s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a16o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a16b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a16g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a16p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a16r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a16y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><circle class="dot" r="8" style="fill:#cdb0ff" data-path="150,20 150,186" data-anim="2.00s linear 5.00s 2"/><circle class="dot" r="8" style="fill:#7dbcff" data-path="20,48 540,48 540,186" data-anim="2.60s linear 12.40s 2"/><circle class="dot" r="8" style="fill:#8ee6bf" data-path="20,48 869,48 869,186" data-anim="3.20s linear 20.00s 2"/><circle class="dot" r="8" style="fill:#ffb84d" data-path="20,48 1063,48 1063,186" data-anim="3.80s linear 23.00s infinite"/><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="300.0" height="96.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="150.0" y="40.0" font-size="24" font-weight="700" text-anchor="middle">① 原因となる活動を</text><text x="150.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">続ける？</text></g><g class="pop" style="--a:8.00s"><rect x="390.0" y="0.0" width="300.0" height="96.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="540.0" y="40.0" font-size="24" font-weight="700" text-anchor="middle">② 自社で</text><text x="540.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">負担する？</text></g><g class="pop" style="--a:16.00s"><rect x="780.0" y="0.0" width="372.0" height="96.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="966.0" y="40.0" font-size="24" font-weight="700" text-anchor="middle">③ 追加の対策を</text><text x="966.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">打つ？</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.50s" pathLength="1" d="M304,48 H384" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a16g)"/></g><g class="ap" style="--a:7.00s"><text x="340.0" y="34.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">はい</text></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.50s" pathLength="1" d="M694,48 H774" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a16g)"/></g><g class="ap" style="--a:15.00s"><text x="730.0" y="34.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">はい</text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.60s" pathLength="1" d="M150,100 V184" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a16r)"/></g><g class="ap" style="--a:3.00s"><text x="166.0" y="148.0" font-size="22" font-weight="700" style="fill:#ff8a8a">いいえ</text></g><g class="pop" style="--a:3.70s"><rect x="0.0" y="192.0" width="300.0" height="140.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="150.0" y="234.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">リスク回避</text><text x="150.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">原因となる活動をやめる</text><text x="150.0" y="310.0" font-size="22" font-weight="700" text-anchor="middle">「サービス自体をやめた」</text></g><g class="ap" style="--a:10.00s"><path class="draw" style="--a:10.00s;animation-duration:0.60s" pathLength="1" d="M540,100 V184" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a16r)"/></g><g class="ap" style="--a:10.00s"><text x="556.0" y="148.0" font-size="22" font-weight="700" style="fill:#ff8a8a">いいえ</text></g><g class="pop" style="--a:10.70s"><rect x="390.0" y="192.0" width="300.0" height="140.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="540.0" y="234.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">リスク移転</text><text x="540.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">他者に負わせる</text><text x="540.0" y="310.0" font-size="22" font-weight="700" text-anchor="middle">「保険に入った」</text></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.60s" pathLength="1" d="M869,100 V184" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a16g)"/></g><g class="ap" style="--a:18.00s"><text x="885.0" y="148.0" font-size="22" font-weight="700" style="fill:#8ee6bf">はい</text></g><g class="pop" style="--a:18.70s"><rect x="780.0" y="192.0" width="178.0" height="140.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="869.0" y="234.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">リスク低減</text><text x="869.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">対策して</text><text x="869.0" y="310.0" font-size="22" font-weight="700" text-anchor="middle">小さくする</text></g><g class="ap" style="--a:21.00s"><path class="draw" style="--a:21.00s;animation-duration:0.60s" pathLength="1" d="M1063,100 V184" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a16r)"/></g><g class="ap" style="--a:21.00s"><text x="1079.0" y="148.0" font-size="22" font-weight="700" style="fill:#ff8a8a">いいえ</text></g><g class="pop" style="--a:21.70s"><rect x="974.0" y="192.0" width="178.0" height="140.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="1063.0" y="234.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">リスク保有</text><text x="1063.0" y="276.0" font-size="22" font-weight="700" text-anchor="middle">そのまま</text><text x="1063.0" y="310.0" font-size="22" font-weight="700" text-anchor="middle">受け入れる</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>試験の鉄則</span>3つの問いで一意に決まる。最頻出は<b class="b">「保険に入った」＝移転（転嫁）</b>、<b class="p">「サービス自体をやめた」＝回避</b>。</div>
+  </section>
+
+  <!-- 17 ISMS -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">FE G9 T6 ｜ Step 3 ISMS</div>
+    <h1 class="r h1s" style="--d:.3s">ISMS と PDCA</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="Plan、Do、Check、Actの4つが時計回りに回り続ける"><g class="ap" style="--a:0.80s"><text x="0.0" y="28.0" font-size="25" font-weight="700" style="fill:#ffb84d">ISMS ＝ 組織が情報セキュリティを継続的に管理・改善していくための仕組み</text></g><g class="ap" style="--a:4.00s"><text x="0.0" y="62.0" font-size="21" font-weight="700">国際規格 ISO/IEC 27001（国内規格は JIS Q 27001）に基づき、第三者機関の審査を受けて認証を取得できる</text></g><g class="ap" style="--a:8.00s"><g class="whl"><path d="M484.9,203.2 A92,92 0 0 1 550.6,127.6" fill="none" stroke="#ffb84d" stroke-width="16"/><polygon points="555.6,144.9 545.7,110.3 576.0,124.0" fill="#ffb84d"/><path d="M588.8,124.9 A92,92 0 0 1 664.4,190.6" fill="none" stroke="#ffb84d" stroke-width="16"/><polygon points="647.1,195.6 681.7,185.7 668.0,216.0" fill="#ffb84d"/><path d="M667.1,228.8 A92,92 0 0 1 601.4,304.4" fill="none" stroke="#ffb84d" stroke-width="16"/><polygon points="596.4,287.1 606.3,321.7 576.0,308.0" fill="#ffb84d"/><path d="M563.2,307.1 A92,92 0 0 1 487.6,241.4" fill="none" stroke="#ffb84d" stroke-width="16"/><polygon points="504.9,236.4 470.3,246.3 484.0,216.0" fill="#ffb84d"/></g></g><g class="ap" style="--a:8.00s"><text x="576.0" y="214.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#fff">回し</text></g><g class="ap" style="--a:8.00s"><text x="576.0" y="246.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#fff">続ける</text></g><g class="pop" style="--a:9.40s"><rect x="0.0" y="92.0" width="450.0" height="120.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="22.0" y="144.0" font-size="32" font-weight="700" style="fill:#7dbcff">Plan</text><text x="22.0" y="184.0" font-size="22" font-weight="700">（計画）</text><text x="134.0" y="143.0" font-size="23" font-weight="700">リスクアセスメントを行い、</text><text x="134.0" y="179.0" font-size="23" font-weight="700">方針と対策を決める</text></g><g class="pop" style="--a:13.40s"><rect x="702.0" y="92.0" width="450.0" height="120.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="724.0" y="144.0" font-size="32" font-weight="700" style="fill:#8ee6bf">Do</text><text x="724.0" y="184.0" font-size="22" font-weight="700">（実行）</text><text x="836.0" y="143.0" font-size="23" font-weight="700">決めた対策を導入・運用し、</text><text x="836.0" y="179.0" font-size="23" font-weight="700">教育を行う</text></g><g class="pop" style="--a:17.40s"><rect x="702.0" y="226.0" width="450.0" height="120.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="724.0" y="278.0" font-size="32" font-weight="700" style="fill:#cdb0ff">Check</text><text x="724.0" y="318.0" font-size="22" font-weight="700">（点検）</text><text x="836.0" y="277.0" font-size="23" font-weight="700">監査・点検を行い、有効に</text><text x="836.0" y="313.0" font-size="23" font-weight="700">機能しているか確認する</text></g><g class="pop" style="--a:21.40s"><rect x="0.0" y="226.0" width="450.0" height="120.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="22.0" y="278.0" font-size="32" font-weight="700" style="fill:#ffb84d">Act</text><text x="22.0" y="318.0" font-size="22" font-weight="700">（改善）</text><text x="134.0" y="277.0" font-size="23" font-weight="700">見つかった問題点を是正し、</text><text x="134.0" y="313.0" font-size="23" font-weight="700">次の計画に反映する</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span><b class="o">「一度対策すれば終わり」ではない</b>。Plan → Do → Check → Act → また Plan と、PDCAサイクルで回し続ける。</div>
+  </section>
+
+  <!-- 18 3階層 -->
+  <section class="slide" data-dur="42">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G9 T6 ｜ Step 3 ポリシーの3階層</div>
+        <h1 class="r" style="--d:.3s;font-size:33px;margin-bottom:14px">情報セキュリティポリシーの3階層</h1>
+        <ul class="terms"><li class="r" style="--d:3.0s;--c:#ffb84d"><b>①「なぜ・何を守るのか」</b><em>組織の意思表明。経営者が承認し、対外的にも公表</em></li><li class="r" style="--d:12.0s;--c:#8ee6bf"><b>②「何をすべきか」</b><em>部門・システム共通の規程。<span style="white-space:nowrap">例：パスワードは12文字以上</span></em></li><li class="r" style="--d:20.6s;--c:#7dbcff"><b>③「どうやるか」</b><em>現場が見る具体的な作業手順。<span style="white-space:nowrap">例：システム別の設定操作マニュアル</span></em></li></ul>
+        <div class="why r" style="--d:34s"><span>ここがポイント</span>上ほど<b class="o">抽象的で変更が少なく</b>、下ほど<b class="b">具体的で頻繁に更新</b>される。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g18" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="上から基本方針、対策基準、実施手順の3段のピラミッド。上ほど抽象的で変更が少なく、下ほど具体的で頻繁に更新される"></svg></div>
+    </div>
+  </section>
+
+  <!-- 19 引っかけ -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">FE G9 T5・T6 ｜ 取り違えやすい4つ</div>
+    <h1 class="r h1s" style="--d:.3s">引っかけ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 390" height="390" xmlns="http://www.w3.org/2000/svg" aria-label="4つの誤った文と正しい答えの対"><defs><marker id="a19s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a19g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a19p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a19r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a19y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.40s"><rect x="0.0" y="0.0" width="520.0" height="88.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="84.0" y="37.0" font-size="24" font-weight="700">DMZ から内部への</text><text x="84.0" y="70.0" font-size="24" font-weight="700">通信は許可する</text></g><g class="pop" style="--a:2.80s"><circle cx="42" cy="44" r="22" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M35.5,37.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:3.80s"><path class="draw" style="--a:3.80s;animation-duration:0.40s" pathLength="1" d="M528,44 H588" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a19s)"/></g><g class="flip" style="--a:4.20s"><rect x="598.0" y="0.0" width="554.0" height="88.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="44" r="22" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M633,44 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="682.0" y="38.0" font-size="27" font-weight="700" style="fill:#8ee6bf">禁止</text><text x="682.0" y="72.0" font-size="22" font-weight="700">（最重要のルール）</text></g><g class="pop" style="--a:7.40s"><rect x="0.0" y="100.0" width="520.0" height="88.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="84.0" y="137.0" font-size="24" font-weight="700">IDS は不正な通信を</text><text x="84.0" y="170.0" font-size="24" font-weight="700">自動的に遮断する</text></g><g class="pop" style="--a:8.80s"><circle cx="42" cy="144" r="22" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M35.5,137.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:9.80s"><path class="draw" style="--a:9.80s;animation-duration:0.40s" pathLength="1" d="M528,144 H588" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a19s)"/></g><g class="flip" style="--a:10.20s"><rect x="598.0" y="100.0" width="554.0" height="88.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="144" r="22" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M633,144 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="682.0" y="138.0" font-size="27" font-weight="700" style="fill:#8ee6bf">それは IPS</text><text x="682.0" y="172.0" font-size="22" font-weight="700">IDS は検知して通知するだけ</text></g><g class="pop" style="--a:13.40s"><rect x="0.0" y="200.0" width="520.0" height="88.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="84.0" y="237.0" font-size="24" font-weight="700">ファイアウォールで</text><text x="84.0" y="270.0" font-size="24" font-weight="700">SQLインジェクションを防ぐ</text></g><g class="pop" style="--a:14.80s"><circle cx="42" cy="244" r="22" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M35.5,237.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:15.80s"><path class="draw" style="--a:15.80s;animation-duration:0.40s" pathLength="1" d="M528,244 H588" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a19s)"/></g><g class="flip" style="--a:16.20s"><rect x="598.0" y="200.0" width="554.0" height="88.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="244" r="22" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M633,244 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="682.0" y="238.0" font-size="27" font-weight="700" style="fill:#8ee6bf">WAF</text><text x="682.0" y="272.0" font-size="22" font-weight="700">通信内容を検査する</text></g><g class="pop" style="--a:19.40s"><rect x="0.0" y="300.0" width="520.0" height="88.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2"/><text x="84.0" y="337.0" font-size="24" font-weight="700">リスクアセスメントには</text><text x="84.0" y="370.0" font-size="24" font-weight="700">リスク対応も含む</text></g><g class="pop" style="--a:20.80s"><circle cx="42" cy="344" r="22" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M35.5,337.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:21.80s"><path class="draw" style="--a:21.80s;animation-duration:0.40s" pathLength="1" d="M528,344 H588" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a19s)"/></g><g class="flip" style="--a:22.20s"><rect x="598.0" y="300.0" width="554.0" height="88.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><circle cx="640" cy="344" r="22" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M633,344 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="682.0" y="338.0" font-size="27" font-weight="700" style="fill:#8ee6bf">特定・分析・評価まで</text><text x="682.0" y="372.0" font-size="22" font-weight="700">対応は次のステップ</text></g></svg><div class="why w14 r ln1" style="--d:25.4s"><span>ここがポイント</span><b class="o">向き・検知か遮断か・どの層か・どこまで含むか</b>を確かめる。</div>
+  </section>
+
+  <!-- 20 どれ？ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G9 T5・T6 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="8つの説明に、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a20s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a20o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a20b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a20g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a20p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a20r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a20y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="32.0" font-size="22" font-weight="700">IPアドレスとポートで</text><text x="16.0" y="60.0" font-size="22" font-weight="700">通信を制御</text></g><g class="ap" style="--a:1.60s"><rect x="314.0" y="0.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.60s"><path class="draw" style="--a:3.60s;animation-duration:0.40s" pathLength="1" d="M268,37 H309" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.12s"><rect x="0.0" y="86.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="118.0" font-size="22" font-weight="700">公開サーバーを置く</text><text x="16.0" y="146.0" font-size="22" font-weight="700">第3の区画</text></g><g class="ap" style="--a:1.60s"><rect x="314.0" y="86.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:7.20s"><path class="draw" style="--a:7.20s;animation-duration:0.40s" pathLength="1" d="M268,123 H309" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.24s"><rect x="0.0" y="172.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="204.0" font-size="22" font-weight="700">検知して管理者に</text><text x="16.0" y="232.0" font-size="22" font-weight="700">通知するだけ</text></g><g class="ap" style="--a:1.60s"><rect x="314.0" y="172.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:10.80s"><path class="draw" style="--a:10.80s;animation-duration:0.40s" pathLength="1" d="M268,209 H309" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.36s"><rect x="0.0" y="258.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="290.0" font-size="22" font-weight="700">HTTPリクエストの</text><text x="16.0" y="318.0" font-size="22" font-weight="700">中身を検査</text></g><g class="ap" style="--a:1.60s"><rect x="314.0" y="258.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:14.40s"><path class="draw" style="--a:14.40s;animation-duration:0.40s" pathLength="1" d="M268,295 H309" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.48s"><rect x="590.0" y="0.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="32.0" font-size="22" font-weight="700">共用回線の上の</text><text x="606.0" y="60.0" font-size="22" font-weight="700">暗号化されたトンネル</text></g><g class="ap" style="--a:1.60s"><rect x="904.0" y="0.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.40s" pathLength="1" d="M858,37 H899" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.60s"><rect x="590.0" y="86.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="118.0" font-size="22" font-weight="700">サイバー保険に</text><text x="606.0" y="146.0" font-size="22" font-weight="700">加入する</text></g><g class="ap" style="--a:1.60s"><rect x="904.0" y="86.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:21.60s"><path class="draw" style="--a:21.60s;animation-duration:0.40s" pathLength="1" d="M858,123 H899" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.72s"><rect x="590.0" y="172.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="204.0" font-size="22" font-weight="700">危険なサービスの</text><text x="606.0" y="232.0" font-size="22" font-weight="700">提供をやめる</text></g><g class="ap" style="--a:1.60s"><rect x="904.0" y="172.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:25.20s"><path class="draw" style="--a:25.20s;animation-duration:0.40s" pathLength="1" d="M858,209 H899" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.84s"><rect x="590.0" y="258.0" width="264.0" height="74.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="606.0" y="290.0" font-size="22" font-weight="700">「何をすべきか」を</text><text x="606.0" y="318.0" font-size="22" font-weight="700">定めた規程</text></g><g class="ap" style="--a:1.60s"><rect x="904.0" y="258.0" width="248.0" height="74.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:28.80s"><path class="draw" style="--a:28.80s;animation-duration:0.40s" pathLength="1" d="M858,295 H899" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a20s)"/></g><g class="ap" style="--a:1.60s"><g class="ff" style="--a:3.00s;--dx:146px;--dy:-88px"><rect x="314.0" y="0.0" width="248.0" height="74.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="438.0" y="47.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ファイアウォール</text></g></g><g class="ap" style="--a:5.20s"><g class="ff" style="--a:6.60s;--dx:146px;--dy:-174px"><rect x="314.0" y="86.0" width="248.0" height="74.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="438.0" y="133.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#ffb84d">DMZ</text></g></g><g class="ap" style="--a:8.80s"><g class="ff" style="--a:10.20s;--dx:146px;--dy:-260px"><rect x="314.0" y="172.0" width="248.0" height="74.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="438.0" y="219.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#7dbcff">IDS</text></g></g><g class="ap" style="--a:12.40s"><g class="ff" style="--a:13.80s;--dx:146px;--dy:-346px"><rect x="314.0" y="258.0" width="248.0" height="74.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="438.0" y="305.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">WAF</text></g></g><g class="ap" style="--a:16.00s"><g class="ff" style="--a:17.40s;--dx:-444px;--dy:-88px"><rect x="904.0" y="0.0" width="248.0" height="74.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1028.0" y="47.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">VPN</text></g></g><g class="ap" style="--a:19.60s"><g class="ff" style="--a:21.00s;--dx:-444px;--dy:-174px"><rect x="904.0" y="86.0" width="248.0" height="74.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="1028.0" y="133.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#7dbcff">リスク移転</text></g></g><g class="ap" style="--a:23.20s"><g class="ff" style="--a:24.60s;--dx:-444px;--dy:-260px"><rect x="904.0" y="172.0" width="248.0" height="74.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="1028.0" y="219.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">リスク回避</text></g></g><g class="ap" style="--a:26.80s"><g class="ff" style="--a:28.20s;--dx:-444px;--dy:-346px"><rect x="904.0" y="258.0" width="248.0" height="74.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1028.0" y="305.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">対策基準</text></g></g></svg><div class="why w14 r" style="--d:33.0s"><span>ここがポイント</span>まず<b class="o">「技術で防ぐ話（T5）」か「組織で決める話（T6）」か</b>を見分けると、選択肢が絞れる。</div>
+  </section>
+
+  <!-- 21 3階層の復習 -->
+  <section class="slide" data-dur="14">
+    <div class="kicker r">FE G9 T6 ｜ Step 3 見分け方</div>
+    <h1 class="r h1s" style="--d:.3s">3階層をもう一度</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="なぜ守るのかは基本方針、何をすべきかは対策基準、どうやるかは実施手順"><g class="drop" style="--a:1.00s"><rect x="256.0" y="0.0" width="640.0" height="102.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/></g><g class="ap" style="--a:1.50s"><text x="422.4" y="61.0" font-size="29" font-weight="700" text-anchor="middle">なぜ守るのか</text></g><g class="ap" style="--a:2.00s"><path d="M556,51 h34" stroke="#ffb84d" stroke-width="5"/><path d="M588,41 l16,10 l-16,10 z" fill="#ffb84d"/></g><g class="ap" style="--a:2.20s"><text x="740.0" y="52.0" font-size="31" font-weight="700" text-anchor="middle" style="fill:#ffb84d">基本方針</text></g><g class="ap" style="--a:2.20s"><text x="740.0" y="84.0" font-size="20" font-weight="700" text-anchor="middle">（ポリシー）</text></g><g class="drop" style="--a:3.60s"><rect x="128.0" y="116.0" width="896.0" height="102.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/></g><g class="ap" style="--a:4.10s"><text x="361.0" y="177.0" font-size="29" font-weight="700" text-anchor="middle">何をすべきか</text></g><g class="ap" style="--a:4.60s"><path d="M556,167 h34" stroke="#8ee6bf" stroke-width="5"/><path d="M588,157 l16,10 l-16,10 z" fill="#8ee6bf"/></g><g class="ap" style="--a:4.80s"><text x="791.2" y="168.0" font-size="31" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">対策基準</text></g><g class="ap" style="--a:4.80s"><text x="791.2" y="200.0" font-size="20" font-weight="700" text-anchor="middle">（スタンダード）</text></g><g class="drop" style="--a:6.20s"><rect x="0.0" y="232.0" width="1152.0" height="102.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/></g><g class="ap" style="--a:6.70s"><text x="299.5" y="293.0" font-size="29" font-weight="700" text-anchor="middle">どうやるか</text></g><g class="ap" style="--a:7.20s"><path d="M556,283 h34" stroke="#7dbcff" stroke-width="5"/><path d="M588,273 l16,10 l-16,10 z" fill="#7dbcff"/></g><g class="ap" style="--a:7.40s"><text x="842.4" y="284.0" font-size="31" font-weight="700" text-anchor="middle" style="fill:#7dbcff">実施手順</text></g><g class="ap" style="--a:7.40s"><text x="842.4" y="316.0" font-size="20" font-weight="700" text-anchor="middle">（プロシージャ）</text></g></svg><div class="why w14 r" style="--d:9.4s"><span>試験の鉄則</span><b class="o">なぜ＝基本方針</b>、<b class="g">何を＝対策基準</b>、<b class="b">どうやるか＝実施手順</b>。この3つの問いで区別する。</div>
+  </section>
+
+  <!-- 22 対策技術の復習 -->
+  <section class="slide" data-dur="14">
+    <div class="kicker r">FE G9 T5 ｜ Step 1〜5 何を見て防ぐか</div>
+    <h1 class="r h1s" style="--d:.3s">対策技術をもう一度</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="ファイアウォールはIPとポート、IDSとIPSは不正な通信パターン、WAFはWebの通信内容、VPNは暗号化トンネル"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="276.0" height="326.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><rect x="92" y="24" width="92" height="96" rx="6" fill="#5a3a10" stroke="#ff9900" stroke-width="3"/><path d="M142.6,24.0 v16.0M94,40.0 H182M122.4,40.0 v16.0M161.0,40.0 v16.0M94,56.0 H182M142.6,56.0 v16.0M94,72.0 H182M122.4,72.0 v16.0M161.0,72.0 v16.0M94,88.0 H182M142.6,88.0 v16.0M94,104.0 H182M122.4,104.0 v16.0M161.0,104.0 v16.0" stroke="#2b1c08" stroke-width="2.5" fill="none"/><text x="138.0" y="172.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ファイアウォール</text></g><g class="pop" style="--a:1.80s"><rect x="65.8" y="193.0" width="144.4" height="38.0" rx="19" fill="#2b2211" stroke="#ffb84d" stroke-width="2.5"/><text x="138.0" y="219.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">IP・ポート</text></g><g class="ap" style="--a:2.20s"><text x="138.0" y="266.0" font-size="23" font-weight="700" text-anchor="middle">決めた窓口だけ</text></g><g class="ap" style="--a:2.20s"><text x="138.0" y="298.0" font-size="23" font-weight="700" text-anchor="middle">通す</text></g><g class="pop" style="--a:3.00s"><rect x="292.0" y="0.0" width="276.0" height="326.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><g transform="translate(430,72) scale(1.9)"><path d="M-22,14 q7,-6 7,-22 a15,15 0 0 1 30,0 q0,16 7,22 z" fill="#17304d" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/><circle cx="0" cy="20" r="5" fill="#7dbcff"/></g><text x="430.0" y="172.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">IDS／IPS</text></g><g class="pop" style="--a:3.80s"><rect x="316.0" y="193.0" width="228.0" height="38.0" rx="19" fill="#17304d" stroke="#7dbcff" stroke-width="2.5"/><text x="430.0" y="219.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">不正な通信パターン</text></g><g class="ap" style="--a:4.20s"><text x="430.0" y="266.0" font-size="23" font-weight="700" text-anchor="middle">検知して通知／</text></g><g class="ap" style="--a:4.20s"><text x="430.0" y="298.0" font-size="23" font-weight="700" text-anchor="middle">自動で遮断</text></g><g class="pop" style="--a:5.00s"><rect x="584.0" y="0.0" width="276.0" height="326.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><circle cx="714" cy="62" r="32" fill="rgba(255,255,255,.06)" stroke="#8ee6bf" stroke-width="7"/><path d="M737.04,85.04 l25.6,25.6" stroke="#8ee6bf" stroke-width="9" stroke-linecap="round"/><text x="722.0" y="172.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">WAF</text></g><g class="pop" style="--a:5.80s"><rect x="625.6" y="193.0" width="192.8" height="38.0" rx="19" fill="#16302f" stroke="#8ee6bf" stroke-width="2.5"/><text x="722.0" y="219.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">Web の通信内容</text></g><g class="ap" style="--a:6.20s"><text x="722.0" y="266.0" font-size="23" font-weight="700" text-anchor="middle">SQLインジェクション</text></g><g class="ap" style="--a:6.20s"><text x="722.0" y="298.0" font-size="23" font-weight="700" text-anchor="middle">XSS など</text></g><g class="pop" style="--a:7.00s"><rect x="876.0" y="0.0" width="276.0" height="326.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><rect x="924" y="46" width="180" height="54" rx="27" fill="rgba(183,140,255,.22)" stroke="#cdb0ff" stroke-width="4"/><g transform="translate(1014,70) scale(1.1)"><path d="M-10,-4 v-9 a10,10 0 0 1 20,0 v9" fill="none" stroke="#cdb0ff" stroke-width="4"/><rect x="-16" y="-4" width="32" height="24" rx="5" fill="#cdb0ff"/></g><text x="1014.0" y="172.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">VPN</text></g><g class="pop" style="--a:7.80s"><rect x="922.0" y="193.0" width="184.0" height="38.0" rx="19" fill="#2a2745" stroke="#cdb0ff" stroke-width="2.5"/><text x="1014.0" y="219.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">暗号化トンネル</text></g><g class="ap" style="--a:8.20s"><text x="1014.0" y="266.0" font-size="23" font-weight="700" text-anchor="middle">端末の通信全体を</text></g><g class="ap" style="--a:8.20s"><text x="1014.0" y="298.0" font-size="23" font-weight="700" text-anchor="middle">トンネルに通す</text></g></svg><div class="why w14 r" style="--d:10.0s"><span>試験の鉄則</span>「<b class="o">何を見ているか</b>」で区別する。3つを並べる問題では、入口の門番・不審な動きの見張り・Webアプリ専門の検査官。</div>
+  </section>
+
+  <!-- 23 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE G9 T5・T6 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">技術で防ぎ、組織として決めて回し続ける</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#ffb84d"><i>1</i><span>ファイアウォールは原則すべて拒否し、必要な通信だけ許可</span></div><div class="sm r" style="--d:3.2s;--c:#ff8a8a"><i>2</i><span>DMZ は公開サーバーの区画。DMZ から内部へは通さない</span></div><div class="sm r" style="--d:5.4s;--c:#8ee6bf"><i>3</i><span>IDS は検知、IPS は遮断、WAF は通信内容を検査、VPN は暗号化トンネル</span></div><div class="sm r" style="--d:7.6s;--c:#7dbcff"><i>4</i><span>リスクアセスメントは特定・分析・評価。対応は低減・回避・移転・保有</span></div><div class="sm r" style="--d:9.8s;--c:#cdb0ff"><i>5</i><span>ISMS は PDCA で継続的に改善。ポリシーは基本方針・対策基準・実施手順</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：G9</small>セキュリティ</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>G10 システム開発技術</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_G9_セキュリティ.md T5〜T6</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE G9 T5–T6）の部品 ---------- */
+  var mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1)+'s ease-in-out '+t+'s both}'); return g; }
+  function label(par,xy,str,fs,col,an){ return text(par,xy,str,{fs:fs,bold:true,anchor:an||'middle',fill:col||'#ffffff'}); }
+  function gone(par,z){ var g=mk('g',{'class':'gone'},par); g.style.setProperty('--z',z+'s'); return g; }
+  function cross(par,c,r){ mk('circle',{cx:f1(c[0]),cy:f1(c[1]),r:r,fill:'#3a1f27',stroke:RD,'stroke-width':3},par); var k=r*.42;
+    [[-k,-k,k,k],[-k,k,k,-k]].forEach(function(q){ mk('line',{x1:f1(c[0]+q[0]),y1:f1(c[1]+q[1]),x2:f1(c[0]+q[2]),y2:f1(c[1]+q[3]),stroke:RD,'stroke-width':4,'stroke-linecap':'round'},par); }); }
+  /* 棚型サーバー：左面に横線とランプ */
+  function srv(o,par,x,y,z,s,h,hue,edge,cls){ var g=o.box(par,{x:x,y:y,z:z,w:s,d:s,h:h,col:solidCol(hue),edge:edge||'#ffffff',cls:cls}), n=Math.max(2,Math.round(h/24));
+    for(var i=1;i<=n;i++){ var Z=z+h*i/(n+.6); pl(g,[o.p(x+7,y+s,Z),o.p(x+s-16,y+s,Z)],'rgba(15,23,34,.75)',3); var p=o.p(x+s-8,y+s,Z); mk('circle',{cx:f1(p[0]),cy:f1(p[1]),r:2.6,fill:'#eafff5'},g); } return g; }
+  /* 端末：薄い箱の左面に画面 */
+  function pc(o,par,x,y){ var g=o.box(par,{x:x,y:y,z:0,w:46,d:12,h:36,col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    mk('polygon',{points:o.pts([[x+5,y+12,6],[x+41,y+12,6],[x+41,y+12,31],[x+5,y+12,31]]),fill:'#173556',stroke:'#7dbcff','stroke-width':1.5},g); return g; }
+
+  /* 社内のDB：円柱 */
+  function cyl(par,c,rx,h){ var ry=rx*.5, x=c[0], y=c[1];
+    mk('path',{d:'M'+f1(x-rx)+','+f1(y-h)+' v'+h+' a'+rx+','+ry+' 0 0 0 '+2*rx+',0 v-'+h+' z',fill:'#5d4596',stroke:'#cdb0ff','stroke-width':2},par);
+    mk('ellipse',{cx:f1(x),cy:f1(y-h),rx:rx,ry:ry,fill:'#9a74e0',stroke:'#ecdfff','stroke-width':2},par);
+    mk('rect',{x:f1(x-rx),y:f1(y-h-ry),width:2*rx,height:h+2*ry,fill:'none'},par); }
+  function wall(o,par,x,D,h){ var g=o.box(par,{x:x,y:0,z:0,w:16,d:D,h:h,col:solidCol('#e08a1a'),edge:'#ffd699'}), i, z=h/2;
+    pl(g,[o.p(x+16,0,z),o.p(x+16,D,z)],'rgba(15,23,34,.45)',2); for(i=1;i<7;i++) pl(g,[o.p(x+16,D*i/7,i%2?0:z),o.p(x+16,D*i/7,i%2?z:h)],'rgba(15,23,34,.45)',2); return g; }
+
+  /* ---------- スライド5：DMZ ---------- */
+  function build5(svg){
+    var o=new Iso(0,0,1,1), g, c, D=206, Y=[18,82,146], LB='#8cc5ff', LRd='#ff8a8a';
+    g=lv(svg,'pi',.6); o.box(g,{x:0,y:0,z:-12,w:126,d:D,h:12,col:plateCol('#9fb0c6',.2),edge:SUB});
+    c=o.p(56,72,0); person(g,c,'#ff8a8a');
+    c=o.p(63,D,0); label(g,add(c,-64,34),'インターネット',22,'#dbe6f3'); label(g,add(c,-64,60),'（外部）',21,SUB);
+    g=lv(svg,'pd',6); o.box(g,{x:168,y:0,z:-12,w:236,d:D,h:12,col:plateCol('#ff9900',.2),edge:OR});
+    c=o.p(286,D,0); label(g,add(c,-62,42),'DMZ（非武装地帯）',23,'#ffb84d');
+    g=lv(svg,'pl',11); o.box(g,{x:446,y:0,z:-12,w:226,d:D,h:12,col:plateCol('#4da3ff',.2),edge:'#7dbcff'});
+    c=o.p(559,D,0); label(g,add(c,-74,30),'社内LAN（内部）',23,LB);
+    /* 内側の機器 */
+    ['公開DNSサーバ','メールサーバ','Webサーバ'].forEach(function(n,i){ g=lv(svg,'s'+i,7+i*.6); srv(o,g,206,Y[i],0,44,42,'#2fae78','#c9f5df','q'+i);
+      c=o.p(228,Y[i]+22,0); label(g,add(c,46,i==2?4:8),n,21,'#ffffff','start'); });
+    dyn.push(failCss('g5','.q2',20));
+    ['社員PC','基幹DB','ファイルサーバ'].forEach(function(n,i){ g=lv(svg,'l'+i,12+i*.6); c=o.p(500,Y[i]+22,0);
+      if(i==0) pc(o,g,478,Y[0]+14); else if(i==1) cyl(g,c,24,30); else srv(o,g,478,Y[2],0,44,36,'#4d8fdc','#cfe6ff');
+      label(g,add(c,46,8),n,21,'#ffffff','start'); });
+    /* 2つのファイアウォール */
+    g=lv(svg,'w1',4); wall(o,g,140,D,40); c=o.p(148,0,40); leader(g,c,add(c,0,-46),OR); pill(g,add(c,0,-62),'外部ファイアウォール',{fs:21,stroke:OR,fill:'#ffb84d'});
+    g=lv(svg,'w2',9.4); wall(o,g,418,D,40); c=o.p(426,0,40); leader(g,c,add(c,0,-74),OR); pill(g,add(c,20,-90),'内部ファイアウォール',{fs:21,stroke:OR,fill:'#ffb84d'});
+    /* 攻撃 */
+    var y=Y[2]+22, z=12; g=lv(svg,'a1',16,RD); pl(g,[o.p(60,y,z),o.p(200,y,z)],RD,4,'flow');
+    dot(svg,lv(svg,'d1',16),[o.p(60,y,z),o.p(204,y,z)],{dur:1.8,del:16.4,n:2,r:8,col:RD});
+    c=o.p(228,D,0); g=lv(svg,'nt',20.6,RD); pill(g,add(c,-72,14),'乗っ取られた',{fs:21,stroke:RD,fill:LRd});
+    g=lv(svg,'a2',24,RD); pl(g,[o.p(254,y+14,z),o.p(422,y+14,z+8)],RD,4,'flow');
+    dot(svg,lv(svg,'d2',24),[o.p(254,y+14,z),o.p(420,y+14,z+8)],{dur:2.2,del:24.4,r:8,col:RD});
+    g=lv(svg,'x2',26.6,RD); cross(g,o.p(434,y+14,22),18);
+  }
+  /* ---------- スライド10：VPN ---------- */
+  function build10(svg){
+    var o=new Iso(0,0,1,1), g, c, D=250, LG='#8ee6bf', LRd='#ff8a8a', A=44, B=206;
+    g=lv(svg,'n',.6); o.box(g,{x:146,y:0,z:-10,w:318,d:D,h:10,col:plateCol('#4da3ff',.1),edge:'#4a607f'});
+    c=o.p(305,125,0); label(g,add(c,0,8),'インターネット',22,SUB);
+    g=lv(svg,'h',.8); o.box(g,{x:0,y:0,z:-22,w:126,d:D,h:22,col:plateCol('#9fb0c6',.25),edge:'#dbe6f3'});
+    c=o.p(50,D,0); label(g,add(c,-10,62),'在宅勤務のPC',22,'#ffffff');
+    g=lv(svg,'s',1.2); o.box(g,{x:484,y:0,z:-22,w:126,d:D,h:22,col:plateCol('#4da3ff',.25),edge:'#7dbcff'});
+    c=o.p(547,0,0); label(g,add(c,10,-46),'社内サーバ',22,'#ffffff');
+    var P=[o.p(64,125,6),o.p(64,A,6),o.p(547,A,6),o.p(547,125,6)], Q=[o.p(64,125,6),o.p(64,B,6),o.p(547,B,6),o.p(547,125,6)];
+    /* VPN なし */
+    g=lv(svg,'w1',3); pl(g,P,'#c3cfde',3.5); dot(svg,lv(svg,'d1',3),P,{dur:4,del:3.6,r:9,col:'#ffffff'}); dot(svg,lv(svg,'d1b',3),P,{dur:4,del:5.6,r:9,col:'#ffffff'});
+    c=o.p(330,-22,0); g=lv(svg,'e1',6,RD); person(g,c,LRd); pl(g,[add(c,-6,-36),o.p(300,A-4,12)],RD,3,'flow');
+    pill(g,add(c,-14,-94),'VPNなし：内容が読まれる恐れ',{fs:21,stroke:RD,fill:LRd});
+    /* VPN あり */
+    var T=[o.p(100,B,10),o.p(510,B,10)];
+    g=lv(svg,'w2',14); pl(g,Q,'#c3cfde',3.5);
+    g=lv(svg,'t2',16,GR); [[34,GR,.28],[34,GR,.0]].forEach(function(q){ pl(g,T,q[1],q[0]).setAttribute('stroke-opacity',q[2]); });
+    pl(g,[add(T[0],8,-16),add(T[1],8,-16)],GR,3).setAttribute('class','drw'); pl(g,[add(T[0],-8,16),add(T[1],-8,16)],GR,3).setAttribute('class','drw');
+    [].forEach.call(g.querySelectorAll('.drw'),function(e){ e.setAttribute('pathLength','1'); });
+    T.forEach(function(p){ mk('ellipse',{cx:f1(p[0]),cy:f1(p[1]),rx:11,ry:19,fill:'#12352a',stroke:GR,'stroke-width':3},g); });
+    dot(svg,lv(svg,'d2',17),Q,{dur:4,del:17.6,r:9,col:GR}); dot(svg,lv(svg,'d2b',17),Q,{dur:4,del:19.6,r:9,col:GR});
+    c=o.p(300,340,0); g=lv(svg,'e2',20,GR); person(g,c,SUB); var q=o.p(300,B+22,0); pl(g,[add(c,8,-62),add(q,0,6)],SUB,3,'','7 7'); cross(g,add(q,2,8),13);
+    pill(g,add(c,-30,26),'VPNあり：中身は読めない',{fs:21,stroke:GR,fill:LG});
+    /* 端末とサーバ */
+    g=lv(svg,'pc',1); var b=o.box(g,{x:26,y:116,z:0,w:72,d:18,h:54,col:solidCol('#8fa6c4'),edge:'#dbe6f3'});
+    mk('polygon',{points:o.pts([[33,134,9],[91,134,9],[91,134,47],[33,134,47]]),fill:'#173556',stroke:'#7dbcff','stroke-width':1.5},b);
+    g=lv(svg,'sv',1.4); srv(o,g,514,92,0,66,78,'#2fae78','#c9f5df');
+  }
+  /* ---------- スライド18：3階層（上から順に置く） ---------- */
+  function build18(svg){
+    var o=new Iso(0,0,1,1), g, c, H=74, T=[['#e08a1a','#ffd699','① 基本方針','（ポリシー）','#ffb84d',86,2.4],['#2fae78','#c9f5df','② 対策基準','（スタンダード）','#8ee6bf',168,11],['#4d8fdc','#cfe6ff','③ 実施手順','（プロシージャ）','#8cc5ff',250,19.6]];
+    for(var i=2;i>=0;i--){ var q=T[i], w=q[5], z=(2-i)*H, a=(250-w)/2;
+      g=lv(svg,'t'+i,q[6]); var b=mk('g',{},g); o.box(b,{x:a,y:a,z:z,w:w,d:w,h:H-6,col:solidCol(q[0]),edge:q[1]}); mv(svg,b,0,i?60:-50,q[6],1);
+      c=o.p(a+w,a+w*.12,z+H*.5); var e=[238,c[1]-2]; if(i==2) e[1]-=4; leader(g,c,e,q[4]); label(g,add(e,8,-2),q[2],25,q[4],'start'); label(g,add(e,8,24),q[3],20,'#ffffff','start'); }
+    /* 左の矢印：上ほど抽象的、下ほど具体的 */
+    var x=-262, y0=-126, y1=196; g=lv(svg,'ar',28); pl(g,[[x,y0],[x,y1]],SUB,5); pl(g,[[x-11,y0+16],[x,y0],[x+11,y0+16]],SUB,5); pl(g,[[x-11,y1-16],[x,y1],[x+11,y1-16]],SUB,5);
+    label(g,[x-6,y0-42],'抽象的',22,'#ffb84d','start'); label(g,[x-6,y0-14],'変更が少ない',22,'#ffb84d','start');
+    label(g,[x-6,y1+30],'具体的',22,'#8cc5ff','start'); label(g,[x-6,y1+58],'頻繁に更新',22,'#8cc5ff','start');
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build5(E('g5')); fitView([E('g5')],4); build10(E('g10')); fitView([E('g10')],4); build18(E('g18')); fitView([E('g18')],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
