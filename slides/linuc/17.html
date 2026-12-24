@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>LVM（論理ボリュームマネージャ）：PV・VG・LV・lvextend と resize2fs（LinuC 1.05 T8）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（1.05 T8 LVM）の部品 =====
+     色：PV＝灰、VG＝青（空きは明るい青）、LV＝オレンジ、ファイルシステム＝緑 */
+  code,.fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  code{color:#ffc266;white-space:nowrap}
+  .fsv .mn{white-space:pre}
+  /* 端末：コマンドを1文字ずつ打つ */
+  .fsv .ty{clip-path:inset(-20% 100% -20% 0)}
+  .slide.active .fsv .ty{animation:ty var(--td) steps(var(--n)) var(--a) both}
+  @keyframes ty{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% 0 -20% 0)}}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw 1.6s ease-in-out var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .duo{display:flex;gap:20px}
+  .duo .isob{flex:1;min-width:0;margin-right:-36px}
+  .split .txt code{font-size:21px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  .slide.active .fsv .shk{animation:shk .5s linear var(--a) 3}
+  @keyframes shk{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  /* 5. 3つの利点 */
+  .c3{display:flex;gap:18px}
+  .c3>div{flex:1;min-width:0;background:var(--panel);border:2px solid var(--line);border-top:5px solid var(--c);border-radius:14px;padding:12px 14px}
+  .c3 .iso{height:256px}
+  .c3 p{font-size:23px;font-weight:700;line-height:1.4;margin-top:8px;height:64px} .c3 b{color:var(--c)}
+  .lg{display:flex;gap:30px;font-size:20px;font-weight:700;color:var(--sub);margin-top:12px} .lg i{display:inline-block;width:20px;height:20px;border-radius:4px;background:var(--c);margin-right:8px;vertical-align:-3px}
+  /* 7・15. 表 */
+  table.t7{table-layout:fixed}
+  table.t7 td,table.t7 th{padding:8px 16px;vertical-align:middle;height:66px;font-size:24px}
+  table.t7 th{height:62px;border-top:5px solid var(--c);color:var(--c)}
+  table.t7 th small{display:block;font-size:18px;color:var(--text)}
+  table.t7 th:first-child{border-top-color:transparent}
+  table.t7 td:first-child{width:220px;font-size:22px;color:var(--text)}
+  table.t7 td small{font-size:19px;color:var(--sub);font-weight:700;margin-left:6px}
+  table.t15 td{height:80px} table.t15 td small{display:block;margin:2px 0 0;font-size:20px;color:var(--text)}
+  table.t15 td{font-weight:700}
+  .ok7{color:var(--green)} .ng7{color:#ff8a8a}
+  .one{margin-top:14px;border:2px solid var(--green);background:rgba(62,207,142,.1);border-radius:12px;padding:9px 20px;font-size:23px;font-weight:700}
+  /* 17. カードが飛んで入る・6. 間に入る */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1 ｜ 1.05 T8</div>
+    <h1 class="r" style="--d:.3s;font-size:62px">LVM（論理ボリュームマネージャ）</h1>
+    <p class="r" style="--d:.9s">いったんプールに集めて、必要な分だけ切り出す</p>
+    <div class="chips" style="max-width:1060px">
+      <div class="r" style="--d:1.6s">PV → VG → LV</div><div class="r" style="--d:2.0s">pvcreate／vgcreate／lvcreate</div><div class="r" style="--d:2.3s">/dev/myvg/mylv</div><div class="r" style="--d:2.6s">lvextend</div><div class="r" style="--d:3.0s">resize2fs と xfs_growfs</div><div class="r" style="--d:3.4s">pvs／vgs／lvs</div>
+    </div>
+    <p class="src r" style="--d:4.4s">対応：LinuC_101_1.05_ディスクとファイルシステム.md T8</p>
+  </section>
+
+  <!-- 2 普通のパーティション -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.05 T8 ｜ Step 1 LVMとは</div>
+    <h1 class="r h1s" style="--d:.3s">普通のパーティションは、後から広げにくい</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="1本のディスクが / 、/home、隣の区画に区切られている。/home が満杯になり広げようとするが、隣の区画があるため広げられない"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a2y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><text x="0.0" y="24.0" font-size="22" font-weight="700" style="fill:#9fb0c6">1本のディスク（最初にキッチリ区切って固定する方式）</text></g><g class="ap" style="--a:0.80s"><rect x="4.0" y="44.0" width="1144.0" height="128.0" rx="12" fill="#0b121c" stroke="#7f93ad" stroke-width="3"/></g><g class="drop" style="--a:1.60s"><rect x="14.0" y="54.0" width="300.0" height="108.0" rx="6" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:1.90s"><text class="mn" xml:space="preserve" x="154.7" y="119.0" font-size="32" style="fill:#fff">/</text></g><g class="drop" style="--a:2.40s"><rect x="326.0" y="54.0" width="340.0" height="108.0" rx="6" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><rect class="grx" style="--a:6s" x="329" y="57" width="334" height="102" rx="4" fill="#ff9900" fill-opacity=".55"/><g class="ap" style="--a:2.70s"><text class="mn" xml:space="preserve" x="449.6 468.2 486.7 505.3 523.8" y="119.0" font-size="32" style="fill:#fff">/home</text></g><g class="drop" style="--a:3.20s"><rect x="678.0" y="54.0" width="460.0" height="108.0" rx="6" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:3.50s"><text x="908.0" y="119.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#fff">隣の区画</text></g><g class="ap" style="--a:8.00s"><text x="496.0" y="152.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">満杯</text></g><g class="ap" style="--a:11.00s"><path class="draw" style="--a:11.00s;animation-duration:1.60s" pathLength="1" d="M496,196 V214 H790 V180" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#a2o)"/></g><g class="pop" style="--a:12.40s"><g class="shk" style="--a:12.6s"><circle cx="672" cy="108" r="26" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><text x="672.0" y="119.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ff5d5d">✕</text></g></g><g class="ap" style="--a:10.40s"><text x="480.0" y="244.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">/home がもう少し欲しい</text></g><g class="ap" style="--a:15.00s"><rect x="0.0" y="264.0" width="564.0" height="66.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="282.0" y="305.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">隣を削らないと広げられない</text></g><g class="ap" style="--a:18.00s"><rect x="588.0" y="264.0" width="564.0" height="66.0" rx="10" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="870.0" y="305.0" font-size="26" font-weight="700" text-anchor="middle">区画の境界を動かすのは大変</text></g></svg><div class="why w14 r" style="--d:22.0s"><span>ここがポイント</span>最初に決めた区画サイズは<b class="o">固定的</b>。後から変えられるようにする仕組みが LVM。</div>
+  </section>
+
+  <!-- 3 貯水池と蛇口 -->
+  <section class="slide" data-dur="36">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.05 T8 ｜ Step 1 比喩</div>
+        <h1 class="r" style="--d:.3s">LVM＝貯水池と蛇口</h1>
+        <ul class="terms"><li class="r" style="--d:3.0s;--c:#cfd8e3"><b>水源</b><em>複数のディスクを集める</em></li><li class="r" style="--d:10.5s;--c:#7dbcff"><b>貯水池</b><em>1つの大きなプールにまとめる</em></li><li class="r" style="--d:16.0s;--c:#ffb84d"><b>蛇口＝使う領域</b><em>好きな数・好きな太さで引き、後から足したり広げたりできる</em></li></ul>
+        <div class="why r" style="--d:30.0s"><span>ここがポイント</span>LVM（Logical Volume Manager）は、<b class="o">いったんプールに集めて、必要な分だけ切り出す</b>仕組み。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="2つのディスクの水が1つの大きな貯水池に注ぎ込む。貯水池から蛇口が2本引かれ、後から3本目が足され、1本目が太くなる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 4 3階層 -->
+  <section class="slide" data-dur="44">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.05 T8 ｜ Step 2 3階層</div>
+        <h1 class="r" style="--d:.3s">3階層：PV → VG → LV</h1>
+        <ul class="terms"><li class="r" style="--d:3.0s;--c:#cfd8e3"><b>① PV（Physical Volume）</b><em>元になるディスク／パーティション</em></li><li class="r" style="--d:11.5s;--c:#7dbcff"><b>② VG（Volume Group）</b><em>複数の PV を束ねたプール</em></li><li class="r" style="--d:20.5s;--c:#ffb84d"><b>③ LV（Logical Volume）</b><em>VG から切り出した「使う領域」</em></li></ul>
+        <div class="why r" style="--d:36.0s"><span>試験の鉄則</span>階層は <b class="o">PV → VG → LV</b>。3つの略語の順番と役割をセットで覚える。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g4" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="下からPV2本、その上に1枚のVG、VGから切り出したLVが積み上がり、LVにファイルシステムを作って /home にマウントする"></svg></div>
+    </div>
+  </section>
+
+  <!-- 5 パーティションとの違い -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.05 T8 ｜ Step 3 パーティションとの違い</div>
+    <h1 class="r h1s" style="--d:.3s">パーティションとの違い：後から柔軟に広げられる</h1>
+    <div class="c3"><div class="r" style="--d:1.0s;--c:#ffb84d"><svg id="g5a" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="LVが空きの方へ伸びる"></svg><p>VG に空きがあれば、LV を<br>後から拡張できる</p></div><div class="r" style="--d:9.0s;--c:#7dbcff"><svg id="g5b" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="PVが1本加わりVGが広がる"></svg><p>PV を足して、VG 自体を<br>大きくできる</p></div><div class="r" style="--d:17.0s;--c:#cfd8e3"><svg id="g5c" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="2本のPVの境目をまたぐ1つのLV"></svg><p>複数の物理ディスクをまたいで<br>1つの LV にできる</p></div></div><div class="lg r" style="--d:1.4s"><span><i style="--c:#ffb84d"></i>LV</span><span><i style="--c:#3f86d6"></i>VG の使用中</span><span><i style="--c:#a9d1ff"></i>VG の空き</span><span><i style="--c:#a9b8cb"></i>PV</span></div><div class="why w14 r ln1" style="--d:25.0s"><span>ここがポイント</span>「最初にサイズを決めきれない」「後で足りなくなりがち」なサーバーで、<b class="o">圧倒的に運用しやすい</b>。</div>
+  </section>
+
+  <!-- 6 ②と③の間の層 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.05 T8 ｜ Step 4 どこに入るか</div>
+    <h1 class="r h1s" style="--d:.3s">LVM は ② と ③ の間に挟まる層</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="②パーティショニングと③ファイルシステムの作成の間に、LVM層 pvcreate、vgcreate、lvcreate が割り込む。③と④に渡すデバイス名が /dev/sdb1 から /dev/myvg/mylv に変わる"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a6y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="58.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="20.0" y="39.0" font-size="28" font-weight="700" style="fill:#9fb0c6">②</text><text x="62.0" y="38.0" font-size="24" font-weight="700">パーティショニング</text></g><g class="ap" style="--a:1.40s"><rect x="556.0" y="15.9" width="131.3" height="30.2" rx="6" fill="rgba(207,216,227,.12)" stroke="#cfd8e3" stroke-width="2.5"/></g><g class="ap" style="--a:1.20s"><text class="mn" xml:space="preserve" x="560.0 573.9 587.8 601.8 615.7 629.6 643.5 657.4 671.4" y="38.0" font-size="24" style="fill:#dbe6f3">/dev/sdb1</text></g><g class="ap" style="--a:1.40s"><text x="703.3" y="37.0" font-size="22" font-weight="700" style="fill:#9fb0c6">を作る（fdisk）</text></g><g class="ap" style="--a:3.00s"><path class="draw" style="--a:3.00s;animation-duration:0.40s" pathLength="1" d="M40,60 V79" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a6s)"/></g><g class="pop" style="--a:10.00s"><rect x="0.0" y="82.0" width="1152.0" height="104.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3.5"/><text x="20.0" y="122.0" font-size="28" font-weight="700" style="fill:#ff9900">★</text><text x="62.0" y="121.0" font-size="26" font-weight="700" style="fill:#ff9900">LVM層</text></g><g class="pop" style="--a:11.40s"><rect x="240.0" y="94.0" width="162.0" height="42.0" rx="8" fill="#101a28" stroke="#cfd8e3" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="265.3 279.2 293.2 307.1 321.0 334.9 348.8 362.8" y="123.0" font-size="24" style="fill:#cfd8e3">pvcreate</text></g><g class="pop" style="--a:12.80s"><rect x="452.0" y="94.0" width="162.0" height="42.0" rx="8" fill="#101a28" stroke="#7dbcff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="477.3 491.2 505.2 519.1 533.0 546.9 560.8 574.8" y="123.0" font-size="24" style="fill:#7dbcff">vgcreate</text></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:0.40s" pathLength="1" d="M406,115 H446" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a6s)"/></g><g class="pop" style="--a:14.20s"><rect x="664.0" y="94.0" width="162.0" height="42.0" rx="8" fill="#101a28" stroke="#ffb84d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="689.3 703.2 717.2 731.1 745.0 758.9 772.8 786.8" y="123.0" font-size="24" style="fill:#ffb84d">lvcreate</text></g><g class="ap" style="--a:13.80s"><path class="draw" style="--a:13.80s;animation-duration:0.40s" pathLength="1" d="M618,115 H658" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a6s)"/></g><g class="ap" style="--a:15.60s"><text x="240.0" y="170.0" font-size="22" font-weight="700">できあがるのは</text></g><g class="ap" style="--a:16.00s"><rect x="416.0" y="147.9" width="200.9" height="30.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:15.80s"><text class="mn" xml:space="preserve" x="420.0 433.9 447.8 461.8 475.7 489.6 503.5 517.4 531.4 545.3 559.2 573.1 587.0 601.0" y="170.0" font-size="24" style="fill:#ffb84d">/dev/myvg/mylv</text></g><g class="ap" style="--a:16.00s"><text x="630.9" y="170.0" font-size="22" font-weight="700">という“区画”</text></g><g class="ap" style="--a:2.60s"><g class="ff" style="--a:8.6s;--dx:0px;--dy:-126px"><rect x="0.0" y="208.0" width="1152.0" height="58.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="20.0" y="247.0" font-size="28" font-weight="700" style="fill:#3ecf8e">③</text><text x="62.0" y="246.0" font-size="24" font-weight="700">ファイルシステムの作成</text><text class="mn" xml:space="preserve" x="560.0 573.9 587.8 601.8 615.7 629.6 643.5 657.4 671.4 685.3" y="246.0" font-size="24" style="fill:#dbe6f3">mkfs.ext4 </text><path d="M40,187 v18" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a6s)"/><g class="ap" style="--a:0.00s"><g class="hd2" style="--a:20.00s"><rect x="695.2" y="222.0" width="131.3" height="30.0" rx="6" fill="rgba(207,216,227,.12)" stroke="#cfd8e3" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="699.2 713.1 727.0 741.0 754.9 768.8 782.7 796.6 810.6" y="246.0" font-size="24" style="fill:#dbe6f3">/dev/sdb1</text></g></g><g class="pop" style="--a:20.60s"><rect x="695.2" y="222.0" width="200.9" height="30.0" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:20.60s"><text class="mn" xml:space="preserve" x="699.2 713.1 727.0 741.0 754.9 768.8 782.7 796.6 810.6 824.5 838.4 852.3 866.2 880.2" y="246.0" font-size="24" style="fill:#ffb84d">/dev/myvg/mylv</text></g></g></g><g class="ap" style="--a:4.40s"><g class="ff" style="--a:8.6s;--dx:0px;--dy:-126px"><rect x="0.0" y="288.0" width="1152.0" height="58.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="20.0" y="327.0" font-size="28" font-weight="700" style="fill:#4da3ff">④</text><text x="62.0" y="326.0" font-size="24" font-weight="700">マウント</text><text class="mn" xml:space="preserve" x="560.0 573.9 587.8 601.8 615.7 629.6" y="326.0" font-size="24" style="fill:#dbe6f3">mount </text><path d="M40,267 v18" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a6s)"/><g class="ap" style="--a:0.00s"><g class="hd2" style="--a:20.00s"><rect x="639.5" y="302.0" width="131.3" height="30.0" rx="6" fill="rgba(207,216,227,.12)" stroke="#cfd8e3" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="643.5 657.4 671.4 685.3 699.2 713.1 727.0 741.0 754.9" y="326.0" font-size="24" style="fill:#dbe6f3">/dev/sdb1</text><text class="mn" xml:space="preserve" x="768.8 782.7 796.6 810.6 824.5 838.4 852.3 866.2 880.2 894.1" y="326.0" font-size="24" style="fill:#dbe6f3"> /mnt/data</text></g></g><g class="pop" style="--a:20.60s"><rect x="639.5" y="302.0" width="200.9" height="30.0" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:20.60s"><text class="mn" xml:space="preserve" x="643.5 657.4 671.4 685.3 699.2 713.1 727.0 741.0 754.9 768.8 782.7 796.6 810.6 824.5" y="326.0" font-size="24" style="fill:#ffb84d">/dev/myvg/mylv</text></g><g class="ap" style="--a:20.60s"><text class="mn" xml:space="preserve" x="838.4 852.3 866.2 880.2 894.1 908.0 921.9 935.8 949.8 963.7" y="326.0" font-size="24" style="fill:#dbe6f3"> /mnt/data</text></g></g></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>③④のやり方は変わらない。<b class="o">デバイス名が <code>/dev/sdb1</code> から <code>/dev/myvg/mylv</code> に変わるだけ</b>。</div>
+  </section>
+
+  <!-- 7 コマンド名の規則 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.05 T8 ｜ Step 4 命名の規則</div>
+    <h1 class="r h1s" style="--d:.3s">コマンド名＝頭文字＋動作</h1>
+    <table class="t7"><tr><th class="r" style="--d:.8s">動作</th><th class="r" style="--d:4.0s;--c:#cfd8e3">pv ＝ PV<small>物理ボリューム</small></th><th class="r" style="--d:12.0s;--c:#7dbcff">vg ＝ VG<small>ボリュームグループ</small></th><th class="r" style="--d:20.0s;--c:#ffb84d">lv ＝ LV<small>論理ボリューム</small></th></tr><tr><td class="r" style="--d:1.0s">作る（create）</td><td class="r" style="--d:5.4s"><code>pvcreate</code></td><td class="r" style="--d:13.4s"><code>vgcreate</code></td><td class="r" style="--d:21.4s"><code>lvcreate</code></td></tr><tr><td class="r" style="--d:1.4s">一覧（簡易／詳細）</td><td class="r" style="--d:6.8s"><code>pvs</code>／<code>pvdisplay</code></td><td class="r" style="--d:14.8s"><code>vgs</code>／<code>vgdisplay</code></td><td class="r" style="--d:22.8s"><code>lvs</code>／<code>lvdisplay</code></td></tr><tr><td class="r" style="--d:1.8s">拡張（extend）</td><td class="r" style="--d:8.2s">—</td><td class="r" style="--d:16.2s"><code>vgextend</code><small>PVを追加</small></td><td class="r" style="--d:24.2s"><code>lvextend</code><small>LVを拡大</small></td></tr><tr><td class="r" style="--d:2.2s">縮小・削除</td><td class="r" style="--d:9.6s"><code>pvremove</code></td><td class="r" style="--d:17.6s"><code>vgreduce</code>／<code>vgremove</code></td><td class="r" style="--d:25.6s"><code>lvreduce</code>／<code>lvremove</code></td></tr></table><div class="why w14 r" style="--d:30.0s"><span>ここがポイント</span>「対象の頭文字（pv／vg／lv）＋動作」。暗記する量は実質 <b class="o">「3階層 × 4動作」だけ</b>。</div>
+  </section>
+
+  <!-- 8 作る -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">1.05 T8 ｜ Step 4 作る3つのコマンド</div>
+    <h1 class="r h1s" style="--d:.3s">作る：pvcreate → vgcreate → lvcreate</h1>
+    <div class="duo"><div style="width:640px;flex:none"><svg class="fsv r" style="--d:.5s;width:640px;flex:none" viewBox="0 0 640 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="端末で pvcreate、vgcreate、lvcreate の3つを順に実行する。-L は大きさ、-n は名前、最後の myvg はどのVGから切り出すか"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="640" height="352" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h614 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="624.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:1.30s"><text class="mn" xml:space="preserve" x="18.0" y="66.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4" y="66.0" font-size="20" style="fill:#dbe6f3;--a:1.60s;--td:1.65s;--n:33">sudo pvcreate /dev/sdb1 /dev/sdc1</text><g class="ap" style="--a:4.00s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0" y="94.0" font-size="20" style="fill:#9fb0c6">  Physical volume "/dev/sdb1" successfully created.</text></g><g class="ap" style="--a:5.00s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0" y="120.0" font-size="20" style="fill:#9fb0c6">  Physical volume "/dev/sdc1" successfully created.</text></g><g class="ap" style="--a:9.30s"><text class="mn" xml:space="preserve" x="18.0" y="158.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4" y="158.0" font-size="20" style="fill:#dbe6f3;--a:9.60s;--td:1.80s;--n:38">sudo vgcreate myvg /dev/sdb1 /dev/sdc1</text><g class="ap" style="--a:12.20s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6" y="186.0" font-size="20" style="fill:#9fb0c6">  Volume group "myvg" successfully created</text></g><g class="ap" style="--a:17.70s"><text class="mn" xml:space="preserve" x="18.0" y="224.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4" y="224.0" font-size="20" style="fill:#dbe6f3;--a:18.00s;--td:1.65s;--n:33">sudo lvcreate -L 10G -n mylv myvg</text><g class="ap" style="--a:21.00s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6" y="338.0" font-size="20" style="fill:#9fb0c6">  Logical volume "mylv" created.</text></g><g class="ap" style="--a:31.00s"><rect x="373.6" y="205.6" width="52.4" height="25.2" rx="6" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2.5"/></g><g class="ap" style="--a:31.30s"><path d="M400.8,232 V249 H474" fill="none" stroke="#7dbcff" stroke-width="2.5"/></g><g class="ap" style="--a:31.30s"><text x="480.0" y="256.0" font-size="20" font-weight="700" style="fill:#7dbcff">どの VG から</text></g><g class="ap" style="--a:28.00s"><rect x="280.8" y="205.6" width="87.2" height="25.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:28.30s"><path d="M319.6,232 V276 H376" fill="none" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:28.30s"><text x="382.0" y="283.0" font-size="20" font-weight="700" style="fill:#ffb84d">-n＝名前（name）</text></g><g class="ap" style="--a:25.00s"><rect x="199.6" y="205.6" width="75.6" height="25.2" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:25.30s"><path d="M238.4,232 V303 H244" fill="none" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:25.30s"><text x="250.0" y="310.0" font-size="20" font-weight="700" style="fill:#3ecf8e">-L＝大きさ（-l 100%FREE で空き全部）</text></g></svg><div class="why w14 r" style="--d:36.0s"><span>試験の鉄則</span>作成の順番は、<b class="o">PV → VG → LV の階層とそのまま一致</b>。</div></div><div class="r isob" style="--d:0.5s;height:466px"><svg id="g8" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="コマンドに合わせて、PV2本、VG、LVが下から積み上がる"></svg></div></div>
+  </section>
+
+  <!-- 9 普通のディスクと同じ -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">1.05 T8 ｜ Step 4 つづき</div>
+    <h1 class="r h1s" style="--d:.3s">そのあとは普通のディスクと同じ</h1>
+    <div class="duo"><div style="width:536px;flex:none"><svg class="fsv r" style="--d:.5s;width:536px;flex:none" viewBox="0 0 536 304" height="304" xmlns="http://www.w3.org/2000/svg" aria-label="端末で mkfs.ext4、mkdir、mount を実行する。デバイス名は /dev/myvg/mylv"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="536" height="300" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h510 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text></g><g class="ap" style="--a:1.50s"><text class="mn" xml:space="preserve" x="18.0" y="74.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2 337.0 349.8 362.5 375.3 388.0 400.8" y="74.0" font-size="22" style="fill:#dbe6f3;--a:1.80s;--td:1.45s;--n:29">sudo mkfs.ext4 /dev/myvg/mylv</text><g class="ap" style="--a:3.60s"><text x="43.5" y="106.0" font-size="21" font-weight="700" style="fill:#3ecf8e">③ フォーマット</text></g><g class="ap" style="--a:3.80s"><rect x="230.9" y="53.8" width="184.6" height="27.7" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:7.70s"><text class="mn" xml:space="preserve" x="18.0" y="158.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2" y="158.0" font-size="22" style="fill:#dbe6f3;--a:8.00s;--td:1.15s;--n:23">sudo mkdir -p /mnt/data</text><g class="ap" style="--a:9.80s"><text x="43.5" y="190.0" font-size="21" font-weight="700" style="fill:#9fb0c6">マウント先のディレクトリを用意</text></g><g class="ap" style="--a:12.10s"><text class="mn" xml:space="preserve" x="18.0" y="242.0" font-size="22" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="43.5 56.3 69.0 81.8 94.6 107.3 120.1 132.8 145.6 158.4 171.1 183.9 196.6 209.4 222.2 234.9 247.7 260.4 273.2 286.0 298.7 311.5 324.2 337.0 349.8 362.5 375.3 388.0 400.8 413.6 426.3 439.1 451.8 464.6 477.4" y="242.0" font-size="22" style="fill:#dbe6f3;--a:12.40s;--td:1.75s;--n:35">sudo mount /dev/myvg/mylv /mnt/data</text><g class="ap" style="--a:14.20s"><text x="43.5" y="274.0" font-size="21" font-weight="700" style="fill:#4da3ff">④ マウント</text></g><g class="ap" style="--a:14.40s"><rect x="179.9" y="221.8" width="184.6" height="27.7" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g></svg><div class="why w14 r" style="--d:20.0s"><span>ここがポイント</span>LV ができたら <code>mkfs</code> → <code>mount</code>。LVM は③④を置き換えるものではない。</div></div><div class="r isob" style="--d:0.5s;height:466px"><svg id="g9" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="LVの中にファイルシステムができ、/mnt/data にマウントされる"></svg></div></div>
+  </section>
+
+  <!-- 10 名前は2通り -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.05 T8 ｜ Step 4 LVの名前</div>
+    <h1 class="r h1s" style="--d:.3s">LV の名前は2通り</h1>
+    <div class="duo"><div style="width:520px;flex:none"><svg class="fsv r" style="--d:.5s;width:520px;flex:none" viewBox="0 0 520 262" height="262" xmlns="http://www.w3.org/2000/svg" aria-label="df -h には /dev/mapper/myvg-mylv、lsblk には myvg-mylv と表示される。どちらも実体の /dev/dm-0 などを指すリンク"><g class="ap" style="--a:14.00s"><rect x="0.0" y="0.0" width="520.0" height="84.0" rx="12" fill="#080d14" stroke="#9fb0c6" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="18.0 31.9 45.8 59.8 73.7" y="34.0" font-size="24" style="fill:#3ecf8e">df -h</text><text x="97.6" y="33.0" font-size="20" font-weight="700" style="fill:#9fb0c6">に出る名前</text><text class="mn" xml:space="preserve" x="18.0 31.9 45.8 59.8 73.7 87.6 101.5 115.4 129.4 143.3 157.2 171.1 185.0 199.0 212.9 226.8 240.7 254.6 268.6 282.5 296.4" y="68.0" font-size="24" style="fill:#d3baff">/dev/mapper/myvg-mylv</text></g><g class="ap" style="--a:17.40s"><rect x="0.0" y="96.0" width="520.0" height="84.0" rx="12" fill="#080d14" stroke="#9fb0c6" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="18.0 31.9 45.8 59.8 73.7" y="130.0" font-size="24" style="fill:#3ecf8e">lsblk</text><text x="97.6" y="129.0" font-size="20" font-weight="700" style="fill:#9fb0c6">に出る名前</text><text class="mn" xml:space="preserve" x="18.0 31.9 45.8 59.8 73.7 87.6 101.5 115.4 129.4" y="164.0" font-size="24" style="fill:#d3baff">myvg-mylv</text></g><g class="ap" style="--a:21.00s"><rect x="0.0" y="196.0" width="520.0" height="62.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="2.5"/><text x="18.0" y="235.0" font-size="22" font-weight="700">どちらも</text><text class="mn" xml:space="preserve" x="116.0 129.9 143.8 157.8 171.7 185.6 199.5 213.4 227.4" y="235.0" font-size="24" style="fill:#ffb84d">/dev/dm-0</text><text x="252.0" y="235.0" font-size="22" font-weight="700">などへのリンク</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>ここがポイント</span>デバイス名は <code>/dev/&lt;VG名&gt;/&lt;LV名&gt;</code>。2つの表記が<b class="o"><i class="nw">同じものを指す</i></b>と知らないと、<code>df</code> の出力を読めない。</div></div><div class="r isob" style="--d:0.5s;height:466px"><svg id="g10" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="1つのLVを、/dev/myvg/mylv と /dev/mapper/myvg-mylv の2つの名札が指している"></svg></div></div>
+  </section>
+
+  <!-- 11 拡張は2段階 -->
+  <section class="slide" data-dur="48">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.05 T8 ｜ Step 5 後から拡張する</div>
+        <h1 class="r" style="--d:.3s">拡張は2段階</h1>
+        <ul class="terms"><li class="r" style="--d:7.0s;--c:#ffb84d"><b>【1段階目】器を大きくする</b><em>LV を 10G → 15G に<br><code>lvextend -L +5G /dev/myvg/mylv</code></em></li><li class="r" style="--d:23.0s;--c:#3ecf8e"><b>【2段階目】中身を広げる</b><em>ファイルシステムを器いっぱいに<br><code>resize2fs /dev/myvg/mylv</code></em></li></ul>
+        <div class="why r" style="--d:38.0s"><span>試験の鉄則</span><code>lvextend</code>（器）＋ <code>resize2fs</code>（中身）の2段階。<b class="o"><code>lvextend</code> だけでは <code>df -h</code> の容量は増えない</b>。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g11" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="LVの器が10Gから15Gに伸びても、中のファイルシステムは元の大きさのまま。resize2fsで中身が器いっぱいに広がり、df -h が9.8Gから15Gに増える"></svg></div>
+    </div>
+  </section>
+
+  <!-- 12 実際の画面 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.05 T8 ｜ Step 5 実際の操作</div>
+    <h1 class="r h1s" style="--d:.3s">実際の画面で追う</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 400" height="400" xmlns="http://www.w3.org/2000/svg" aria-label="sudo vgsでVFreeを確認し、lvextendで10から15GiBへ。df -hは9.8Gのまま変わらない。resize2fsの後にdf -hが15Gへ増える"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="398" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="18.0" y="59.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4" y="59.0" font-size="20" style="fill:#dbe6f3;--a:1.40s;--td:0.50s;--n:8">sudo vgs</text><g class="ap" style="--a:2.40s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4" y="84.0" font-size="20" style="fill:#9fb0c6">  VG    #PV #LV #SN Attr   VSize   VFree</text></g><g class="ap" style="--a:3.60s"><rect x="419.0" y="65.0" width="91.2" height="50.0" rx="6" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2.5"/></g><g class="ap" style="--a:2.80s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6" y="109.0" font-size="20" style="fill:#9fb0c6">  myvg    2   1   0 wz--n- &lt;39.99g &lt;29.99g</text></g><g class="ap" style="--a:4.00s"><text x="560.0" y="109.0" font-size="21" font-weight="700" style="fill:#7dbcff">← 約30G空いている</text></g><g class="ap" style="--a:9.40s"><rect x="234.4" y="121.6" width="40.8" height="25.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:7.10s"><text class="mn" xml:space="preserve" x="18.0" y="140.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6" y="140.0" font-size="20" style="fill:#dbe6f3;--a:7.40s;--td:1.75s;--n:35">sudo lvextend -L +5G /dev/myvg/mylv</text><g class="pop" style="--a:9.40s"><rect x="880.0" y="117.0" width="142.0" height="32.0" rx="16" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="951.0" y="140.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">1段階目：器</text></g><g class="ap" style="--a:11.00s"><rect x="570.8" y="146.6" width="110.4" height="25.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:10.00s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0 609.6 621.2 632.8 644.4 656.0 667.6 679.2 690.8 702.4 714.0 725.6 737.2 748.8 760.4 772.0 783.6 795.2 806.8 818.4 830.0 841.6" y="165.0" font-size="20" style="fill:#9fb0c6">  Size of logical volume myvg/mylv changed from 10.00 GiB (2560 extents)</text></g><g class="ap" style="--a:11.40s"><rect x="72.0" y="171.6" width="110.4" height="25.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:10.60s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4" y="190.0" font-size="20" style="fill:#9fb0c6">  to 15.00 GiB (3840 extents).</text></g><g class="ap" style="--a:14.70s"><text class="mn" xml:space="preserve" x="18.0" y="221.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6" y="221.0" font-size="20" style="fill:#dbe6f3;--a:15.00s;--td:0.75s;--n:15">df -h /mnt/data</text><g class="ap" style="--a:16.20s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0 609.6 621.2 632.8 644.4 656.0 667.6 679.2" y="246.0" font-size="20" style="fill:#9fb0c6">Filesystem                Size  Used Avail Use% Mounted on</text></g><g class="ap" style="--a:17.60s"><rect x="315.6" y="252.6" width="52.4" height="25.2" rx="6" fill="none" stroke="#ff8a8a" stroke-width="2.5"/></g><g class="ap" style="--a:18.00s"><rect x="524.4" y="252.6" width="40.8" height="25.2" rx="6" fill="none" stroke="#ff8a8a" stroke-width="2.5"/></g><g class="ap" style="--a:16.60s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0 609.6 621.2 632.8 644.4 656.0 667.6" y="271.0" font-size="20" style="fill:#dbe6f3">/dev/mapper/myvg-mylv     9.8G  8.9G  400M  96% /mnt/data</text></g><g class="ap" style="--a:18.00s"><text x="760.0" y="271.0" font-size="22" font-weight="700" style="fill:#ff8a8a">← 変わらない</text></g><g class="ap" style="--a:21.70s"><text class="mn" xml:space="preserve" x="18.0" y="302.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0" y="302.0" font-size="20" style="fill:#dbe6f3;--a:22.00s;--td:1.45s;--n:29">sudo resize2fs /dev/myvg/mylv</text><g class="pop" style="--a:24.00s"><rect x="880.0" y="279.0" width="162.0" height="32.0" rx="16" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="961.0" y="302.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">2段階目：中身</text></g><g class="ap" style="--a:24.40s"><text x="400.8" y="302.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（出力は省略）</text></g><g class="ap" style="--a:27.10s"><text class="mn" xml:space="preserve" x="18.0" y="333.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6" y="333.0" font-size="20" style="fill:#dbe6f3;--a:27.40s;--td:0.75s;--n:15">df -h /mnt/data</text><g class="ap" style="--a:28.60s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0 609.6 621.2 632.8 644.4 656.0 667.6 679.2" y="358.0" font-size="20" style="fill:#9fb0c6">Filesystem                Size  Used Avail Use% Mounted on</text></g><g class="ap" style="--a:30.00s"><rect x="327.2" y="364.6" width="40.8" height="25.2" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:30.40s"><rect x="524.4" y="364.6" width="40.8" height="25.2" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:29.00s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.2 52.8 64.4 76.0 87.6 99.2 110.8 122.4 134.0 145.6 157.2 168.8 180.4 192.0 203.6 215.2 226.8 238.4 250.0 261.6 273.2 284.8 296.4 308.0 319.6 331.2 342.8 354.4 366.0 377.6 389.2 400.8 412.4 424.0 435.6 447.2 458.8 470.4 482.0 493.6 505.2 516.8 528.4 540.0 551.6 563.2 574.8 586.4 598.0 609.6 621.2 632.8 644.4 656.0 667.6" y="383.0" font-size="20" style="fill:#dbe6f3">/dev/mapper/myvg-mylv      15G  8.9G  5.4G  63% /mnt/data</text></g><g class="ap" style="--a:30.40s"><text x="760.0" y="383.0" font-size="22" font-weight="700" style="fill:#3ecf8e">← 増えた</text></g></svg><div class="why w14 r ln1" style="--d:33.0s"><span>ここがポイント</span>まず <code>vgs</code> の VFree を確認。<b class="o">1段階目の直後の <code>df</code> は、まだ増えていない</b>。</div>
+  </section>
+
+  <!-- 13 指定のしかた -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.05 T8 ｜ Step 5 オプション</div>
+    <h1 class="r h1s" style="--d:.3s">+5G と 15G、-l +100%FREE、-r</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 362" height="362" xmlns="http://www.w3.org/2000/svg" aria-label="4枚のカード。-L +5G は追加、-L 15G はちょうど、-l +100%FREE は空き全部、-r はファイルシステムの拡張まで自動"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="172.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="20.0 36.2 52.5 68.7 85.0 101.2" y="40.0" font-size="28" style="fill:#ffb84d">-L +5G</text><text x="133.4" y="38.0" font-size="21" font-weight="700">現在のサイズに追加</text><text class="mn" xml:space="preserve" x="20.0 31.6 43.2 54.8 66.4 78.0 89.6 101.2 112.8 124.4 136.0 147.6 159.2 170.8 182.4 194.0 205.6 217.2 228.8 240.4 252.0 263.6 275.2 286.8 298.4 310.0 321.6 333.2 344.8 356.4" y="76.0" font-size="20" style="fill:#9fb0c6">lvextend -L +5G /dev/myvg/mylv</text><rect x="20.0" y="96.0" width="440.0" height="30.0" rx="5" fill="#1b2f48" stroke="#4a607f" stroke-width="2"/></g><rect class="ap" style="--a:2.0s" x="20.0" y="96" width="110.0" height="30" fill="#ffb84d"/><rect class="grx" style="--a:3.6s" x="129.5" y="96" width="55.0" height="30" fill="#ffb84d"/><g class="ap" style="--a:5.00s"><text x="20.0" y="154.0" font-size="20" font-weight="700" style="fill:#ffb84d">10G ＋ 5G → 15G</text></g><g class="ap" style="--a:8.00s"><rect x="586.0" y="0.0" width="566.0" height="172.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="606.0 622.2 638.5 654.7 671.0 687.2" y="40.0" font-size="28" style="fill:#7dbcff">-L 15G</text><text x="719.4" y="38.0" font-size="21" font-weight="700">15GB ちょうどにする</text><text class="mn" xml:space="preserve" x="606.0 617.6 629.2 640.8 652.4 664.0 675.6 687.2 698.8 710.4 722.0 733.6 745.2 756.8 768.4 780.0 791.6 803.2 814.8 826.4 838.0 849.6 861.2 872.8 884.4 896.0 907.6 919.2 930.8 942.4" y="76.0" font-size="20" style="fill:#9fb0c6">lvextend -L 15G /dev/myvg/mylv</text><rect x="606.0" y="96.0" width="440.0" height="30.0" rx="5" fill="#1b2f48" stroke="#4a607f" stroke-width="2"/></g><rect class="ap" style="--a:9.0s" x="606.0" y="96" width="110.0" height="30" fill="#ffb84d"/><rect class="grx" style="--a:10.6s" x="715.5" y="96" width="55.0" height="30" fill="#ffb84d"/><g class="ap" style="--a:11.80s"><path d="M771.0,89 v44" stroke="#fff" stroke-width="3" stroke-dasharray="5 4"/><text x="781.0" y="154.0" font-size="20" font-weight="700" style="fill:#7dbcff">15G（+ なし）</text></g><g class="ap" style="--a:14.60s"><rect x="0.0" y="186.0" width="566.0" height="172.0" rx="14" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="20.0 36.2 52.5 68.7 85.0 101.2 117.4 133.7 149.9 166.2 182.4 198.6" y="226.0" font-size="28" style="fill:#b78cff">-l +100%FREE</text><text x="230.9" y="224.0" font-size="21" font-weight="700">VG の空き全部</text><text class="mn" xml:space="preserve" x="20.0 31.6 43.2 54.8 66.4 78.0 89.6 101.2 112.8 124.4 136.0 147.6 159.2 170.8 182.4 194.0 205.6 217.2 228.8 240.4 252.0 263.6 275.2 286.8 298.4 310.0 321.6 333.2 344.8 356.4 368.0 379.6 391.2 402.8 414.4 426.0" y="262.0" font-size="20" style="fill:#9fb0c6">lvextend -l +100%FREE /dev/myvg/mylv</text><rect x="20.0" y="282.0" width="440.0" height="30.0" rx="5" fill="#1b2f48" stroke="#4a607f" stroke-width="2"/></g><rect class="ap" style="--a:15.6s" x="20.0" y="282" width="110.0" height="30" fill="#ffb84d"/><rect class="grx" style="--a:17.2s" x="129.5" y="282" width="330.0" height="30" fill="#ffb84d"/><g class="ap" style="--a:18.80s"><text x="20.0" y="340.0" font-size="20" font-weight="700" style="fill:#d3baff">空きを残さず使う</text></g><g class="ap" style="--a:21.00s"><rect x="586.0" y="186.0" width="566.0" height="172.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="606.0 622.2" y="226.0" font-size="28" style="fill:#3ecf8e">-r</text><text x="654.5" y="224.0" font-size="21" font-weight="700">ファイルシステムの拡張まで自動</text><text class="mn" xml:space="preserve" x="606.0 617.6 629.2 640.8 652.4 664.0 675.6 687.2 698.8 710.4 722.0 733.6 745.2 756.8 768.4 780.0 791.6 803.2 814.8 826.4 838.0 849.6 861.2 872.8 884.4 896.0 907.6 919.2 930.8 942.4 954.0 965.6 977.2" y="262.0" font-size="20" style="fill:#9fb0c6">lvextend -r -L +5G /dev/myvg/mylv</text><rect x="606.0" y="282.0" width="440.0" height="30.0" rx="5" fill="#1b2f48" stroke="#4a607f" stroke-width="2"/></g><rect class="ap" style="--a:21.8s" x="606.0" y="282" width="110.0" height="30" fill="#ffb84d"/><rect class="grx" style="--a:23.4s" x="715.5" y="282" width="55.0" height="30" fill="#ffb84d"/><rect class="ap" style="--a:23.0s" x="606.0" y="289" width="105.6" height="16" fill="#3ecf8e"/><rect class="grx" style="--a:24.6s" x="711.1" y="289" width="55.0" height="16" fill="#3ecf8e"/><g class="ap" style="--a:26.00s"><text x="606.0" y="340.0" font-size="20" font-weight="700" style="fill:#3ecf8e">省略形。試験では2段階を問われる</text></g></svg><div class="why w14 r ln1" style="--d:27.0s"><span>ここがポイント</span><b class="o">「+」があれば追加、なければその大きさちょうど</b>。棒の全体は VG、オレンジが LV。</div>
+  </section>
+
+  <!-- 14 VGに空きが無いとき -->
+  <section class="slide" data-dur="32">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.05 T8 ｜ Step 5 VG を広げる</div>
+        <h1 class="r" style="--d:.3s">VG に空きが無いとき</h1>
+        <ul class="terms"><li class="r" style="--d:7.4s;--c:#cfd8e3"><b>① 新しい PV を作る</b><em><code>pvcreate /dev/sdd1</code></em></li><li class="r" style="--d:14.0s;--c:#7dbcff"><b>② VG に加えて広げる</b><em><code>vgextend myvg /dev/sdd1</code></em></li><li class="r" style="--d:22.4s;--c:#ffb84d"><b>③ LV を拡張できる</b><em><code>lvextend</code> → <code>resize2fs</code></em></li></ul>
+        <div class="why r" style="--d:27.0s"><span>ここがポイント</span>空きが無ければ、<b class="o">ディスクを足して VG 自体を大きくする</b>。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g14" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="VGに空きが無い。/dev/sdd1 のPVが加わるとVGが右へ広がり、空きができてLVを伸ばせるようになる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 15 ext4とxfs -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.05 T8 ｜ Step 5 ext4 と xfs</div>
+    <h1 class="r h1s" style="--d:.3s">ext4 と xfs の違い</h1>
+    <table class="t7 t15"><tr class="r" style="--d:.8s"><th>手順</th><th style="--c:#3ecf8e;width:500px">ext4</th><th style="--c:#b78cff">xfs</th></tr><tr class="r" style="--d:2.4s"><td>1. 器（LV）を広げる</td><td><code>lvextend -L +5G /dev/myvg/mylv</code></td><td>同じ</td></tr><tr class="r" style="--d:9.0s"><td>2. 中身を広げる</td><td><code>resize2fs /dev/myvg/mylv</code><small>デバイス名を指定</small></td><td><code>xfs_growfs /mnt/data</code><small>マウントポイントを指定</small></td></tr><tr class="r" style="--d:15.6s"><td>縮小できるか</td><td><span class="ok7">できる</span><small>要アンマウント＋先にファイルシステムを縮小</small></td><td><span class="ng7">できない</span><small>xfs は拡張のみ</small></td></tr></table><div class="one r" style="--d:21.6s">どちらも<b class="g">マウントしたまま拡張できる</b>。LVM は「広げるのは簡単、縮めるのは困難」</div><div class="why w14 r ln1" style="--d:26.0s"><span>試験の鉄則</span>ext系は <code>resize2fs</code>、xfs は <code>xfs_growfs</code>。<b class="o">xfs は拡張のみで、縮小できない</b>。</div>
+  </section>
+
+  <!-- 16 一覧で確認 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.05 T8 ｜ Step 6 確認する</div>
+    <h1 class="r h1s" style="--d:.3s">pvs・vgs・lvs と lsblk</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="pvs、vgs、lvsの出力で空きと大きさの列を確認する。lsblkではsdb1とsdc1の両方の下に同じmyvg-mylvがTYPE lvmで現れる"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="536" height="344" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h510 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="520.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="16.0" y="62.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4" y="62.0" font-size="20" style="fill:#dbe6f3;--a:1.40s;--td:0.50s;--n:8">sudo pvs</text><g class="ap" style="--a:3.80s"><text x="190.0" y="62.0" font-size="20" font-weight="700" style="fill:#cfd8e3">← PFree＝PV の空き</text></g><g class="ap" style="--a:3.60s"><rect x="428.6" y="68.0" width="91.2" height="79.0" rx="6" fill="rgba(207,216,227,.12)" stroke="#cfd8e3" stroke-width="2.5"/></g><g class="ap" style="--a:2.40s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4 364.0 375.6 387.2 398.8 410.4 422.0 433.6 445.2 456.8 468.4 480.0" y="88.0" font-size="20" style="fill:#9fb0c6">  PV         VG   Fmt  Attr PSize   PFree</text></g><g class="ap" style="--a:2.70s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4 364.0 375.6 387.2 398.8 410.4 422.0 433.6 445.2 456.8 468.4 480.0 491.6" y="114.0" font-size="20" style="fill:#dbe6f3">  /dev/sdb1  myvg lvm2 a--  &lt;20.00g      0</text></g><g class="ap" style="--a:3.00s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4 364.0 375.6 387.2 398.8 410.4 422.0 433.6 445.2 456.8 468.4 480.0 491.6 503.2" y="140.0" font-size="20" style="fill:#dbe6f3">  /dev/sdc1  myvg lvm2 a--  &lt;20.00g &lt;14.99g</text></g><g class="ap" style="--a:7.10s"><text class="mn" xml:space="preserve" x="16.0" y="174.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4" y="174.0" font-size="20" style="fill:#dbe6f3;--a:7.40s;--td:0.50s;--n:8">sudo vgs</text><g class="ap" style="--a:9.80s"><text x="190.0" y="174.0" font-size="20" font-weight="700" style="fill:#7dbcff">← VFree＝広げられる余地</text></g><g class="ap" style="--a:9.60s"><rect x="417.0" y="180.0" width="91.2" height="53.0" rx="6" fill="rgba(77,163,255,.16)" stroke="#7dbcff" stroke-width="2.5"/></g><g class="ap" style="--a:8.40s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4 364.0 375.6 387.2 398.8 410.4 422.0 433.6 445.2 456.8 468.4" y="200.0" font-size="20" style="fill:#9fb0c6">  VG    #PV #LV #SN Attr   VSize   VFree</text></g><g class="ap" style="--a:8.70s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4 364.0 375.6 387.2 398.8 410.4 422.0 433.6 445.2 456.8 468.4 480.0 491.6" y="226.0" font-size="20" style="fill:#dbe6f3">  myvg    2   1   0 wz--n- &lt;39.99g &lt;14.99g</text></g><g class="ap" style="--a:13.10s"><text class="mn" xml:space="preserve" x="16.0" y="260.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4" y="260.0" font-size="20" style="fill:#dbe6f3;--a:13.40s;--td:0.50s;--n:8">sudo lvs</text><g class="ap" style="--a:15.80s"><text x="190.0" y="260.0" font-size="20" font-weight="700" style="fill:#ffb84d">← LSize＝LV の大きさ</text></g><g class="ap" style="--a:15.60s"><rect x="289.4" y="266.0" width="79.6" height="53.0" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:14.40s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4 364.0 375.6" y="286.0" font-size="20" style="fill:#9fb0c6">  LV    VG   Attr       LSize  …</text></g><g class="ap" style="--a:14.70s"><text class="mn" xml:space="preserve" x="16.0 27.6 39.2 50.8 62.4 74.0 85.6 97.2 108.8 120.4 132.0 143.6 155.2 166.8 178.4 190.0 201.6 213.2 224.8 236.4 248.0 259.6 271.2 282.8 294.4 306.0 317.6 329.2 340.8 352.4" y="312.0" font-size="20" style="fill:#dbe6f3">  mylv  myvg -wi-ao---- 15.00g</text></g><g class="ap" style="--a:18.60s"><rect x="556" y="0" width="596" height="344" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M557,35 v-22 a12,12 0 0 1 12,-12 h570 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="576" cy="18" r="6" fill="#ff5d5d"/><circle cx="596" cy="18" r="6" fill="#ffd27a"/><circle cx="616" cy="18" r="6" fill="#3ecf8e"/><text x="636.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:19.10s"><text class="mn" xml:space="preserve" x="572.0" y="62.0" font-size="20" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="595.2 606.8 618.4 630.0 641.6" y="62.0" font-size="20" style="fill:#dbe6f3;--a:19.40s;--td:0.50s;--n:5">lsblk</text><g class="ap" style="--a:20.60s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6 943.2 954.8 966.4 978.0 989.6 1001.2 1012.8 1024.4 1036.0 1047.6 1059.2 1070.8" y="92.0" font-size="20" style="fill:#9fb0c6">NAME              …  SIZE … TYPE MOUNTPOINTS</text></g><g class="ap" style="--a:20.85s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6" y="120.0" font-size="20" style="fill:#dbe6f3">sdb               …   20G … disk</text></g><g class="ap" style="--a:21.10s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6" y="148.0" font-size="20" style="fill:#dbe6f3">└─sdb1            …   20G … part</text></g><g class="ap" style="--a:23.40s"><rect x="614.4" y="157.6" width="110.4" height="25.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:25.40s"><rect x="892.8" y="157.6" width="40.8" height="25.2" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:21.35s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6 943.2 954.8 966.4 978.0 989.6 1001.2 1012.8 1024.4 1036.0 1047.6" y="176.0" font-size="20" style="fill:#dbe6f3">  └─myvg-mylv     …   15G … lvm  /mnt/data</text></g><g class="ap" style="--a:21.60s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6" y="204.0" font-size="20" style="fill:#dbe6f3">sdc               …   20G … disk</text></g><g class="ap" style="--a:21.85s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6" y="232.0" font-size="20" style="fill:#dbe6f3">└─sdc1            …   20G … part</text></g><g class="ap" style="--a:23.40s"><rect x="614.4" y="241.6" width="110.4" height="25.2" rx="6" fill="rgba(255,153,0,.16)" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:25.40s"><rect x="892.8" y="241.6" width="40.8" height="25.2" rx="6" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:22.10s"><text class="mn" xml:space="preserve" x="572.0 583.6 595.2 606.8 618.4 630.0 641.6 653.2 664.8 676.4 688.0 699.6 711.2 722.8 734.4 746.0 757.6 769.2 780.8 792.4 804.0 815.6 827.2 838.8 850.4 862.0 873.6 885.2 896.8 908.4 920.0 931.6 943.2 954.8 966.4 978.0 989.6 1001.2 1012.8 1024.4 1036.0 1047.6" y="260.0" font-size="20" style="fill:#dbe6f3">  └─myvg-mylv     …   15G … lvm  /mnt/data</text></g><g class="ap" style="--a:27.40s"><rect x="572.0" y="276.0" width="564.0" height="56.0" rx="10" fill="#2b2211" stroke="#ffb84d" stroke-width="2.5"/><text x="854.0" y="312.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">2本のディスクをまたいで、1つの LV</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>ここがポイント</span><code>/etc/fstab</code> には <code>/dev/myvg/mylv</code> か UUID を書く。<b class="o">LV の名前は起動ごとに変わらない</b>ので安全。</div>
+  </section>
+
+  <!-- 17 どれ？ -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.05 T8 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 312" height="312" xmlns="http://www.w3.org/2000/svg" aria-label="8つの説明に、PV、VG、LV、pvcreate、lvextend、resize2fs、xfs_growfs、vgextend のカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a17s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a17o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a17b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a17g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a17p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a17r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a17y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="39.0" font-size="20.5" font-weight="700">元になるディスク／パーティション</text></g><g class="ap" style="--a:1.40s"><rect x="390.0" y="0.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.10s"><path class="draw" style="--a:3.10s;animation-duration:0.50s" pathLength="1" d="M350,31 H384" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.15s"><rect x="0.0" y="82.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="121.0" font-size="20.5" font-weight="700">PV を束ねたプール</text></g><g class="ap" style="--a:1.40s"><rect x="390.0" y="82.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:6.50s"><path class="draw" style="--a:6.50s;animation-duration:0.50s" pathLength="1" d="M350,113 H384" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="164.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="203.0" font-size="20.5" font-weight="700">切り出した使う領域</text></g><g class="ap" style="--a:1.40s"><rect x="390.0" y="164.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:9.90s"><path class="draw" style="--a:9.90s;animation-duration:0.50s" pathLength="1" d="M350,195 H384" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.45s"><rect x="0.0" y="246.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="285.0" font-size="20.5" font-weight="700">最初に打つコマンド</text></g><g class="ap" style="--a:1.40s"><rect x="390.0" y="246.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:13.30s"><path class="draw" style="--a:13.30s;animation-duration:0.50s" pathLength="1" d="M350,277 H384" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.60s"><rect x="586.0" y="0.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="39.0" font-size="20.5" font-weight="700">LV を大きくする</text></g><g class="ap" style="--a:1.40s"><rect x="976.0" y="0.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:16.70s"><path class="draw" style="--a:16.70s;animation-duration:0.50s" pathLength="1" d="M936,31 H970" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.75s"><rect x="586.0" y="82.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="121.0" font-size="20.5" font-weight="700">ext4 の中身を広げる</text></g><g class="ap" style="--a:1.40s"><rect x="976.0" y="82.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:20.10s"><path class="draw" style="--a:20.10s;animation-duration:0.50s" pathLength="1" d="M936,113 H970" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.90s"><rect x="586.0" y="164.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="203.0" font-size="20.5" font-weight="700">xfs の中身を広げる</text></g><g class="ap" style="--a:1.40s"><rect x="976.0" y="164.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:23.50s"><path class="draw" style="--a:23.50s;animation-duration:0.50s" pathLength="1" d="M936,195 H970" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:2.05s"><rect x="586.0" y="246.0" width="346.0" height="62.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="285.0" font-size="20.5" font-weight="700">VG に PV を追加</text></g><g class="ap" style="--a:1.40s"><rect x="976.0" y="246.0" width="176.0" height="62.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:26.90s"><path class="draw" style="--a:26.90s;animation-duration:0.50s" pathLength="1" d="M936,277 H970" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a17s)"/></g><g class="ap" style="--a:1.80s"><g class="ff" style="--a:3.40s;--dx:98px;--dy:-84px"><rect x="390.0" y="0.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#cfd8e3" stroke-width="3"/><text class="mn" xml:space="preserve" x="462.9 478.0" y="40.0" font-size="26" style="fill:#cfd8e3">PV</text></g></g><g class="ap" style="--a:5.20s"><g class="ff" style="--a:6.80s;--dx:98px;--dy:-166px"><rect x="390.0" y="82.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text class="mn" xml:space="preserve" x="462.9 478.0" y="122.0" font-size="26" style="fill:#7dbcff">VG</text></g></g><g class="ap" style="--a:8.60s"><g class="ff" style="--a:10.20s;--dx:98px;--dy:-248px"><rect x="390.0" y="164.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="462.9 478.0" y="204.0" font-size="26" style="fill:#ffb84d">LV</text></g></g><g class="ap" style="--a:12.00s"><g class="ff" style="--a:13.60s;--dx:98px;--dy:-330px"><rect x="390.0" y="246.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#cfd8e3" stroke-width="3"/><text class="mn" xml:space="preserve" x="417.7 432.8 447.8 462.9 478.0 493.1 508.2 523.2" y="286.0" font-size="26" style="fill:#cfd8e3">pvcreate</text></g></g><g class="ap" style="--a:15.40s"><g class="ff" style="--a:17.00s;--dx:-488px;--dy:-84px"><rect x="976.0" y="0.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text class="mn" xml:space="preserve" x="1003.7 1018.8 1033.8 1048.9 1064.0 1079.1 1094.2 1109.2" y="40.0" font-size="26" style="fill:#ffb84d">lvextend</text></g></g><g class="ap" style="--a:18.80s"><g class="ff" style="--a:20.40s;--dx:-488px;--dy:-166px"><rect x="976.0" y="82.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="996.1 1011.2 1026.3 1041.4 1056.5 1071.5 1086.6 1101.7 1116.8" y="122.0" font-size="26" style="fill:#3ecf8e">resize2fs</text></g></g><g class="ap" style="--a:22.20s"><g class="ff" style="--a:23.80s;--dx:-488px;--dy:-248px"><rect x="976.0" y="164.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="988.6 1003.7 1018.8 1033.8 1048.9 1064.0 1079.1 1094.2 1109.2 1124.3" y="204.0" font-size="26" style="fill:#b78cff">xfs_growfs</text></g></g><g class="ap" style="--a:25.60s"><g class="ff" style="--a:27.20s;--dx:-488px;--dy:-330px"><rect x="976.0" y="246.0" width="176.0" height="62.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text class="mn" xml:space="preserve" x="1003.7 1018.8 1033.8 1048.9 1064.0 1079.1 1094.2 1109.2" y="286.0" font-size="26" style="fill:#7dbcff">vgextend</text></g></g></svg><div class="why w14 r" style="--d:31.0s"><span>ここがポイント</span><b class="o">頭文字 pv／vg／lv で階層が分かる</b>。<code>resize2fs</code> と <code>xfs_growfs</code> は中身（ファイルシステム）用。</div>
+  </section>
+
+  <!-- 18 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">1.05 T8 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">集めて、切り出して、後から広げる</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#cfd8e3"><i>1</i><span>PV（水源）→ VG（貯水池）→ LV（蛇口）の3階層</span></div><div class="sm r" style="--d:3.2s;--c:#7dbcff"><i>2</i><span><code>pvcreate</code> → <code>vgcreate</code> → <code>lvcreate</code>。あとは <code>mkfs</code> と <code>mount</code></span></div><div class="sm r" style="--d:5.4s;--c:#ffb84d"><i>3</i><span>LV は <code>/dev/VG名/LV名</code>（＝<code>/dev/mapper/VG名-LV名</code>）</span></div><div class="sm r" style="--d:7.6s;--c:#3ecf8e"><i>4</i><span>拡張は <code>lvextend</code>（器）＋ <code>resize2fs</code>（中身）。xfs は <code>xfs_growfs</code></span></div><div class="sm r" style="--d:9.8s;--c:#b78cff"><i>5</i><span>xfs は縮小できない。VG が足りなければ <code>vgextend</code></span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：1.05 T8</small>LVM</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>1.06 シェルスクリプト</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：LinuC_101_1.05_ディスクとファイルシステム.md T8</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（LinuC 1.05 T8 LVM）の部品 ----------
+     色：PV＝灰、VG＝青（空きは明るい青）、LV＝オレンジ、ファイルシステム＝緑 */
+  var PVF='#dbe6f3', VGF='#7dbcff', LVF='#ffb84d', FSF='#3ecf8e';
+  var PVC=solidCol('#a9b8cb'), VGC=solidCol('#a9d1ff'), VUC=solidCol('#3f86d6'), LVC=solidCol('#f29a1f'), FSC=solidCol('#2fae78'), TRC=solidCol('#a8691a');
+  var mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d,op){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)'+(op?';opacity:0':'')+'}'+(op?'40%{opacity:1}':'')+'to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1.8)+'s ease-in-out '+t+'s both}'); return g; }
+  function poly(o,par,L,f){ return mk('polygon',{points:o.pts(L),fill:f,stroke:f,'stroke-width':.7},par); }
+  function line(o,par,L,c,w,dash){ return pl(par,sp(o,L),c,w||2,'',dash); }
+  /* x 方向に長い箱の一部（x0〜x1）。first＝左端の縁、cap＝右端の面を描く */
+  function piece(o,g,q,x0,x1,first,cap){ var a=q.y0,b=q.y1,z=q.z,Z=z+q.h,c=q.col,e=q.edge;
+    poly(o,g,[[x0,b,z],[x1,b,z],[x1,b,Z],[x0,b,Z]],c.left);
+    if(cap&&!q.skin) poly(o,g,[[x1,a,z],[x1,b,z],[x1,b,Z],[x1,a,Z]],c.right);
+    poly(o,g,[[x0,a,Z],[x1,a,Z],[x1,b,Z],[x0,b,Z]],c.top);
+    if(e){ line(o,g,[[x0,a,Z],[x1,a,Z]],e); line(o,g,[[x0,b,Z],[x1,b,Z]],e); if(first) line(o,g,[[x0,a,Z],[x0,b,Z]],e); if(cap) line(o,g,[[x1,a,Z],[x1,b,Z]],e); } }
+  /* 伸びる箱：x0〜x1。to があれば gt 秒後に右へ to まで伸びる（伸びる分は最初、本体に重なって隠れている） */
+  function grower(svg,o,par,q,draw){ draw(mk('g',{},par),q.x0,q.x1,true,!q.to);
+    if(q.to){ var n=q.to-q.x1, g=mk('g',{},par); draw(g,q.x1-2,q.to,false,true); mv(svg,g,-n*C30,-n*S30,q.gt,q.gd); } }
+  function bar(svg,o,par,q){ grower(svg,o,par,q,function(g,a,b,f,c){ piece(o,g,q,a,b,f,c); }); }
+  /* LV の器（中が見える枠）。back＝奥の枠と底、front＝手前の枠 */
+  function cage(svg,o,par,q,front){ var a=q.y0,b=q.y1,z=q.z,Z=z+q.h,E=LVF,W=3;
+    if(!front) bar(svg,o,par,{x0:q.x0,x1:q.x1,to:q.to,gt:q.gt,y0:a,y1:b,z:z,h:8,col:TRC,edge:E});
+    grower(svg,o,par,q,function(g,x0,x1,f,c){
+      if(!front){ line(o,g,[[x0,a,Z],[x1,a,Z]],E,W); if(f) line(o,g,[[x0,b,Z],[x0,a,Z],[x0,a,z+8]],E,W); if(c) line(o,g,[[x1,a,z+8],[x1,a,Z]],E,W); }
+      else { line(o,g,[[x0,b,Z],[x1,b,Z]],E,W); if(f) line(o,g,[[x0,b,z],[x0,b,Z]],E,W); if(c) line(o,g,[[x1,b,z],[x1,b,Z],[x1,a,Z]],E,W); } }); }
+
+  /* ---------- LVM の積み木。u＝1G あたりの長さ ----------
+     pv:[{n,t,g}] vg:{t,to,gt} lv:{t,a,to,gt,cage,rise} fs:{t,a,to,gt} lab:{pv,vg,lv}（左の見出し [大, 小]） */
+  function stack(svg,q){
+    var o=new Iso(0,0,1,1), u=q.u||10, D=q.D||90, z=q.z||[0,112,208], h=q.h||[34,24,46], g, k, V=q.V*u, L=q.lv, S={o:o,u:u,D:D,z:z,h:h};
+    (q.pv||[]).forEach(function(p,i){ g=lv(svg,'pv'+i,p.t,PVF); var b=mk('g',{},g), x=i*20*u, m=i?2:0;
+      piece(o,b,{y0:0,y1:D,z:z[0],h:h[0],col:PVC,edge:'#ffffff'},x+m,x+20*u-2,true,true); if(p.drop!==false) mv(svg,b,0,-46,p.t,.9);
+      if(p.n){ var c=o.p(x+10*u,D*.6,z[0]+h[0]); text(b,[c[0],c[1]+7],p.n,{fs:q.pfs||20,bold:true,anchor:'middle',fill:'#101a28',cls:'mn'}); } });
+    if(q.pv&&!q.plain){ g=lv(svg,'gd0',q.vg.t,SUB); [[0,D],[V,D],[V,0]].forEach(function(c){ line(o,g,[[c[0],c[1],z[0]+h[0]],[c[0],c[1],z[1]]],'#7f93ad',1.6,'5 5'); }); }
+    g=lv(svg,'vg',q.vg.t,VGF); var vb=mk('g',{},g); bar(svg,o,vb,{x0:0,x1:V,to:q.vg.to&&q.vg.to*u,gt:q.vg.gt,y0:0,y1:D,z:z[1],h:h[1],col:VGC,edge:'#e6f3ff'});
+    if(q.vg.rise!==false) mv(svg,vb,0,70,q.vg.t,1.2);
+    if(L){ var A=L.a*u, B=L.to&&L.to*u;
+      g=lv(svg,'us',L.t+.6); bar(svg,o,g,{x0:0,x1:A,to:B,gt:L.gt,y0:0,y1:D,z:z[1],h:h[1],col:VUC,edge:'#cfe6ff',skin:true});
+      function gd(par,x){ [[0,D],[x,D],[x,0]].forEach(function(c){ line(o,par,[[c[0],c[1],z[1]+h[1]],[c[0],c[1],z[2]]],LVF,1.8,'5 5'); }); }
+      if(!q.plain){ g=lv(svg,'gd',L.t+1.4,LVF); if(B){ var s=mk('g',{'class':'gone'},g); s.style.setProperty('--z',L.gt+'s'); gd(s,A); gd(lv(svg,'gd2',L.gt+1.7),B); } else gd(g,A); }
+      g=lv(svg,'lv',L.t,LVF); var b=mk('g',{},g), r={x0:0,x1:A,to:B,gt:L.gt,y0:0,y1:D,z:z[2],h:h[2],col:LVC,edge:'#ffe0b0'};
+      if(L.cage){ cage(svg,o,b,r,false);
+        if(q.fs){ var F=q.fs, f=lv(b,'fs',F.t,FSF), i=5; bar(svg,o,F.drop?mv(svg,mk('g',{},f),0,-50,F.t,1):f,{x0:i,x1:F.a*u-i,to:F.to&&F.to*u-i,gt:F.gt,y0:i,y1:D-i,z:z[2]+8,h:h[2]-18,col:FSC,edge:'#c9f5df'}); }
+        cage(svg,o,b,r,true); }
+      else bar(svg,o,b,r);
+      if(L.rise!==false) mv(svg,b,0,z[2]-z[1]-h[1],L.t,1.6); }
+    k=q.lab||{}; [['pv',0,PVF],['vg',1,VGF],['lv',2,LVF]].forEach(function(r){ var s=k[r[0]]; if(!s) return;
+      var p=o.p(0,D,z[r[1]]+h[r[1]]/2), t=r[0]==='pv'?(q.pv[0].t+.6):r[0]==='vg'?q.vg.t+.9:L.t+1.2, G=lv(svg,'lb'+r[0],t,r[2]);
+      text(G,[p[0]-14,p[1]+(s[1]?-2:8)],s[0],{fs:q.lfs||28,bold:true,anchor:'end',fill:r[2]}); if(s[1]) text(G,[p[0]-14,p[1]+22],s[1],{fs:20,bold:true,anchor:'end'}); });
+    S.top=function(x,l){ return o.p(x*u,D/2,z[l]+h[l]); };
+    return S;
+  }
+  function tag(par,c,s,fs,stroke,fill,bg){ var w=s.length*fs*.56+26, h=fs+16; mk('rect',{x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:8,fill:bg||BG,stroke:stroke,'stroke-width':2.5},par);
+    text(par,[c[0],c[1]+fs*.35],s,{fs:fs,bold:true,anchor:'middle',fill:fill||stroke,cls:'mn'}); return w; }
+  function arrow(par,P,col,w){ var n=P.length,a=P[n-2],b=P[n-1],r=Math.atan2(b[1]-a[1],b[0]-a[0]),q=function(d,e){ return f1(b[0]-d*Math.cos(r)+e*Math.sin(r))+','+f1(b[1]-d*Math.sin(r)-e*Math.cos(r)); };
+    var l=pl(par,P.slice(0,n-1).concat([[b[0]-9*Math.cos(r),b[1]-9*Math.sin(r)]]),col,w||3.5,'drw'); l.setAttribute('pathLength','1');
+    mk('polygon',{points:q(0,0)+' '+q(15,8)+' '+q(15,-8),fill:col},par); }
+
+  /* ---------- スライド3：水源 → 貯水池 → 蛇口 ---------- */
+  function build3(svg){
+    var o=new Iso(0,0,1,1), g, W=380, D=150, H=90, c;
+    g=lv(svg,'rs',.6); o.box(g,{x:0,y:0,z:0,w:W,d:D,h:H,col:solidCol('#54708f'),edge:'#dbe6f3',ew:3});
+    poly(o,g,[[12,12,H],[W-12,12,H],[W-12,D-12,H],[12,D-12,H]],'#173556');
+    g=lv(svg,'wt',10.5,VGF); g.style.animationDuration='3s'; poly(o,g,[[12,12,H],[W-12,12,H],[W-12,D-12,H],[12,D-12,H]],'#3f86d6');
+    [[100,110],[280,110]].forEach(function(r,i){ mk('ellipse',{cx:f1(o.p(r[0],r[1],H)[0]),cy:f1(o.p(r[0],r[1],H)[1]),rx:22,ry:11,fill:'none',stroke:'#cfe6ff','stroke-width':2},g); });
+    [[30,3],[210,5.5]].forEach(function(r,i){ var x=r[0], y=30, z=188;
+      g=lv(svg,'tk'+i,r[1],PVF); var b=mk('g',{},g); o.box(b,{x:x,y:y,z:z,w:110,d:80,h:62,col:PVC,edge:'#ffffff',hl:true}); mv(svg,b,0,-40,r[1],.9);
+      c=o.p(x+55,y+40,z+62); text(b,add(c,0,7),'ディスク',{fs:20,bold:true,anchor:'middle',fill:'#101a28'});
+      g=lv(svg,'st'+i,9+i*.6,VGF); var P=sp(o,[[x+70,y+80,z+6],[x+70,y+80,H]]); pl(g,P,'#4da3ff',13); pl(g,P,'#cfe6ff',5,'flow'); });
+    g=lv(svg,'t0',12,VGF); c=o.p(W,0,H); pill(g,[c[0]-34,c[1]-62],'貯水池',{fs:26,stroke:VGF,fill:VGF,hl:true}); leader(g,[c[0]-34,c[1]-43],o.p(W-40,20,H),VGF);
+    function tap(par,x,w){ var y=D, z=44; o.box(par,{x:x-w/2,y:y,z:z,w:w,d:38,h:w,col:LVC,edge:'#ffe0b0'});
+      o.box(par,{x:x-w/2,y:y+38,z:z-14,w:w,d:w*.8,h:w+14,col:LVC,edge:'#ffe0b0'}); var P=sp(o,[[x,y+38+w*.4,z-14],[x,y+38+w*.4,-44]]); pl(par,P,'#4da3ff',w*.55); pl(par,P,'#cfe6ff',w*.2,'flow'); return P[1]; }
+    function lab(n,t,x,s,s2){ var p=o.p(x,D+48,-30), G=lv(svg,n,t,LVF); text(G,[p[0]-26,p[1]-2],s,{fs:22,bold:true,anchor:'end',fill:LVF}); if(s2) text(G,[p[0]-26,p[1]+24],s2,{fs:20,bold:true,anchor:'end'}); return G; }
+    g=lv(svg,'a1',15,LVF); var th=mk('g',{'class':'gone'},g); th.style.setProperty('--z','27.2s'); tap(th,60,18); lab('l1',15.4,60,'蛇口');
+    g=lv(svg,'a2',16.5,LVF); tap(g,195,18); lab('l2',16.9,195,'蛇口','（使う領域）');
+    g=lv(svg,'a3',21,LVF); tap(g,330,18); lab('l3',21.4,330,'後から','足せる');
+    g=lv(svg,'a4',27,LVF); tap(g,60,36); var p=o.p(60,D+48,-30); text(g,[p[0]-26,p[1]+24],'後から太くできる',{fs:20,bold:true,anchor:'end'});
+  }
+  /* ---------- スライド4：下から積む ---------- */
+  function branch(svg,S,t,x,name,sub){ var a=S.o.p(x*S.u,0,S.z[2]+S.h[2]*.5), g=lv(svg,'tr',t,FSF), X=a[0]+150, Y=a[1]-76;
+    tag(g,[X,Y],'/',24,SUB,'#dbe6f3'); pl(g,[[X,Y+20],[X,Y+52]],SUB,3); var w=tag(g,[X,Y+74],name,24,FSF,FSF,'#173a35');
+    arrow(g,[add(a,6,0),[X-w/2-4,Y+74]],FSF); sub.forEach(function(s,i){ text(g,[X-w/2,Y+118+i*27],s,{fs:22,bold:true}); }); return [add(a,6,0),[X-w/2-4,Y+74]]; }
+  function build4(svg){
+    var S=stack(svg,{V:40,pv:[{n:'/dev/sdb1',t:2.4},{n:'/dev/sdc1',t:4.4}],vg:{t:11},lv:{t:20,a:10},lab:{pv:['① PV','水源'],vg:['② VG','貯水池'],lv:['③ LV','蛇口']}}), g, c;
+    g=lv(svg,'n1',12.4,VGF); c=S.top(25,1); text(g,add(c,0,8),'myvg',{fs:24,bold:true,anchor:'middle',fill:'#0d2a4a',cls:'mn'});
+    g=lv(svg,'n2',21.8,LVF); c=S.top(5,2); text(g,add(c,0,8),'mylv',{fs:24,bold:true,anchor:'middle',fill:'#2b1a02',cls:'mn'});
+    var P=branch(svg,S,28,10,'/home',['ファイルシステムを','作ってマウント']);
+    dot(svg,lv(svg,'dq',30),P,{dur:2,del:30,r:7,col:FSF});
+    [[10,0],[30,0]].forEach(function(r,i){ var a=S.o.p(r[0]*S.u,S.D,S.h[0]), b=S.o.p(r[0]*S.u,S.D,S.z[1]); dot(svg,lv(svg,'du'+i,13),[a,b],{dur:1.6,del:13+i*.5,r:7,col:PVF,n:4}); });
+  }
+  /* ---------- スライド5：3つの利点 ---------- */
+  function build5(a,b,c){
+    stack(a,{V:40,plain:true,pv:[{t:1,drop:false},{t:1,drop:false}],vg:{t:1,rise:false},lv:{t:1,a:10,to:20,gt:3.4,rise:false}});
+    stack(b,{V:40,plain:true,pv:[{t:9,drop:false},{t:9,drop:false},{t:11}],vg:{t:9,rise:false,to:60,gt:13},lv:{t:9,a:10,rise:false}});
+    var S=stack(c,{V:40,plain:true,pv:[{t:17,drop:false},{t:17,drop:false}],vg:{t:17,rise:false},lv:{t:19,a:30}}), g=lv(c,'cr',21.4,LVF), o=S.o, x=20*S.u;
+    line(o,g,[[x,S.D,S.z[2]+S.h[2]],[x,S.D,S.h[0]]],'#ffffff',3,'7 6'); line(o,g,[[x,0,S.z[2]+S.h[2]],[x,S.D,S.z[2]+S.h[2]]],'#ffffff',3,'7 6');
+  }
+  /* ---------- スライド8・9：コマンドと同時に積む ---------- */
+  function build8(svg){
+    var S=stack(svg,{V:40,pfs:22,pv:[{n:'/dev/sdb1',t:4.2},{n:'/dev/sdc1',t:5.2}],vg:{t:12.4},lv:{t:21,a:10},lab:{pv:['PV'],vg:['VG'],lv:['LV']}}), g, c;
+    g=lv(svg,'n1',13.8,VGF); c=S.top(25,1); text(g,add(c,0,8),'myvg',{fs:24,bold:true,anchor:'middle',fill:'#0d2a4a',cls:'mn'});
+    g=lv(svg,'n2',22.8,LVF); c=S.top(5,2); text(g,add(c,0,8),'mylv',{fs:24,bold:true,anchor:'middle',fill:'#2b1a02',cls:'mn'});
+    g=lv(svg,'n3',24,LVF); c=S.o.p(100,0,S.z[2]+23); text(g,add(c,16,-6),'10G',{fs:26,bold:true,fill:LVF});
+  }
+  function build9(svg){
+    var S=stack(svg,{V:40,pfs:22,pv:[{n:'/dev/sdb1',t:.6,drop:false},{n:'/dev/sdc1',t:.6,drop:false}],vg:{t:.6,rise:false},lv:{t:.6,a:10,cage:true,rise:false},fs:{t:4.6,a:10,drop:true},lab:{pv:['PV'],vg:['VG'],lv:['LV']}}), g, c;
+    g=lv(svg,'n4',6,FSF); c=S.top(5,2); text(g,[c[0]-10,c[1]-66],'ファイルシステム（ext4）',{fs:23,bold:true,anchor:'middle',fill:FSF});
+    var P=branch(svg,S,14.6,10,'/mnt/data',['ここから読み書き']); dot(svg,lv(svg,'dq',17),P,{dur:2,del:17,r:7,col:FSF});
+  }
+  /* ---------- スライド10：1つの LV に2つの名札 ---------- */
+  function build10(svg){
+    var S=stack(svg,{V:40,pfs:22,pv:[{n:'/dev/sdb1',t:.6,drop:false},{n:'/dev/sdc1',t:.6,drop:false}],vg:{t:.6,rise:false},lv:{t:.6,a:10,rise:false},lab:{pv:['PV'],vg:['VG'],lv:['LV']}}), g, a=S.o.p(100,20,S.z[2]+38), b=S.o.p(100,45,S.z[2]+14), c=S.top(5,2);
+    text(lv(svg,'n0',.9),add(c,0,8),'mylv',{fs:24,bold:true,anchor:'middle',fill:'#2b1a02',cls:'mn'});
+    g=lv(svg,'t1',3,OR); tag(g,[258,-262],'/dev/myvg/mylv',22,OR,LVF); arrow(g,[[156,-250],add(a,4,0)],OR);
+    g=lv(svg,'t2',7,PU); tag(g,[276,-150],'/dev/mapper/myvg-mylv',22,PU,'#d3baff'); arrow(g,[[128,-150],add(b,4,0)],PU);
+    g=lv(svg,'t3',11.4,'#fff'); text(g,[270,-200],'どちらも同じ LV',{fs:22,bold:true,anchor:'middle'});
+  }
+  /* ---------- スライド11：器 → 中身 ---------- */
+  function build11(svg){
+    var S=stack(svg,{V:40,u:11,D:104,z:[0,0,104],h:[0,26,64],vg:{t:.6,rise:false},lv:{t:.6,a:10,to:15,gt:9,cage:true,rise:false},fs:{t:.6,a:10,to:15,gt:26},lab:{vg:['VG'],lv:['LV','器']}}), g, c, o=S.o;
+    c=S.top(28,1); text(lv(svg,'fr',1.4),add(c,0,8),'空き',{fs:24,bold:true,anchor:'middle',fill:'#0d2a4a'});
+    g=lv(svg,'fn',1.8,FSF); c=o.p(40,0,S.z[2]+S.h[2]); text(g,[c[0]-150,c[1]-38],'中身＝ファイルシステム',{fs:22,bold:true,fill:FSF}); leader(g,[c[0]-20,c[1]-30],o.p(45,40,S.z[2]+54),FSF);
+    /* LV の長さの目盛り */
+    function size(par,x,s,col){ var y=S.D, z=S.z[2]-8, A=o.p(0,y,z), B=o.p(x*S.u,y,z), M=[(A[0]+B[0])/2,(A[1]+B[1])/2]; pl(par,[add(A,-5,8),add(B,-5,8)],col,3); pill(par,[M[0]-5,M[1]+10],s,{fs:24,stroke:col,fill:col}); }
+    g=lv(svg,'s1',2.2,LVF); var h=mk('g',{'class':'gone'},g); h.style.setProperty('--z','9s'); size(h,10,'10G',LVF); size(lv(svg,'s2',11,LVF),15,'15G',LVF);
+    /* df -h の見え方 */
+    var X=172, Y=-216, W=316; g=lv(svg,'df',4); mk('rect',{x:X,y:Y,width:W,height:216,rx:12,fill:'#080d14',stroke:'#4a607f','stroke-width':2},g); text(g,[X+16,Y+31],'df -h の Size',{fs:22,bold:true,fill:SUB});
+    [['はじめ','9.8G',.64,'#cfd8e3','',4.6],['lvextend の後','9.8G',.64,'#ff8a8a','✕ 変わらない',14],['resize2fs の後','15G',1,FSF,'✓ 増えた',30]].forEach(function(r,i){ var y=Y+62+i*56, G=lv(svg,'r'+i,r[5],r[3]);
+      text(G,[X+16,y],r[0],{fs:20,bold:true}); text(G,[X+W-14,y],r[4],{fs:20,bold:true,anchor:'end',fill:r[3]});
+      mk('rect',{x:X+16,y:y+10,width:216,height:18,rx:5,fill:'#1b2940'},G); mk('rect',{x:X+16,y:y+10,width:f1(216*r[2]),height:18,rx:5,fill:r[3]},G); text(G,[X+W-14,y+27],r[1],{fs:24,bold:true,anchor:'end',fill:r[3]}); });
+  }
+  /* ---------- スライド14：PV を足して VG を広げる ---------- */
+  function build14(svg){
+    var S=stack(svg,{V:40,u:7.6,D:86,pfs:18,pv:[{n:'/dev/sdb1',t:.6,drop:false},{n:'/dev/sdc1',t:.6,drop:false},{n:'/dev/sdd1',t:8}],vg:{t:.6,rise:false,to:60,gt:15},lv:{t:.6,a:40,to:50,gt:23,rise:false},plain:true,lab:{pv:['PV'],vg:['VG'],lv:['LV']}}), g, c, b;
+    c=S.o.p(40*S.u,0,S.z[1]+S.h[1]); g=lv(svg,'no',2.6,RD); b=mk('g',{'class':'gone'},g); b.style.setProperty('--z','14.6s'); pill(b,add(c,70,-34),'空きなし ✕',{fs:22,stroke:RD,fill:'#ff8a8a',hl:true});
+    g=lv(svg,'fr',17.4,VGF); c=S.top(55,1); text(g,add(c,0,8),'空き',{fs:22,bold:true,anchor:'middle',fill:'#0d2a4a'});
+    g=lv(svg,'pn',9.4,PVF); c=S.o.p(60*S.u,0,S.h[0]/2); text(g,add(c,14,8),'新しい PV',{fs:22,bold:true,fill:PVF});
+    g=lv(svg,'vn',17.4,VGF); c=S.o.p(60*S.u,0,S.z[1]+S.h[1]/2); text(g,add(c,14,8),'広がった VG',{fs:22,bold:true,fill:VGF});
+    g=lv(svg,'ln',25,LVF); c=S.o.p(50*S.u,0,S.z[2]+S.h[2]); text(g,add(c,-60,-54),'LV を拡張できる',{fs:22,bold:true,fill:LVF});
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build3(E('g3')); fitView([E('g3')],6); build4(E('g4')); fitView([E('g4')],6);
+  build5(E('g5a'),E('g5b'),E('g5c')); fitView([E('g5a'),E('g5c')],6); fitView([E('g5b')],6);
+  build8(E('g8')); fitView([E('g8')],6); build9(E('g9')); fitView([E('g9')],6); build10(E('g10')); fitView([E('g10')],6);
+  build11(E('g11')); fitView([E('g11')],6); build14(E('g14')); fitView([E('g14')],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
