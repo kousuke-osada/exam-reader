@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>システム戦略（後半）：IT 投資の評価・ROI と投資回収期間・IT ポートフォリオ・事前評価と事後評価・機能要件と非機能要件・非機能要件の6分類・要件定義プロセス・BI とビッグデータ・デジタルディバイド・BYOD・重み付け総合評価法（FE S4 T6–T8）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE S4 T6〜T8 IT投資の評価・要件定義・活用）の部品 =====
+     色：投資額＝青、利益・答え＝緑、費用・失敗＝赤、要点＝オレンジ */
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .mn{white-space:pre}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw var(--td,1.6s) linear var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  /* 計算パネル（calc panel）：.cpb＝地、.cph＝見出しの帯、.cur＝いま計算している行、.use＝その行が使う図の部分、.cpa＝答えの箱 */
+  .fsv .cpb{fill:#0b121c;stroke:#4a607f;stroke-width:2}
+  .fsv .cph{fill:#26354b}
+  .fsv .cur{fill:rgba(255,153,0,.17);opacity:0}
+  .fsv .use{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:9 6;opacity:0}
+  .slide.active .fsv .cur,.slide.active .fsv .use{animation:show .3s var(--a) forwards,hide .3s var(--z) forwards}
+  .fsv .cpa{fill:rgba(62,207,142,.14);stroke:#3ecf8e;stroke-width:3.5}
+  /* カードや箱が飛んで入る（.ff＝--dx,--dy から定位置へ、.fz＝定位置から --dx,--dy へ縮みながら吸い込まれて消える） */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  /* 採用されなかった候補を薄くする */
+  .slide.active .fsv .dm6{animation:dm6 .8s var(--a) forwards} @keyframes dm6{to{opacity:.62}}
+  /* 札がくるっと裏返って正しい覚え方が出る */
+  .fsv .fi{transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .fi{animation:fi .45s ease-out var(--a) both}
+  @keyframes fi{from{transform:scaleY(0)}to{transform:none}}
+  /* 23. 答えの札がめくれて出る */
+  .fsv .flip{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .flip{animation:flip .7s ease-out var(--a) both}
+  @keyframes flip{0%{opacity:0;transform:scaleY(0)}30%{opacity:1}100%{opacity:1;transform:none}}
+  /* 区切り・まとめ */
+  .dv{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px;max-width:1000px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  .nx .base{width:300px} .nx .topic{font-size:22px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ ストラテジ系 S4</div>
+    <h1 class="r" style="--d:.3s;font-size:50px;white-space:nowrap">IT 投資の評価・要件定義・システムの活用</h1>
+    <p class="r" style="--d:.9s">投資する前に見積もり、後で確かめる</p>
+    <div class="chips" style="max-width:1080px;gap:12px;margin-top:32px"><div class="r" style="--d:1.4s">ROI＝利益 ÷ 投資額</div><div class="r" style="--d:1.8s">回収期間＝投資額 ÷ 年間利益</div><div class="r" style="--d:2.1s">個別＝ROI・全体の配分＝IT ポートフォリオ</div><div class="r" style="--d:2.4s">事後評価は次の投資へ</div><div class="r" style="--d:2.8s">数値と単位 → 非機能要件</div><div class="r" style="--d:3.1s">可用性は数値・運用保守性は手順</div><div class="r" style="--d:3.5s">BYOD＝持ち主は個人</div><div class="r" style="--d:3.8s">評価点 × 重みの合計</div></div>
+    <p class="src r" style="--d:5.2s;margin-top:28px">対応：FE_S4_システム戦略.md T6〜T8</p>
+  </section>
+
+  <!-- 2 なぜ物差しが必要か -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE S4 T6 ｜ Step 1 なぜ評価の物差しが必要か</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ評価の物差しが必要か</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 366" height="366" xmlns="http://www.w3.org/2000/svg" aria-label="他社も入れているからと導入が決まり、誰も確かめず、保守費だけが積み上がり、次の予算がなくなる4段の下り階段。物差しと手順を決めておくのがIT投資マネジメント"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="ap" style="--a:0.80s"><text x="610.0" y="34.0" font-size="28" font-weight="700"><tspan>効果が見えにくいと、</tspan><tspan style="fill:#ff8a8a">何が起きるか</tspan></text></g><g class="ap" style="--a:1.40s"><path class="draw" style="--a:1.40s;animation-duration:1.40s" pathLength="1" d="M640,64 H1130" fill="none" stroke="#ff5d5d" stroke-width="4" marker-end="url(#a2r)"/></g><g class="drop" style="--a:2.40s"><rect x="0.0" y="0.0" width="270.0" height="204.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="18.0" y="38.0" font-size="28" font-weight="700" style="fill:#ffb84d">①</text><text x="18.0" y="76.0" font-size="24" font-weight="700">「他社も入れて</text><text x="18.0" y="109.0" font-size="24" font-weight="700">いるから」で</text><text x="18.0" y="142.0" font-size="24" font-weight="700">導入が決まる</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:0.40s" pathLength="1" d="M272,110 l18,14" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a2s)"/></g><g class="drop" style="--a:7.00s"><rect x="294.0" y="50.0" width="270.0" height="204.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="312.0" y="88.0" font-size="28" font-weight="700" style="fill:#ffb84d">②</text><text x="312.0" y="126.0" font-size="24" font-weight="700">効果が出たか</text><text x="312.0" y="159.0" font-size="24" font-weight="700">どうかを、誰も</text><text x="312.0" y="192.0" font-size="24" font-weight="700">確かめない</text></g><g class="ap" style="--a:9.60s"><path class="draw" style="--a:9.60s;animation-duration:0.40s" pathLength="1" d="M566,160 l18,14" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a2s)"/></g><g class="drop" style="--a:11.60s"><rect x="588.0" y="96.0" width="270.0" height="204.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="606.0" y="134.0" font-size="28" font-weight="700" style="fill:#ff8a8a">③</text><text x="606.0" y="168.0" font-size="24" font-weight="700">効果の出ない</text><text x="606.0" y="201.0" font-size="24" font-weight="700">システムが残り、</text><text x="606.0" y="234.0" font-size="24" font-weight="700">保守費だけが</text><text x="606.0" y="267.0" font-size="24" font-weight="700">積み上がる</text></g><g class="ap" style="--a:14.20s"><path class="draw" style="--a:14.20s;animation-duration:0.40s" pathLength="1" d="M860,206 l18,14" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a2s)"/></g><g class="drop" style="--a:16.20s"><rect x="882.0" y="142.0" width="270.0" height="204.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="900.0" y="180.0" font-size="28" font-weight="700" style="fill:#ff8a8a">④</text><text x="900.0" y="214.0" font-size="24" font-weight="700">次に本当に</text><text x="900.0" y="247.0" font-size="24" font-weight="700">必要な投資を</text><text x="900.0" y="280.0" font-size="24" font-weight="700">する予算が</text><text x="900.0" y="313.0" font-size="24" font-weight="700">残っていない</text></g><g class="drop" style="--a:13.40s"><g><circle cx="728" cy="120" r="17" fill="#8a5a12" stroke="#ffb84d" stroke-width="3"/><text x="728.0" y="126.5" font-size="18.7" font-weight="700" text-anchor="middle" style="fill:#ffe2ae">¥</text></g></g><g class="drop" style="--a:13.90s"><g><circle cx="758" cy="120" r="17" fill="#8a5a12" stroke="#ffb84d" stroke-width="3"/><text x="758.0" y="126.5" font-size="18.7" font-weight="700" text-anchor="middle" style="fill:#ffe2ae">¥</text></g></g><g class="drop" style="--a:14.40s"><g><circle cx="788" cy="120" r="17" fill="#8a5a12" stroke="#ffb84d" stroke-width="3"/><text x="788.0" y="126.5" font-size="18.7" font-weight="700" text-anchor="middle" style="fill:#ffe2ae">¥</text></g></g><g class="drop" style="--a:14.90s"><g><circle cx="818" cy="120" r="17" fill="#8a5a12" stroke="#ffb84d" stroke-width="3"/><text x="818.0" y="126.5" font-size="18.7" font-weight="700" text-anchor="middle" style="fill:#ffe2ae">¥</text></g></g><g class="pop" style="--a:17.60s"><g><circle cx="1122" cy="168" r="17" fill="#8a5a12" stroke="#ffb84d" stroke-width="3"/><text x="1122.0" y="174.5" font-size="18.7" font-weight="700" text-anchor="middle" style="fill:#ffe2ae">¥</text></g><path d="M1106,184 L1138,152" stroke="#ff5d5d" stroke-width="5" stroke-linecap="round"/></g><g class="pop" style="--a:21.00s"><rect x="0.0" y="274.0" width="562.0" height="88.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="20.0" y="308.0" font-size="26" font-weight="700" style="fill:#8ee6bf">IT 投資マネジメント</text><text x="20.0" y="344.0" font-size="23" font-weight="700">投資する前に見積もり、投資した後に確かめる</text></g></svg><div class="why w14 r ln1" style="--d:25.0s"><span>ここがポイント</span>IT 投資は<b class="o">効果が目に見えにくい</b>。だから物差しと手順を先に決めておく。</div>
+  </section>
+
+  <!-- 3 ROI -->
+  <section class="slide" data-dur="50">
+    <div class="kicker r">FE S4 T6 ｜ Step 2 ROI で1つの案件を測る</div>
+    <h1 class="r h1s" style="--d:.3s">ROI（投資利益率）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="投資600万円に対し、効果300万円から追加費用60万円を引いた純利益240万円。240÷600で40パーセント"><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="60.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="24.0" y="41.0" font-size="30" font-weight="700"><tspan style="fill:#ffb84d">ROI（投資利益率） ＝ </tspan><tspan style="fill:#8ee6bf">利益</tspan><tspan> ÷ </tspan><tspan style="fill:#7dbcff">投資額</tspan><tspan> × 100（%）</tspan></text></g><g class="ap" style="--a:2.00s"><text x="1128.0" y="40.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#7dbcff">投資額が分母</text></g><g class="ap" style="--a:3.40s"><text x="0.0" y="106.0" font-size="22" font-weight="700" style="fill:#7dbcff">投資額</text></g><rect class="grx" style="--a:3.60s;--td:1.00s" x="0" y="116" width="480" height="38" rx="6" fill="#4da3ff"/><g class="ap" style="--a:4.10s"><text x="240.0" y="142.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#101a28">600万円</text></g><g class="ap" style="--a:7.40s"><text x="0.0" y="190.0" font-size="22" font-weight="700" style="fill:#8ee6bf">削減効果（年間）</text></g><rect class="grx" style="--a:7.60s;--td:0.90s" x="0" y="200" width="240" height="38" rx="6" fill="#3ecf8e"/><g class="ap" style="--a:8.05s"><text x="120.0" y="226.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#101a28">300万円</text></g><g class="ap" style="--a:12.00s"><rect x="192.0" y="200.0" width="48.0" height="38.0" rx="6" fill="#7a2530" stroke="#ff5d5d" stroke-width="3"/></g><g class="ap" style="--a:12.40s"><text x="252.0" y="227.0" font-size="22" font-weight="700" style="fill:#ff8a8a">− 追加の運用費 60万円</text></g><g class="ap" style="--a:17.00s"><text x="0.0" y="274.0" font-size="22" font-weight="700" style="fill:#8ee6bf">年間の純利益</text></g><g class="ap" style="--a:22.60s"><rect x="0.0" y="284.0" width="480.0" height="56.0" rx="8" fill="none" stroke="#4da3ff" stroke-width="2.5" stroke-dasharray="8 6"/></g><rect class="grx" style="--a:17.20s;--td:0.90s" x="0" y="293" width="192" height="38" rx="6" fill="#8ee6bf"/><g class="ap" style="--a:17.65s"><text x="96.0" y="319.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#101a28">240万円</text></g><g class="ap" style="--a:27.00s"><text x="336.0" y="320.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">600万円の 40%</text></g><g class="ap" style="--a:0.80s"><rect class="cpb" x="540" y="76" width="612" height="272" rx="12"/><path class="cph" d="M541,115 v-27 a11,11 0 0 1 11,-11 h588 a11,11 0 0 1 11,11 v27 z"/><text x="558.0" y="103.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算</text><text x="1136.0" y="103.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例：A社の業務システム</text></g><rect class="cur" style="--a:7.40s;--z:12.00s" x="548" y="121" width="596" height="42" rx="8"/><g class="ap" style="--a:7.40s"><text x="562.0" y="151.0" font-size="22" font-weight="700" style="fill:#9fb0c6">削減効果</text></g><g class="ap" style="--a:7.90s"><text x="790.0" y="152.0" font-size="25" font-weight="700"><tspan style="fill:#8ee6bf">＋300万円</tspan></text></g><rect class="cur" style="--a:12.00s;--z:17.00s" x="548" y="165" width="596" height="42" rx="8"/><g class="ap" style="--a:12.00s"><text x="562.0" y="195.0" font-size="22" font-weight="700" style="fill:#9fb0c6">追加の運用費</text></g><g class="ap" style="--a:12.50s"><text x="790.0" y="196.0" font-size="25" font-weight="700"><tspan style="fill:#ff8a8a">−60万円</tspan></text></g><rect class="cur" style="--a:17.00s;--z:22.00s" x="548" y="209" width="596" height="42" rx="8"/><g class="ap" style="--a:17.00s"><text x="562.0" y="239.0" font-size="22" font-weight="700" style="fill:#9fb0c6">年間の純利益</text></g><g class="ap" style="--a:17.50s"><text x="790.0" y="240.0" font-size="25" font-weight="700"><tspan style="fill:#8ee6bf">＝240万円</tspan><tspan>　← 分子</tspan></text></g><rect class="cur" style="--a:22.00s;--z:32.00s" x="548" y="253" width="596" height="42" rx="8"/><g class="ap" style="--a:22.00s"><text x="562.0" y="283.0" font-size="22" font-weight="700" style="fill:#9fb0c6">投資額で割る</text></g><g class="ap" style="--a:22.50s"><text x="790.0" y="284.0" font-size="25" font-weight="700"><tspan>240 ÷ 600 ＝ 0.4 ＝</tspan></text></g><g class="pop" style="--a:27.00s"><rect class="cpa" x="1046" y="253" width="96" height="42" rx="10"/></g><g class="ap" style="--a:27.20s"><text x="1094.0" y="284.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">40%</text></g><g class="ap" style="--a:32.00s"><text x="562.0" y="330.0" font-size="22" font-weight="700" style="fill:#ffb84d">検算</text></g><g class="ap" style="--a:32.60s"><text x="620.0" y="330.0" font-size="22" font-weight="700">600 ÷ 240 ＝ 2.5年で回収 → 1 ÷ 2.5 ＝ 0.4 で一致</text></g></svg><div class="why w14 r" style="--d:41.0s"><span>試験の鉄則</span>効果額と新たな費用の両方が書かれている。<b class="o">引き算を1回してから割る</b>（効果額をそのまま分子にしない）。</div>
+  </section>
+
+  <!-- 4 ROIと回収期間 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE S4 T6 ｜ Step 2 向きが逆の2つの式</div>
+    <h1 class="r h1s" style="--d:.3s">ROI と 投資回収期間</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 330" height="330" xmlns="http://www.w3.org/2000/svg" aria-label="ROIと投資回収期間の比較表。計算式、答えの単位、何が分かるか、大きいほど良いか悪いか"><g class="ap" style="--a:1.00s"><rect x="0" y="0" width="1152" height="56" fill="#26354b"/><text x="16.0" y="38.1" font-size="28" font-weight="700" style="fill:#ffb84d"></text><text x="246.0" y="38.1" font-size="28" font-weight="700" style="fill:#8ee6bf">ROI（投資利益率）</text><text x="707.0" y="38.1" font-size="28" font-weight="700" style="fill:#7dbcff">投資回収期間</text></g><g class="ap" style="--a:6.00s"><rect x="0" y="56" width="1152" height="68" fill="#172233"/><path d="M0,56 h1152" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="99.4" font-size="26" font-weight="700" style="fill:#ffb84d">計算式</text><text x="246.0" y="99.4" font-size="26" font-weight="700" style="fill:#8ee6bf">利益 ÷ 投資額</text><text x="707.0" y="99.4" font-size="26" font-weight="700" style="fill:#7dbcff">投資額 ÷ 年間利益</text></g><g class="ap" style="--a:11.00s"><rect x="0" y="124" width="1152" height="68" fill="#131d2b"/><path d="M0,124 h1152" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="167.4" font-size="26" font-weight="700" style="fill:#ffb84d">答えの単位</text><text x="246.0" y="167.4" font-size="26" font-weight="700">%（割合）</text><text x="707.0" y="167.4" font-size="26" font-weight="700">年（期間）</text></g><g class="ap" style="--a:16.00s"><rect x="0" y="192" width="1152" height="68" fill="#172233"/><path d="M0,192 h1152" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="235.4" font-size="26" font-weight="700" style="fill:#ffb84d">何が分かるか</text><text x="246.0" y="235.4" font-size="26" font-weight="700">効率がよいか</text><text x="707.0" y="235.4" font-size="26" font-weight="700">何年で元が取れるか</text></g><g class="ap" style="--a:21.00s"><rect x="0" y="260" width="1152" height="68" fill="#131d2b"/><path d="M0,260 h1152" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="303.4" font-size="26" font-weight="700" style="fill:#ffb84d">大きいほど</text><text x="246.0" y="303.4" font-size="26" font-weight="700" style="fill:#8ee6bf">よい</text><text x="707.0" y="303.4" font-size="26" font-weight="700" style="fill:#ff8a8a">悪い（回収に時間がかかる）</text></g><rect x="0" y="0" width="1152" height="328" rx="4" fill="none" stroke="#4a607f" stroke-width="2"/><g class="pop" style="--a:24.00s"><rect x="233.0" y="130.0" width="450.0" height="56.0" rx="10" fill="none" stroke="#ffb84d" stroke-width="4"/><rect x="694.0" y="130.0" width="450.0" height="56.0" rx="10" fill="none" stroke="#ffb84d" stroke-width="4"/></g></svg><div class="why w14 r" style="--d:27.0s"><span>Point</span>単位から式の向きを復元できる。<b class="o">「%」なら投資額は分母、「年」なら投資額は分子</b>。</div>
+  </section>
+
+  <!-- 5 ITポートフォリオ -->
+  <section class="slide" data-dur="46">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE S4 T6 ｜ Step 3 案件の集まりを見る</div>
+        <h1 class="r" style="--d:.3s">IT ポートフォリオ</h1>
+        <ul class="terms"><li class="r" style="--d:2.0s;--c:#ffb84d"><b>全社の配分を管理する手法</b><em>案件を性質で4つに分類して見る</em></li><li class="r" style="--d:24.0s;--c:#ff8a8a"><b>✕ すべて業務効率型</b><em>コストは下がるが、将来の成長がゼロ</em></li><li class="r" style="--d:30.0s;--c:#ff8a8a"><b>✕ すべて戦略型</b><em>1つ失敗すると会社が傾く</em></li></ul>
+        <div class="why r" style="--d:37s"><span>Point</span>個別の案件を評価＝<b class="o">ROI</b><br>集まり全体の配分＝<b class="o">IT ポートフォリオ</b></div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g5" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="戦略型、情報型、業務効率型、インフラ型の4枚の板に、コインが分かれて置かれる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 6 3つの評価 -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE S4 T6 ｜ Step 4 いつ評価するか</div>
+    <h1 class="r h1s" style="--d:.3s">事前評価・中間評価・事後評価</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="時間軸の上に、投資判断の前の事前評価、開発・導入の途中の中間評価、稼働後の事後評価。実績は次の案件の事前評価へ戻る"><defs><marker id="a6s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a6o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="ap" style="--a:0.80s"><path class="draw" style="--a:0.80s;animation-duration:2.00s" pathLength="1" d="M10,40 H1140" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a6s)"/></g><g class="ap" style="--a:1.65s"><circle cx="150" cy="40" r="9" fill="#dbe6f3"/><text x="150.0" y="20.0" font-size="23" font-weight="700" text-anchor="middle">投資判断</text></g><g class="ap" style="--a:2.13s"><circle cx="440" cy="40" r="9" fill="#dbe6f3"/><text x="440.0" y="20.0" font-size="23" font-weight="700" text-anchor="middle">開発・導入</text></g><g class="ap" style="--a:2.62s"><circle cx="730" cy="40" r="9" fill="#dbe6f3"/><text x="730.0" y="20.0" font-size="23" font-weight="700" text-anchor="middle">稼働開始</text></g><g class="ap" style="--a:3.07s"><circle cx="1000" cy="40" r="9" fill="#dbe6f3"/><text x="1000.0" y="20.0" font-size="23" font-weight="700" text-anchor="middle">その後</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:0.40s" pathLength="1" d="M150,50 V78" fill="none" stroke="#4da3ff" stroke-width="4" marker-end="url(#a6b)"/></g><g class="pop" style="--a:5.40s"><rect x="12.0" y="82.0" width="276.0" height="170.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="150.0" y="116.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">事前評価</text><text x="150.0" y="150.0" font-size="26" font-weight="700" text-anchor="middle">やるか？</text><text x="150.0" y="182.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">投資を実行する前</text><text x="150.0" y="222.0" font-size="21" font-weight="700" text-anchor="middle">使う数字：見積もり</text></g><g class="ap" style="--a:11.00s"><path class="draw" style="--a:11.00s;animation-duration:0.40s" pathLength="1" d="M440,50 V78" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#a6o)"/></g><g class="pop" style="--a:11.40s"><rect x="302.0" y="82.0" width="276.0" height="170.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="440.0" y="116.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">中間評価</text><text x="440.0" y="150.0" font-size="26" font-weight="700" text-anchor="middle">続けるか？</text><text x="440.0" y="182.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">開発・導入の途中</text><text x="440.0" y="212.0" font-size="21" font-weight="700" text-anchor="middle">使う数字：進捗・</text><text x="440.0" y="239.0" font-size="21" font-weight="700" text-anchor="middle">品質・費用の実績</text></g><g class="ap" style="--a:17.00s"><path class="draw" style="--a:17.00s;animation-duration:0.40s" pathLength="1" d="M1000,50 V78" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a6g)"/></g><g class="pop" style="--a:17.40s"><rect x="862.0" y="82.0" width="276.0" height="170.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1000.0" y="116.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">事後評価</text><text x="1000.0" y="150.0" font-size="26" font-weight="700" text-anchor="middle">効果は出たか？</text><text x="1000.0" y="182.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">稼働後</text><text x="1000.0" y="212.0" font-size="21" font-weight="700" text-anchor="middle">使う数字：</text><text x="1000.0" y="239.0" font-size="21" font-weight="700" text-anchor="middle">実測した効果</text></g><g class="ap" style="--a:24.00s"><path class="mch" d="M1000,254 V318 H312" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a6g)"/></g><g class="pop" style="--a:23.40s"><rect x="12.0" y="288.0" width="296.0" height="60.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="160.0" y="327.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">次の案件の事前評価</text></g><g class="pop" style="--a:26.60s"><rect x="445.0" y="296.0" width="390.0" height="44.0" rx="22" fill="#131d2b" stroke="#8ee6bf" stroke-width="2.5"/><text x="640.0" y="326.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">実績を次の投資判断の材料に戻す</text></g></svg><div class="why w14 r" style="--d:34.0s"><span>試験の鉄則</span>事後評価の目的は、<b class="o">実績を次の投資計画に反映すること</b>。時点を表す語（前・途中・後）を先に読む。</div>
+  </section>
+
+  <!-- 7 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ ストラテジ系 S4</div>
+    <h1 class="r" style="--d:.3s;font-size:60px;white-space:nowrap">T7 要件定義</h1>
+    <p class="r" style="--d:.9s">システムに何を求めるかを決める工程</p>
+    <div class="dv r" style="--d:1.6s"><div>T6 IT 投資の評価</div><div class="on">T7 要件定義</div><div>T8 活用促進と評価</div></div>
+  </section>
+
+  <!-- 8 取り返せない -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE S4 T7 ｜ Step 1 なぜつまずくと取り返せないのか</div>
+    <h1 class="r h1s" style="--d:.3s">要件定義でつまずくと取り返せない</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 326" height="326" xmlns="http://www.w3.org/2000/svg" aria-label="要件定義、設計、製造、テスト、稼働後と進むほど、直す手間の雪玉が大きくなる"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="ap" style="--a:0.60s"><path d="M0,214 H1140" stroke="#7f93ad" stroke-width="4"/></g><g class="ap" style="--a:1.60s"><g class="ff" style="--a:1.60s;--dx:-90.0px;--dy:0.0px"><circle cx="112" cy="194" r="18" fill="#dfeaf6" stroke="#8ee6bf" stroke-width="4"/><path d="M101.2,194 a10.8,10.8 0 0 1 10.8,-10.8" fill="none" stroke="#9fb6d0" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:2.80s"><text x="112.0" y="248.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">要件定義で気づく</text><text x="112.0" y="282.0" font-size="22" font-weight="700" text-anchor="middle">文書を1行</text><text x="112.0" y="312.0" font-size="22" font-weight="700" text-anchor="middle">書き直す</text></g><g class="ap" style="--a:6.60s"><g class="ff" style="--a:6.60s;--dx:-190.0px;--dy:0.0px"><circle cx="344" cy="180" r="32" fill="#dfeaf6" stroke="#7dbcff" stroke-width="4"/><path d="M324.8,180 a19.2,19.2 0 0 1 19.2,-19.2" fill="none" stroke="#9fb6d0" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:7.80s"><text x="344.0" y="248.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#7dbcff">設計で気づく</text><text x="344.0" y="282.0" font-size="22" font-weight="700" text-anchor="middle">設計書を直す</text></g><g class="ap" style="--a:11.60s"><g class="ff" style="--a:11.60s;--dx:-190.0px;--dy:0.0px"><circle cx="576" cy="164" r="48" fill="#dfeaf6" stroke="#ffb84d" stroke-width="4"/><path d="M547.2,164 a28.8,28.8 0 0 1 28.8,-28.8" fill="none" stroke="#9fb6d0" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:12.80s"><text x="576.0" y="248.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">製造で気づく</text><text x="576.0" y="282.0" font-size="22" font-weight="700" text-anchor="middle">設計書と</text><text x="576.0" y="312.0" font-size="22" font-weight="700" text-anchor="middle">プログラムを直す</text></g><g class="ap" style="--a:16.60s"><g class="ff" style="--a:16.60s;--dx:-190.0px;--dy:0.0px"><circle cx="808" cy="144" r="68" fill="#dfeaf6" stroke="#ffb84d" stroke-width="4"/><path d="M767.2,144 a40.8,40.8 0 0 1 40.8,-40.8" fill="none" stroke="#9fb6d0" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:17.80s"><text x="808.0" y="248.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">テストで気づく</text><text x="808.0" y="282.0" font-size="22" font-weight="700" text-anchor="middle">設計書・プログラム・</text><text x="808.0" y="312.0" font-size="22" font-weight="700" text-anchor="middle">テスト項目を直す</text></g><g class="ap" style="--a:21.60s"><g class="ff" style="--a:21.60s;--dx:-190.0px;--dy:0.0px"><circle cx="1040" cy="116" r="96" fill="#dfeaf6" stroke="#ff8a8a" stroke-width="4"/><path d="M982.4,116 a57.6,57.6 0 0 1 57.6,-57.6" fill="none" stroke="#9fb6d0" stroke-width="4" stroke-linecap="round"/></g></g><g class="ap" style="--a:22.80s"><text x="1040.0" y="248.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">稼働後に気づく</text><text x="1040.0" y="282.0" font-size="22" font-weight="700" text-anchor="middle">上の全部＋データの</text><text x="1040.0" y="312.0" font-size="22" font-weight="700" text-anchor="middle">補正＋業務の混乱</text></g><g class="ap" style="--a:0.80s"><text x="0.0" y="34.0" font-size="26" font-weight="700" style="fill:#ffb84d">同じ1つの間違いを直す手間</text></g><g class="ap" style="--a:22.60s"><path class="draw" style="--a:22.60s;animation-duration:1.40s" pathLength="1" d="M20,62 C300,60 560,40 850,4" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a8o)"/></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span>工程が進むほど<b class="o">「作り直す範囲」が雪だるま式</b>に広がる。だから時間をかけてでも漏れなく決める。</div>
+  </section>
+
+  <!-- 9 機能と非機能 -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE S4 T7 ｜ Step 2 何をするか・どんな品質でするか</div>
+    <h1 class="r h1s" style="--d:.3s">機能要件 と 非機能要件</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="機能要件は何をするか、非機能要件はどんな品質で行うか。例と書かれ方の比較"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="562.0" height="246.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="3"/><text x="24.0" y="46.0" font-size="32" font-weight="700" style="fill:#8ee6bf">機能要件</text><text x="538.0" y="45.0" font-size="28" font-weight="700" text-anchor="end">何をするか</text></g><g class="pop" style="--a:2.60s"><rect x="24.0" y="66.0" width="252.0" height="58.0" rx="10" fill="#16302f" stroke="#3ecf8e" stroke-width="2"/><text x="150.0" y="103.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">受注を登録できる</text></g><g class="pop" style="--a:3.80s"><rect x="286.0" y="66.0" width="252.0" height="58.0" rx="10" fill="#16302f" stroke="#3ecf8e" stroke-width="2"/><text x="412.0" y="103.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">請求書を出力できる</text></g><g class="ap" style="--a:5.40s"><path d="M24,140 h514" stroke="#2c3d55" stroke-width="2"/><text x="24.0" y="178.0" font-size="22" font-weight="700" style="fill:#9fb0c6">書かれ方</text><text x="140.0" y="179.0" font-size="27" font-weight="700" style="fill:#8ee6bf">「〜できること」</text></g><g class="ap" style="--a:6.80s"><text x="24.0" y="222.0" font-size="24" font-weight="700">消すと：できないことが増える</text></g><g class="ap" style="--a:9.00s"><rect x="590.0" y="0.0" width="562.0" height="246.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="3"/><text x="614.0" y="46.0" font-size="32" font-weight="700" style="fill:#ffb84d">非機能要件</text><text x="1128.0" y="45.0" font-size="28" font-weight="700" text-anchor="end">どんな品質で</text></g><g class="pop" style="--a:10.60s"><rect x="614.0" y="66.0" width="252.0" height="58.0" rx="10" fill="#2b2211" stroke="#ff9900" stroke-width="2"/><text x="740.0" y="103.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">3秒以内に応答する</text></g><g class="pop" style="--a:11.80s"><rect x="876.0" y="66.0" width="252.0" height="58.0" rx="10" fill="#2b2211" stroke="#ff9900" stroke-width="2"/><text x="1002.0" y="103.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">稼働率99.9%</text></g><g class="ap" style="--a:13.40s"><path d="M614,140 h514" stroke="#2c3d55" stroke-width="2"/><text x="614.0" y="178.0" font-size="22" font-weight="700" style="fill:#9fb0c6">書かれ方</text><text x="730.0" y="179.0" font-size="27" font-weight="700" style="fill:#ffb84d">数値と単位が付くことが多い</text></g><g class="ap" style="--a:14.80s"><text x="614.0" y="222.0" font-size="24" font-weight="700">消すと：遅い・止まる・危ない</text></g><g class="pop" style="--a:20.00s"><rect x="0.0" y="262.0" width="1152.0" height="84.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><circle cx="42" cy="304" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M35.5,297.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="80.0" y="296.0" font-size="25" font-weight="700">機能はすべて揃っているのに、月末処理に12時間かかる → 使えない</text><text x="80.0" y="330.0" font-size="22" font-weight="700" style="fill:#ff8a8a">品質の要望は当たり前すぎて誰も口にせず、抜け落ちやすい</text></g></svg><div class="why w14 r" style="--d:30.0s"><span>試験の鉄則</span><b class="o">数値と単位 → 非機能要件</b>。「承認がないと登録できない」は業務ルールなので<b class="g">機能要件</b>。</div>
+  </section>
+
+  <!-- 10 6分類 -->
+  <section class="slide" data-dur="50">
+    <div class="kicker r">FE S4 T7 ｜ Step 3 非機能要件の6分類</div>
+    <h1 class="r h1s" style="--d:.3s">非機能要件の6分類</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="可用性、性能・拡張性、運用・保守性、移行性、セキュリティ、システム環境・エコロジーの6枚のタイル"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="164.0" rx="12" fill="#16302f" stroke="#8ee6bf" stroke-width="3"/><text x="18.0" y="38.0" font-size="24" font-weight="700" style="fill:#8ee6bf">①</text><text x="48.0" y="38.0" font-size="25" font-weight="700" style="fill:#8ee6bf">可用性</text><g transform="translate(54,102) scale(1)" fill="none" stroke="#8ee6bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle r="30"/><path d="M-20,2 h10 l6,-15 l9,28 l6,-13 h9"/></g><text x="108.0" y="76.0" font-size="24" font-weight="700">止まらない</text><text x="108.0" y="110.0" font-size="22" font-weight="700" style="fill:#9fb0c6">稼働率、</text><text x="108.0" y="140.0" font-size="22" font-weight="700" style="fill:#9fb0c6">計画外の停止時間</text></g><g class="pop" style="--a:7.00s"><rect x="392.0" y="0.0" width="368.0" height="164.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="410.0" y="38.0" font-size="24" font-weight="700" style="fill:#7dbcff">②</text><text x="440.0" y="38.0" font-size="25" font-weight="700" style="fill:#7dbcff">性能・拡張性</text><g transform="translate(446,102) scale(1)" fill="none" stroke="#7dbcff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M-30,16 a31,31 0 1 1 60,0"/><path d="M0,8 L16,-12"/><circle cy="8" r="4"/></g><text x="500.0" y="76.0" font-size="24" font-weight="700">速い・増やせる</text><text x="500.0" y="110.0" font-size="22" font-weight="700" style="fill:#9fb0c6">応答時間、</text><text x="500.0" y="140.0" font-size="22" font-weight="700" style="fill:#9fb0c6">同時接続数</text></g><g class="pop" style="--a:13.00s"><rect x="784.0" y="0.0" width="368.0" height="164.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="802.0" y="38.0" font-size="24" font-weight="700" style="fill:#ffb84d">③</text><text x="832.0" y="38.0" font-size="25" font-weight="700" style="fill:#ffb84d">運用・保守性</text><g transform="translate(838,102) scale(1)" fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="-24" y="-28" width="48" height="58" rx="6"/><path d="M-9,-33 h18 v10 h-18 z M-14,-8 l4,5 l7,-9 M4,-6 h11 M-14,12 l4,5 l7,-9 M4,14 h11"/></g><text x="892.0" y="76.0" font-size="22" font-weight="700">運用しやすく直しやすい</text><text x="892.0" y="110.0" font-size="22" font-weight="700" style="fill:#9fb0c6">バックアップ方式、</text><text x="892.0" y="140.0" font-size="22" font-weight="700" style="fill:#9fb0c6">監視、手順書</text></g><g class="pop" style="--a:19.00s"><rect x="0.0" y="178.0" width="368.0" height="164.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="18.0" y="216.0" font-size="24" font-weight="700" style="fill:#cdb0ff">④</text><text x="48.0" y="216.0" font-size="25" font-weight="700" style="fill:#cdb0ff">移行性</text><g transform="translate(54,280) scale(1)" fill="none" stroke="#cdb0ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="-34" y="-14" width="24" height="30" rx="4"/><rect x="12" y="-22" width="24" height="42" rx="4"/><path d="M-5,0 h11 m-6,-6 l6,6 l-6,6"/></g><text x="108.0" y="254.0" font-size="24" font-weight="700">乗り換えられる</text><text x="108.0" y="288.0" font-size="22" font-weight="700" style="fill:#9fb0c6">移行データ量、</text><text x="108.0" y="318.0" font-size="22" font-weight="700" style="fill:#9fb0c6">停止時間</text></g><g class="pop" style="--a:25.00s"><rect x="392.0" y="178.0" width="368.0" height="164.0" rx="12" fill="#3a1f27" stroke="#ff8a8a" stroke-width="3"/><text x="410.0" y="216.0" font-size="24" font-weight="700" style="fill:#ff8a8a">⑤</text><text x="440.0" y="216.0" font-size="25" font-weight="700" style="fill:#ff8a8a">セキュリティ</text><g transform="translate(446,280) scale(1)" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="-24" y="-6" width="48" height="36" rx="6"/><path d="M-14,-6 v-10 a14,14 0 0 1 28,0 v10 M0,8 v10"/></g><text x="500.0" y="254.0" font-size="24" font-weight="700">守れる</text><text x="500.0" y="288.0" font-size="22" font-weight="700" style="fill:#9fb0c6">アクセス制御、</text><text x="500.0" y="318.0" font-size="22" font-weight="700" style="fill:#9fb0c6">暗号化、ログ</text></g><g class="pop" style="--a:31.00s"><rect x="784.0" y="178.0" width="368.0" height="164.0" rx="12" fill="#16302f" stroke="#8ee6bf" stroke-width="3"/><text x="802.0" y="216.0" font-size="24" font-weight="700" style="fill:#8ee6bf">⑥</text><text x="832.0" y="216.0" font-size="25" font-weight="700" style="fill:#8ee6bf">システム環境・エコロジー</text><g transform="translate(838,280) scale(1)" fill="none" stroke="#8ee6bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M-24,22 c-8,-34 14,-50 52,-48 c2,36 -16,58 -46,44 M-30,32 C-18,8 -4,-4 14,-14"/></g><text x="892.0" y="254.0" font-size="24" font-weight="700">置ける・環境に配慮</text><text x="892.0" y="288.0" font-size="22" font-weight="700" style="fill:#9fb0c6">設置スペース、</text><text x="892.0" y="318.0" font-size="22" font-weight="700" style="fill:#9fb0c6">消費電力、耐震</text></g></svg><div class="why w14 r" style="--d:39.0s"><span>Point</span>IPA の<b class="o">「非機能要求グレード」</b>の6つの大項目。④移行性と⑥システム環境は忘れられがち。</div>
+  </section>
+
+  <!-- 11 引っかけ -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE S4 T7 ｜ Step 3 最頻出の取り違え</div>
+    <h1 class="r h1s" style="--d:.3s">引っかけ：可用性か、運用・保守性か</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="稼働率99.9パーセントは可用性、復旧手順書の整備は運用・保守性、10年分のデータを停止3日間で移すは移行性"><defs><marker id="a11s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a11o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a11g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a11p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a11r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="ap" style="--a:0.80s"><text x="0.0" y="24.0" font-size="22" font-weight="700" style="fill:#9fb0c6">要件の文</text><text x="470.0" y="24.0" font-size="22" font-weight="700" style="fill:#9fb0c6">手がかり</text><text x="882.0" y="24.0" font-size="22" font-weight="700" style="fill:#9fb0c6">分類</text></g><g class="pop" style="--a:1.40s"><rect x="0.0" y="40.0" width="400.0" height="88.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="20.0" y="93.0" font-size="25" font-weight="700">「稼働率99.9%」</text></g><g class="ap" style="--a:3.20s"><path class="draw" style="--a:3.20s;animation-duration:0.40s" pathLength="1" d="M406,84 H456" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a11s)"/></g><g class="ap" style="--a:3.60s"><text x="470.0" y="77.0" font-size="24" font-weight="700" style="fill:#8ee6bf">止まらない度合いを</text><text x="470.0" y="111.0" font-size="24" font-weight="700" style="fill:#8ee6bf">数値で示している</text></g><g class="ap" style="--a:1.00s"><rect x="872.0" y="40.0" width="280.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:5.40s"><path class="draw" style="--a:5.40s;animation-duration:0.40s" pathLength="1" d="M770,84 H862" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a11g)"/></g><g class="ap" style="--a:5.95s"><g class="ff" style="--a:6.00s;--dx:-872.0px;--dy:0.0px"><rect x="872.0" y="40.0" width="280.0" height="88.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="4"/><text x="1012.0" y="96.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">可用性</text></g></g><g class="pop" style="--a:9.40s"><rect x="0.0" y="142.0" width="400.0" height="88.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="20.0" y="180.0" font-size="25" font-weight="700">「障害発生時の</text><text x="20.0" y="214.0" font-size="25" font-weight="700">　復旧手順書を整備」</text></g><g class="ap" style="--a:11.20s"><path class="draw" style="--a:11.20s;animation-duration:0.40s" pathLength="1" d="M406,186 H456" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a11s)"/></g><g class="ap" style="--a:11.60s"><text x="470.0" y="179.0" font-size="24" font-weight="700" style="fill:#ffb84d">求めているのは</text><text x="470.0" y="213.0" font-size="24" font-weight="700" style="fill:#ffb84d">「手順書の整備」</text></g><g class="ap" style="--a:1.00s"><rect x="872.0" y="142.0" width="280.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:13.40s"><path class="draw" style="--a:13.40s;animation-duration:0.40s" pathLength="1" d="M770,186 H862" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#a11o)"/></g><g class="ap" style="--a:13.95s"><g class="ff" style="--a:14.00s;--dx:-872.0px;--dy:0.0px"><rect x="872.0" y="142.0" width="280.0" height="88.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="4"/><text x="1012.0" y="198.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ffb84d">運用・保守性</text></g></g><g class="pop" style="--a:17.40s"><rect x="0.0" y="244.0" width="400.0" height="88.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="20.0" y="282.0" font-size="25" font-weight="700">「10年分のデータを</text><text x="20.0" y="316.0" font-size="25" font-weight="700">　停止3日間で移す」</text></g><g class="ap" style="--a:19.20s"><path class="draw" style="--a:19.20s;animation-duration:0.40s" pathLength="1" d="M406,288 H456" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a11s)"/></g><g class="ap" style="--a:19.60s"><text x="470.0" y="281.0" font-size="24" font-weight="700" style="fill:#cdb0ff">旧システムからの</text><text x="470.0" y="315.0" font-size="24" font-weight="700" style="fill:#cdb0ff">データの乗り換え</text></g><g class="ap" style="--a:1.00s"><rect x="872.0" y="244.0" width="280.0" height="88.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:21.40s"><path class="draw" style="--a:21.40s;animation-duration:0.40s" pathLength="1" d="M770,288 H862" fill="none" stroke="#b78cff" stroke-width="5" marker-end="url(#a11p)"/></g><g class="ap" style="--a:21.95s"><g class="ff" style="--a:22.00s;--dx:-872.0px;--dy:0.0px"><rect x="872.0" y="244.0" width="280.0" height="88.0" rx="12" fill="#2a2745" stroke="#b78cff" stroke-width="4"/><text x="1012.0" y="300.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">移行性</text></g></g></svg><div class="why w14 r" style="--d:26.5s"><span>Point</span>「障害発生時」に釣られない。<b class="o">稼働率や停止時間の数値が無ければ、可用性ではない</b>。</div>
+  </section>
+
+  <!-- 12 プロセス -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE S4 T7 ｜ Step 4 誰に聞き、誰と合意するか</div>
+    <h1 class="r h1s" style="--d:.3s">要件定義プロセス</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="利害関係者の識別、要求の抽出、整理と矛盾の解消、合意の形成、文書化の5段階"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="208.0" height="126.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="104.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">①</text><text x="104.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">利害関係者を</text><text x="104.0" y="107.0" font-size="24" font-weight="700" text-anchor="middle">識別する</text></g><g class="pop" style="--a:5.40s"><rect x="236.0" y="0.0" width="208.0" height="126.0" rx="12" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="340.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">②</text><text x="340.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">要求を</text><text x="340.0" y="107.0" font-size="24" font-weight="700" text-anchor="middle">抽出する</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:0.30s" pathLength="1" d="M209,63 H233" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a12s)"/></g><g class="pop" style="--a:9.80s"><rect x="472.0" y="0.0" width="208.0" height="126.0" rx="12" fill="#3a1f27" stroke="#ff8a8a" stroke-width="3"/><text x="576.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">③</text><text x="576.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">整理し、</text><text x="576.0" y="107.0" font-size="24" font-weight="700" text-anchor="middle">矛盾を解消</text></g><g class="ap" style="--a:9.40s"><path class="draw" style="--a:9.40s;animation-duration:0.30s" pathLength="1" d="M445,63 H469" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a12s)"/></g><g class="pop" style="--a:19.20s"><rect x="708.0" y="0.0" width="208.0" height="126.0" rx="12" fill="#16302f" stroke="#8ee6bf" stroke-width="3"/><text x="812.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">④</text><text x="812.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">合意を</text><text x="812.0" y="107.0" font-size="24" font-weight="700" text-anchor="middle">形成する</text></g><g class="ap" style="--a:18.80s"><path class="draw" style="--a:18.80s;animation-duration:0.30s" pathLength="1" d="M681,63 H705" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a12s)"/></g><g class="pop" style="--a:23.60s"><rect x="944.0" y="0.0" width="208.0" height="126.0" rx="12" fill="#2a2745" stroke="#cdb0ff" stroke-width="3"/><text x="1048.0" y="38.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">⑤</text><text x="1048.0" y="74.0" font-size="24" font-weight="700" text-anchor="middle">要件として</text><text x="1048.0" y="107.0" font-size="24" font-weight="700" text-anchor="middle">文書化する</text></g><g class="ap" style="--a:23.20s"><path class="draw" style="--a:23.20s;animation-duration:0.30s" pathLength="1" d="M917,63 H941" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a12s)"/></g><g class="ap" style="--a:11.00s"><rect x="324.0" y="156.0" width="504.0" height="186.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><path d="M560,156 L576,130 L592,156 z" fill="#ff5d5d"/></g><g class="ap" style="--a:11.60s"><g transform="translate(390,214) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#7dbcff" stroke-width="3"/></g><text x="390.0" y="262.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">営業</text><text x="432.0" y="196.0" font-size="23" font-weight="700">入力項目を</text><text x="432.0" y="227.0" font-size="23" font-weight="700">減らしたい</text></g><g class="ap" style="--a:12.80s"><g transform="translate(762,214) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#ffb84d" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#ffb84d" stroke-width="3"/></g><text x="762.0" y="262.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">経理</text><text x="596.0" y="196.0" font-size="23" font-weight="700">入力項目を</text><text x="596.0" y="227.0" font-size="23" font-weight="700">増やしたい</text></g><g class="pop" style="--a:14.60s"><rect x="360.0" y="280.0" width="432.0" height="48.0" rx="24" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="576.0" y="312.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">調整する</text></g><g class="ap" style="--a:3.00s"><rect x="0.0" y="156.0" width="304.0" height="186.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><path d="M88,156 L104,130 L120,156 z" fill="#ffb84d"/><text x="18.0" y="190.0" font-size="22" font-weight="700" style="fill:#ffb84d">利害関係者の例</text><text x="18.0" y="226.0" font-size="23" font-weight="700">利用部門、経営層、</text><text x="18.0" y="259.0" font-size="23" font-weight="700">システム部門、</text><text x="18.0" y="292.0" font-size="23" font-weight="700">運用担当など</text></g><g class="pop" style="--a:25.00s"><rect x="848.0" y="156.0" width="304.0" height="186.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><circle cx="876" cy="188" r="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M869.5,181.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="900.0" y="196.0" font-size="23" font-weight="700" style="fill:#ff8a8a">運用担当者を呼ばずに</text><text x="866.0" y="232.0" font-size="23" font-weight="700">要件定義を終えると、</text><text x="866.0" y="265.0" font-size="23" font-weight="700">運用できないシステム</text><text x="866.0" y="298.0" font-size="23" font-weight="700">ができあがる</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>試験の鉄則</span>合意形成の対象は<b class="o">利害関係者すべて</b>。「利用部門だけ」「開発者だけ」とする選択肢は誤り。</div>
+  </section>
+
+  <!-- 13 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ ストラテジ系 S4</div>
+    <h1 class="r" style="--d:.3s;font-size:60px;white-space:nowrap">T8 システムの活用促進と評価</h1>
+    <p class="r" style="--d:.9s">使わせる・使える状態にする・良し悪しを測る</p>
+    <div class="dv r" style="--d:1.6s"><div>T6 IT 投資の評価</div><div>T7 要件定義</div><div class="on">T8 活用促進と評価</div></div>
+  </section>
+
+  <!-- 14 導入だけでは -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE S4 T8 ｜ Step 1 導入した後に固有の領域がある</div>
+    <h1 class="r h1s" style="--d:.3s">導入しただけでは効果ゼロ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="誰も開かない、誰も見ない、端末を持っていない人がいる、差が開くの4つの失敗"><g class="pop" style="--a:1.20s"><rect x="0.0" y="0.0" width="564.0" height="128.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><rect x="28" y="28" width="84" height="56" rx="6" fill="#0b121c" stroke="#9fb0c6" stroke-width="3.5"/><path d="M56,98 h28 M70,86 v12" stroke="#9fb0c6" stroke-width="4" stroke-linecap="round"/><text x="70.0" y="68.0" font-size="36" font-weight="700" text-anchor="middle" style="fill:#ffb84d">?</text><text x="140.0" y="36.0" font-size="23" font-weight="700">高機能な分析基盤を入れたが、</text><text x="140.0" y="67.0" font-size="23" font-weight="700">使い方が分からない</text></g><g class="ap" style="--a:2.60s"><text x="140.0" y="108.0" font-size="27" font-weight="700" style="fill:#ff8a8a">→ 誰も開かない</text></g><g class="pop" style="--a:5.20s"><rect x="588.0" y="0.0" width="564.0" height="128.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><path d="M620,84 v14 a38,11 0 0 0 76,0 v-14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><ellipse cx="658" cy="84" rx="38" ry="11" fill="#1f4470" stroke="#7dbcff" stroke-width="3"/><path d="M620,62 v14 a38,11 0 0 0 76,0 v-14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><ellipse cx="658" cy="62" rx="38" ry="11" fill="#1f4470" stroke="#7dbcff" stroke-width="3"/><path d="M620,40 v14 a38,11 0 0 0 76,0 v-14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><ellipse cx="658" cy="40" rx="38" ry="11" fill="#1f4470" stroke="#7dbcff" stroke-width="3"/><text x="728.0" y="36.0" font-size="23" font-weight="700">データは溜まっているが、</text><text x="728.0" y="67.0" font-size="23" font-weight="700">集計に手間がかかる</text></g><g class="ap" style="--a:6.60s"><text x="728.0" y="108.0" font-size="27" font-weight="700" style="fill:#ff8a8a">→ 誰も見ない</text></g><g class="pop" style="--a:9.20s"><rect x="0.0" y="142.0" width="564.0" height="128.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><g transform="translate(46,222) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/></g><g transform="translate(100,202) scale(0.72)"><rect x="-22" y="-38" width="44" height="76" rx="8" fill="#0b121c" stroke="#9fb0c6" stroke-width="3.5"/><path d="M-6,31 h12" stroke="#9fb0c6" stroke-width="3" stroke-linecap="round"/></g><path d="M83,180 l34,44" stroke="#ff5d5d" stroke-width="6" stroke-linecap="round"/><text x="140.0" y="178.0" font-size="23" font-weight="700">スマートフォンで使える</text><text x="140.0" y="209.0" font-size="23" font-weight="700">仕組みにした</text></g><g class="ap" style="--a:10.60s"><text x="140.0" y="250.0" font-size="27" font-weight="700" style="fill:#ff8a8a">→ 端末を持っていない人がいる</text></g><g class="pop" style="--a:13.20s"><rect x="588.0" y="142.0" width="564.0" height="128.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><path d="M634,240 v-52 M634,240 v-18" stroke-width="24" stroke="#3ecf8e"/><path d="M682,240 v-18" stroke-width="24" stroke="#ff5d5d"/><path d="M682,216 v-28 m-7,8 l7,-8 l7,8 m-14,12 l7,8 l7,-8" stroke="#fff" stroke-width="4" fill="none"/><text x="728.0" y="178.0" font-size="23" font-weight="700">「使いこなせる人」と</text><text x="728.0" y="209.0" font-size="23" font-weight="700">「そうでない人」がいる</text></g><g class="ap" style="--a:14.60s"><text x="728.0" y="250.0" font-size="27" font-weight="700" style="fill:#ff8a8a">→ 業務の差が開く</text></g><g class="pop" style="--a:18.00s"><rect x="0.0" y="288.0" width="1152.0" height="58.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><text x="576.0" y="327.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#fff">使われなければ、投資額はそのまま損失になる</text></g></svg><div class="why w14 r ln1" style="--d:21.0s"><span>ここがポイント</span>効果が出るのは、<b class="o">現場が実際に使い、データが判断に使われてから</b>。</div>
+  </section>
+
+  <!-- 15 BIとDWH -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE S4 T8 ｜ Step 2 溜まったデータを判断に変える</div>
+    <h1 class="r h1s" style="--d:.3s">BI と データウェアハウス</h1>
+    <svg id="g15" class="iso r" style="--d:.5s;height:358px" xmlns="http://www.w3.org/2000/svg" aria-label="受注、在庫、会計の業務システムのデータがデータウェアハウスに溜まり、BIツールで集計・可視化され、経営判断に使われる"></svg><div class="why w14 r" style="--d:34.0s"><span>試験の鉄則</span>BI の鍵は<b class="o">「集計」「可視化」「多角的」「意思決定」</b>。「溜める」だけならデータウェアハウス。</div>
+  </section>
+
+  <!-- 16 3つのV -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE S4 T8 ｜ Step 2 ビッグデータの3つの V</div>
+    <h1 class="r h1s" style="--d:.3s">ビッグデータと データサイエンティスト</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="Volume量、Variety多様性、Velocity速度の3枚のカード。下にデータサイエンティストの3つの力"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="164.0" rx="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><text x="22.0" y="56.0" font-size="40" font-weight="700"><tspan style="fill:#7dbcff">V</tspan><tspan>olume</tspan></text><text x="346.0" y="54.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#7dbcff">量</text><text x="22.0" y="104.0" font-size="24" font-weight="700">従来のデータベースでは</text><text x="22.0" y="138.0" font-size="24" font-weight="700">扱いきれない大量のデータ</text></g><g class="pop" style="--a:5.40s"><rect x="392.0" y="0.0" width="368.0" height="164.0" rx="14" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="414.0" y="56.0" font-size="40" font-weight="700"><tspan style="fill:#ffb84d">V</tspan><tspan>ariety</tspan></text><text x="738.0" y="54.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#ffb84d">多様性</text><text x="414.0" y="104.0" font-size="24" font-weight="700">画像・音声・文章・ログなど</text><text x="414.0" y="138.0" font-size="24" font-weight="700">非構造化データを含む</text></g><g class="pop" style="--a:9.80s"><rect x="784.0" y="0.0" width="368.0" height="164.0" rx="14" fill="#16302f" stroke="#8ee6bf" stroke-width="3"/><text x="806.0" y="56.0" font-size="40" font-weight="700"><tspan style="fill:#8ee6bf">V</tspan><tspan>elocity</tspan></text><text x="1130.0" y="54.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#8ee6bf">速度</text><text x="806.0" y="104.0" font-size="24" font-weight="700">次々と発生するデータを</text><text x="806.0" y="138.0" font-size="24" font-weight="700">素早く処理する</text></g><g class="ap" style="--a:15s"><rect class="glw" style="--a:15.4s" x="387" y="-5" width="378" height="174" rx="18" fill="none" stroke="#fff" stroke-width="4"/></g><g class="ap" style="--a:18.00s"><text x="0.0" y="206.0" font-size="24" font-weight="700" style="fill:#ffb84d">データサイエンティストに求められる3つの力</text></g><g class="pop" style="--a:19.00s"><rect x="0.0" y="222.0" width="368.0" height="126.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="20.0" y="258.0" font-size="26" font-weight="700" style="fill:#ffb84d">ビジネス力</text><text x="20.0" y="293.0" font-size="22" font-weight="700">課題を見つけ、分析結果を</text><text x="20.0" y="324.0" font-size="22" font-weight="700">意思決定につなげる</text></g><g class="pop" style="--a:22.60s"><rect x="392.0" y="222.0" width="368.0" height="126.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="412.0" y="258.0" font-size="26" font-weight="700" style="fill:#7dbcff">データサイエンス力</text><text x="412.0" y="293.0" font-size="22" font-weight="700">統計・機械学習でデータから</text><text x="412.0" y="324.0" font-size="22" font-weight="700">意味を取り出す</text></g><g class="pop" style="--a:26.20s"><rect x="784.0" y="222.0" width="368.0" height="126.0" rx="14" fill="#131d2b" stroke="#8ee6bf" stroke-width="2.5"/><text x="804.0" y="258.0" font-size="26" font-weight="700" style="fill:#8ee6bf">データエンジニアリング力</text><text x="804.0" y="293.0" font-size="22" font-weight="700">大量のデータを集め、</text><text x="804.0" y="324.0" font-size="22" font-weight="700">処理できる形に整える</text></g></svg><div class="why w14 r" style="--d:31.0s"><span>Point</span>「ビッグデータ＝大量のデータ」だけでは落とす。<b class="o">非構造化データを含む Variety（多様性）</b>が本質。</div>
+  </section>
+
+  <!-- 17 デジタルディバイド -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE S4 T8 ｜ Step 3 使える人と使えない人の差</div>
+    <h1 class="r h1s" style="--d:.3s">デジタルディバイド（情報格差）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="情報通信技術を利用できる人と利用できない人の間に溝がある。要因と結果。アクセシビリティの確保が橋になる"><g class="ap" style="--a:0.60s"><rect x="0.0" y="104.0" width="430.0" height="40.0" rx="6" fill="#1f5a48" stroke="#3ecf8e" stroke-width="2.5"/><rect x="722.0" y="104.0" width="430.0" height="40.0" rx="6" fill="#5a2a33" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:1.20s"><g transform="translate(70,84) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#8ee6bf" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#8ee6bf" stroke-width="3"/></g><g transform="translate(112,66) scale(0.62)"><rect x="-22" y="-38" width="44" height="76" rx="8" fill="#0b121c" stroke="#8ee6bf" stroke-width="3.5"/><rect x="-13" y="-26" width="26" height="26" rx="6" fill="#ffb84d"/><path d="M-6,-13 l4,5 l8,-10" fill="none" stroke="#101a28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-6,31 h12" stroke="#8ee6bf" stroke-width="3" stroke-linecap="round"/></g><g transform="translate(210,84) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#8ee6bf" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#8ee6bf" stroke-width="3"/></g><g transform="translate(252,66) scale(0.62)"><rect x="-22" y="-38" width="44" height="76" rx="8" fill="#0b121c" stroke="#8ee6bf" stroke-width="3.5"/><rect x="-13" y="-26" width="26" height="26" rx="6" fill="#ffb84d"/><path d="M-6,-13 l4,5 l8,-10" fill="none" stroke="#101a28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-6,31 h12" stroke="#8ee6bf" stroke-width="3" stroke-linecap="round"/></g><g transform="translate(350,84) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#8ee6bf" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#8ee6bf" stroke-width="3"/></g><g transform="translate(392,66) scale(0.62)"><rect x="-22" y="-38" width="44" height="76" rx="8" fill="#0b121c" stroke="#8ee6bf" stroke-width="3.5"/><rect x="-13" y="-26" width="26" height="26" rx="6" fill="#ffb84d"/><path d="M-6,-13 l4,5 l8,-10" fill="none" stroke="#101a28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-6,31 h12" stroke="#8ee6bf" stroke-width="3" stroke-linecap="round"/></g></g><g class="ap" style="--a:1.80s"><g transform="translate(800,84) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/></g><g transform="translate(938,84) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/></g><g transform="translate(1076,84) scale(1)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#9fb0c6" stroke-width="3"/></g></g><g class="ap" style="--a:1.20s"><text x="215.0" y="132.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#fff">利用できる人</text></g><g class="ap" style="--a:1.80s"><text x="937.0" y="132.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#fff">利用できない人</text></g><g class="ap" style="--a:3.20s"><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.60s" pathLength="1" d="M576,24 M446,24 H706" fill="none" stroke="#ff5d5d" stroke-width="4"/></g><text x="576.0" y="58.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">機会や待遇の格差</text></g><g class="ap" style="--a:6.00s"><rect x="0.0" y="160.0" width="562.0" height="186.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="20.0" y="192.0" font-size="23" font-weight="700" style="fill:#ffb84d">格差が生まれる要因</text></g><g class="ap" style="--a:6.80s"><text x="20.0" y="226.0" font-size="23" font-weight="700"><tspan style="fill:#7dbcff">地理的</tspan></text></g><g class="ap" style="--a:6.80s"><text x="170.0" y="226.0" font-size="23" font-weight="700">通信環境がない</text></g><g class="ap" style="--a:8.10s"><text x="20.0" y="260.0" font-size="23" font-weight="700"><tspan style="fill:#7dbcff">経済的</tspan></text></g><g class="ap" style="--a:8.10s"><text x="170.0" y="260.0" font-size="23" font-weight="700">端末・通信費が負担</text></g><g class="ap" style="--a:9.40s"><text x="20.0" y="294.0" font-size="23" font-weight="700"><tspan style="fill:#7dbcff">身体的</tspan></text></g><g class="ap" style="--a:9.40s"><text x="170.0" y="294.0" font-size="23" font-weight="700">視覚・聴覚・操作</text></g><g class="ap" style="--a:10.70s"><text x="20.0" y="328.0" font-size="23" font-weight="700"><tspan style="fill:#7dbcff">年齢・知識</tspan></text></g><g class="ap" style="--a:10.70s"><text x="170.0" y="328.0" font-size="23" font-weight="700">学ぶ機会がない</text></g><g class="ap" style="--a:13.00s"><rect x="590.0" y="160.0" width="562.0" height="186.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="610.0" y="192.0" font-size="23" font-weight="700" style="fill:#ff8a8a">結果として起きること</text></g><g class="ap" style="--a:13.80s"><text x="610.0" y="232.0" font-size="23" font-weight="700">行政手続がオンライン限定</text></g><g class="ap" style="--a:14.30s"><text x="906.0" y="232.0" font-size="23" font-weight="700" style="fill:#ff8a8a">→ 手続できない</text></g><g class="ap" style="--a:15.40s"><text x="610.0" y="274.0" font-size="23" font-weight="700">求人が Web 応募のみ</text></g><g class="ap" style="--a:15.90s"><text x="906.0" y="274.0" font-size="23" font-weight="700" style="fill:#ff8a8a">→ 応募できない</text></g><g class="ap" style="--a:17.00s"><text x="610.0" y="316.0" font-size="23" font-weight="700">割引がアプリ会員限定</text></g><g class="ap" style="--a:17.50s"><text x="906.0" y="316.0" font-size="23" font-weight="700" style="fill:#ff8a8a">→ 高く買う</text></g><g class="ap" style="--a:21.40s"><g class="ff" style="--a:21.6s;--dx:0px;--dy:-60px"><rect x="424.0" y="96.0" width="304.0" height="56.0" rx="8" fill="#2b2211" stroke="#ffb84d" stroke-width="4"/><text x="576.0" y="133.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">アクセシビリティの確保</text></g></g></svg><div class="why w14 r" style="--d:26.0s"><span>Point</span>対策は<b class="o">アクセシビリティの確保（情報バリアフリー）</b>。文字の拡大、音声読み上げ、色だけに頼らない表示。</div>
+  </section>
+
+  <!-- 18 BYOD -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE S4 T8 ｜ Step 4 利用形態を広げる</div>
+    <h1 class="r h1s" style="--d:.3s">BYOD（私物端末の業務利用）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 350" height="350" xmlns="http://www.w3.org/2000/svg" aria-label="個人のスマートフォンが業務アプリを入れて会社に入る。BYODと会社貸与端末の比較表。対策はMDMとVDI"><g class="ap" style="--a:0.60s"><path d="M150,248 V28 h170 V248 z" fill="#172233" stroke="#9fb0c6" stroke-width="3"/><text x="235.0" y="62.0" font-size="25" font-weight="700" text-anchor="middle">会社</text><path d="M140,248 H330" stroke="#9fb0c6" stroke-width="5"/></g><g class="ap" style="--a:1.00s"><g transform="translate(62,170) scale(1.25)"><circle cx="0" cy="-34" r="14" fill="#17304d" stroke="#7dbcff" stroke-width="3"/><path d="M-26,18 a26,32 0 0 1 52,0 z" fill="#17304d" stroke="#7dbcff" stroke-width="3"/></g><text x="62.0" y="222.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">従業員</text><text x="62.0" y="250.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">個人の端末</text></g><g class="ap" style="--a:1.80s"><path d="M96,130 H176" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-dasharray="7 6"/></g><g class="ap" style="--a:1.40s"><g class="ff" style="--a:2.60s;--dx:-150.0px;--dy:0.0px"><g transform="translate(235,146) scale(1.6)"><rect x="-22" y="-38" width="44" height="76" rx="8" fill="#0b121c" stroke="#7dbcff" stroke-width="3.5"/><rect x="-13" y="-26" width="26" height="26" rx="6" fill="#ffb84d"/><path d="M-6,-13 l4,5 l8,-10" fill="none" stroke="#101a28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-6,31 h12" stroke="#7dbcff" stroke-width="3" stroke-linecap="round"/></g></g></g><g class="pop" style="--a:5.00s"><rect x="170.0" y="212.0" width="130.0" height="32.0" rx="16" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="235.0" y="235.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">業務アプリ</text></g><g class="ap" style="--a:6.60s"><rect x="360" y="0" width="792" height="42" fill="#26354b"/><text x="376.0" y="29.6" font-size="24" font-weight="700" style="fill:#9fb0c6"></text><text x="488.0" y="29.6" font-size="24" font-weight="700" style="fill:#ffb84d">BYOD</text><text x="858.0" y="29.6" font-size="24" font-weight="700" style="fill:#7dbcff">会社貸与端末</text></g><g class="ap" style="--a:10.00s"><rect x="360" y="42" width="792" height="44" fill="#172233"/><path d="M360,42 h792" stroke="#2c3d55" stroke-width="2"/><text x="376.0" y="71.9" font-size="22" font-weight="700" style="fill:#9fb0c6">所有者</text><text x="488.0" y="71.9" font-size="22" font-weight="700" style="fill:#ffb84d">従業員個人</text><text x="858.0" y="71.9" font-size="22" font-weight="700">会社</text></g><g class="ap" style="--a:13.40s"><rect x="360" y="86" width="792" height="64" fill="#131d2b"/><path d="M360,86 h792" stroke="#2c3d55" stroke-width="2"/><text x="376.0" y="125.9" font-size="22" font-weight="700" style="fill:#9fb0c6">利点</text><text x="488.0" y="111.4" font-size="22" font-weight="700">端末購入費が不要、</text><text x="488.0" y="140.4" font-size="22" font-weight="700">使い慣れている</text><text x="858.0" y="111.4" font-size="22" font-weight="700">会社が中身を完全に</text><text x="858.0" y="140.4" font-size="22" font-weight="700">管理できる</text></g><g class="ap" style="--a:16.80s"><rect x="360" y="150" width="792" height="98" fill="#172233"/><path d="M360,150 h792" stroke="#2c3d55" stroke-width="2"/><text x="376.0" y="206.9" font-size="22" font-weight="700" style="fill:#9fb0c6">リスク</text><text x="488.0" y="177.9" font-size="22" font-weight="700">紛失・盗難時の情報漏えい、</text><text x="488.0" y="206.9" font-size="22" font-weight="700">私用アプリ経由の感染、</text><text x="488.0" y="236.0" font-size="22" font-weight="700">退職時にデータを消せるか不明</text><text x="858.0" y="206.9" font-size="22" font-weight="700">導入コストがかかる</text></g><rect x="360" y="0" width="792" height="248" rx="4" fill="none" stroke="#4a607f" stroke-width="2"/><g class="ap" style="--a:22.00s"><text x="0.0" y="300.0" font-size="23" font-weight="700" style="fill:#8ee6bf">導入時の</text></g><g class="ap" style="--a:22.00s"><text x="0.0" y="331.0" font-size="23" font-weight="700" style="fill:#8ee6bf">対策</text></g><g class="pop" style="--a:23.00s"><rect x="112.0" y="268.0" width="514.0" height="80.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="132.0" y="320.0" font-size="34" font-weight="700" style="fill:#8ee6bf">MDM</text><text x="236.0" y="300.0" font-size="23" font-weight="700">モバイルデバイス管理：</text><text x="236.0" y="332.0" font-size="23" font-weight="700">遠隔ロック・遠隔データ消去</text></g><g class="pop" style="--a:26.60s"><rect x="638.0" y="268.0" width="514.0" height="80.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="658.0" y="320.0" font-size="34" font-weight="700" style="fill:#8ee6bf">VDI</text><text x="762.0" y="300.0" font-size="23" font-weight="700">仮想デスクトップ基盤：</text><text x="762.0" y="332.0" font-size="23" font-weight="700">データはサーバ側、端末に残さない</text></g></svg><div class="why w14 r" style="--d:32.0s"><span>試験の鉄則</span>分かれ目は<b class="o">持ち主が個人か会社か</b>。会社支給の端末を私的にも使ってよい制度は BYOD ではない。</div>
+  </section>
+
+  <!-- 19 重み付け -->
+  <section class="slide" data-dur="56">
+    <div class="kicker r">FE S4 T8 ｜ Step 5 複数の候補から選ぶ物差し</div>
+    <h1 class="r h1s" style="--d:.3s">重み付け総合評価法</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="機能の重み5、コストの重み3、保守の重み2。提案アからエの重み付き合計は35、38、36、35で、イが最大"><g class="ap" style="--a:1.00s"><rect x="0" y="0" width="540" height="56" fill="#26354b"/><text x="16.0" y="35.9" font-size="22" font-weight="700" style="fill:#9fb0c6">項目</text><text x="146.0" y="35.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">重み</text><text x="232.0" y="35.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#dbe6f3">提案ア</text><text x="320.0" y="35.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#dbe6f3">提案イ</text><text x="408.0" y="35.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#dbe6f3">提案ウ</text><text x="496.0" y="35.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#dbe6f3">提案エ</text></g><g class="ap" style="--a:2.60s"><rect x="0" y="56" width="540" height="66" fill="#172233"/><path d="M0,56 h540" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="97.6" font-size="24" font-weight="700" style="fill:#9fb0c6">機能</text><text x="146.0" y="97.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">5</text><text x="232.0" y="97.6" font-size="24" font-weight="700" text-anchor="middle">2</text><text x="320.0" y="97.6" font-size="24" font-weight="700" text-anchor="middle">4</text><text x="408.0" y="97.6" font-size="24" font-weight="700" text-anchor="middle">5</text><text x="496.0" y="97.6" font-size="24" font-weight="700" text-anchor="middle">3</text></g><g class="ap" style="--a:4.20s"><rect x="0" y="122" width="540" height="66" fill="#131d2b"/><path d="M0,122 h540" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="163.6" font-size="24" font-weight="700" style="fill:#9fb0c6">コスト</text><text x="146.0" y="163.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">3</text><text x="232.0" y="163.6" font-size="24" font-weight="700" text-anchor="middle">5</text><text x="320.0" y="163.6" font-size="24" font-weight="700" text-anchor="middle">4</text><text x="408.0" y="163.6" font-size="24" font-weight="700" text-anchor="middle">1</text><text x="496.0" y="163.6" font-size="24" font-weight="700" text-anchor="middle">4</text></g><g class="ap" style="--a:5.80s"><rect x="0" y="188" width="540" height="66" fill="#172233"/><path d="M0,188 h540" stroke="#2c3d55" stroke-width="2"/><text x="16.0" y="229.6" font-size="24" font-weight="700" style="fill:#9fb0c6">保守</text><text x="146.0" y="229.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">2</text><text x="232.0" y="229.6" font-size="24" font-weight="700" text-anchor="middle">5</text><text x="320.0" y="229.6" font-size="24" font-weight="700" text-anchor="middle">3</text><text x="408.0" y="229.6" font-size="24" font-weight="700" text-anchor="middle">4</text><text x="496.0" y="229.6" font-size="24" font-weight="700" text-anchor="middle">4</text></g><rect x="0" y="0" width="540" height="254" rx="4" fill="none" stroke="#4a607f" stroke-width="2"/><g class="ap" style="--a:8.00s"><rect x="0.0" y="264.0" width="540.0" height="72.0" rx="8" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/><text x="94.0" y="309.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">重み付き合計</text></g><g class="ap" style="--a:0.80s"><rect class="cpb" x="566" y="0" width="586" height="336" rx="12"/><path class="cph" d="M567,39 v-27 a11,11 0 0 1 11,-11 h562 a11,11 0 0 1 11,11 v27 z"/><text x="584.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算：評価点 × 重み の合計</text><text x="1136.0" y="27.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:44.00s"><rect x="570.0" y="113.0" width="578.0" height="74.0" rx="8" fill="#16302f" stroke="#3ecf8e" stroke-width="4"/><rect x="280.0" y="4.0" width="80.0" height="328.0" rx="10" fill="none" stroke="#3ecf8e" stroke-width="5"/></g><rect class="cur" style="--a:9.00s;--z:17.20s" x="574" y="42" width="570" height="70" rx="8"/><rect class="use" style="--a:9.00s;--z:17.20s" x="192.0" y="60.0" width="80.0" height="200.0" rx="7"/><g class="ap" style="--a:9.00s"><text x="588.0" y="87.0" font-size="30" font-weight="700" style="fill:#7dbcff">ア</text></g><g class="ap" style="--a:9.60s"><text x="634.0" y="71.0" font-size="24" font-weight="700"><tspan>2×5 ＋ 5×3 ＋ 5×2</tspan></text></g><g class="ap" style="--a:11.80s"><text x="634.0" y="103.0" font-size="24" font-weight="700">＝ 10 ＋ 15 ＋ 10</text></g><g class="ap" style="--a:13.80s"><text x="888.0" y="103.0" font-size="24" font-weight="700">＝</text></g><g class="ap" style="--a:13.80s"><text x="922.0" y="104.0" font-size="32" font-weight="700" style="fill:#8ee6bf">35</text></g><g class="ap" style="--a:14.40s"><text x="232.0" y="311.0" font-size="32" font-weight="700" text-anchor="middle">35</text></g><rect class="cur" style="--a:17.40s;--z:25.60s" x="574" y="115" width="570" height="70" rx="8"/><rect class="use" style="--a:17.40s;--z:25.60s" x="280.0" y="60.0" width="80.0" height="200.0" rx="7"/><g class="ap" style="--a:17.40s"><text x="588.0" y="160.0" font-size="30" font-weight="700" style="fill:#7dbcff">イ</text></g><g class="ap" style="--a:18.00s"><text x="634.0" y="144.0" font-size="24" font-weight="700"><tspan>4×5 ＋ 4×3 ＋ 3×2</tspan></text></g><g class="ap" style="--a:20.20s"><text x="634.0" y="176.0" font-size="24" font-weight="700">＝ 20 ＋ 12 ＋ 6</text></g><g class="ap" style="--a:22.20s"><text x="888.0" y="176.0" font-size="24" font-weight="700">＝</text></g><g class="ap" style="--a:22.20s"><text x="922.0" y="177.0" font-size="32" font-weight="700" style="fill:#8ee6bf">38</text></g><g class="ap" style="--a:22.80s"><text x="320.0" y="311.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">38</text></g><rect class="cur" style="--a:25.80s;--z:34.00s" x="574" y="188" width="570" height="70" rx="8"/><rect class="use" style="--a:25.80s;--z:34.00s" x="368.0" y="60.0" width="80.0" height="200.0" rx="7"/><g class="ap" style="--a:25.80s"><text x="588.0" y="233.0" font-size="30" font-weight="700" style="fill:#7dbcff">ウ</text></g><g class="ap" style="--a:26.40s"><text x="634.0" y="217.0" font-size="24" font-weight="700"><tspan>5×5 ＋ 1×3 ＋ 4×2</tspan></text></g><g class="ap" style="--a:28.60s"><text x="634.0" y="249.0" font-size="24" font-weight="700">＝ 25 ＋ 3 ＋ 8</text></g><g class="ap" style="--a:30.60s"><text x="888.0" y="249.0" font-size="24" font-weight="700">＝</text></g><g class="ap" style="--a:30.60s"><text x="922.0" y="250.0" font-size="32" font-weight="700" style="fill:#8ee6bf">36</text></g><g class="ap" style="--a:31.20s"><text x="408.0" y="311.0" font-size="32" font-weight="700" text-anchor="middle">36</text></g><rect class="cur" style="--a:34.20s;--z:42.40s" x="574" y="261" width="570" height="70" rx="8"/><rect class="use" style="--a:34.20s;--z:42.40s" x="456.0" y="60.0" width="80.0" height="200.0" rx="7"/><g class="ap" style="--a:34.20s"><text x="588.0" y="306.0" font-size="30" font-weight="700" style="fill:#7dbcff">エ</text></g><g class="ap" style="--a:34.80s"><text x="634.0" y="290.0" font-size="24" font-weight="700"><tspan>3×5 ＋ 4×3 ＋ 4×2</tspan></text></g><g class="ap" style="--a:37.00s"><text x="634.0" y="322.0" font-size="24" font-weight="700">＝ 15 ＋ 12 ＋ 8</text></g><g class="ap" style="--a:39.00s"><text x="888.0" y="322.0" font-size="24" font-weight="700">＝</text></g><g class="ap" style="--a:39.00s"><text x="922.0" y="323.0" font-size="32" font-weight="700" style="fill:#8ee6bf">35</text></g><g class="ap" style="--a:39.60s"><text x="496.0" y="311.0" font-size="32" font-weight="700" text-anchor="middle">35</text></g><g class="pop" style="--a:44.60s"><rect x="1007.8" y="129.0" width="116.4" height="42.0" rx="21" fill="#131d2b" stroke="#8ee6bf" stroke-width="2.5"/><text x="1066.0" y="158.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">← 最大</text></g></svg><div class="why w14 r" style="--d:47.0s"><span>ここがポイント</span><b class="o">評価点 × その項目の重み</b>を全項目で合計し、合計が最大の案を選ぶ。この例では<b class="g">提案イ</b>。</div>
+  </section>
+
+  <!-- 20 検算 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE S4 T8 ｜ Step 5 20秒で済む検算</div>
+    <h1 class="r h1s" style="--d:.3s">検算：単純合計と比べる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="単純合計はア12、イ11、ウ10、エ11でアが1位。重み付き合計はイが1位で食い違う"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="532.0" height="248.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="20.0" y="36.0" font-size="26" font-weight="700" style="fill:#ffb84d">単純合計</text><text x="512.0" y="35.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">重みを掛けない</text></g><g class="ap" style="--a:2.00s"><text x="20.0" y="84.0" font-size="26" font-weight="700">ア</text></g><g class="ap" style="--a:2.00s"><text x="56.0" y="83.0" font-size="22" font-weight="700" style="fill:#9fb0c6">2＋5＋5</text></g><rect class="grx" style="--a:2.30s;--td:0.70s" x="190" y="58" width="264" height="34" rx="6" fill="#ffb84d"/><g class="ap" style="--a:2.65s"><text x="322.0" y="83.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">12</text></g><g class="ap" style="--a:3.00s"><text x="20.0" y="131.0" font-size="26" font-weight="700">イ</text></g><g class="ap" style="--a:3.00s"><text x="56.0" y="130.0" font-size="22" font-weight="700" style="fill:#9fb0c6">4＋4＋3</text></g><rect class="grx" style="--a:3.30s;--td:0.70s" x="190" y="105" width="242" height="34" rx="6" fill="#7f93ad"/><g class="ap" style="--a:3.65s"><text x="311.0" y="130.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">11</text></g><g class="ap" style="--a:4.00s"><text x="20.0" y="178.0" font-size="26" font-weight="700">ウ</text></g><g class="ap" style="--a:4.00s"><text x="56.0" y="177.0" font-size="22" font-weight="700" style="fill:#9fb0c6">5＋1＋4</text></g><rect class="grx" style="--a:4.30s;--td:0.70s" x="190" y="152" width="220" height="34" rx="6" fill="#7f93ad"/><g class="ap" style="--a:4.65s"><text x="300.0" y="177.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">10</text></g><g class="ap" style="--a:5.00s"><text x="20.0" y="225.0" font-size="26" font-weight="700">エ</text></g><g class="ap" style="--a:5.00s"><text x="56.0" y="224.0" font-size="22" font-weight="700" style="fill:#9fb0c6">3＋4＋4</text></g><rect class="grx" style="--a:5.30s;--td:0.70s" x="190" y="199" width="242" height="34" rx="6" fill="#7f93ad"/><g class="ap" style="--a:5.65s"><text x="311.0" y="224.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">11</text></g><g class="ap" style="--a:7.20s"><rect x="10.0" y="51.0" width="512.0" height="47.0" rx="9" fill="none" stroke="#ffb84d" stroke-width="4"/></g><g class="ap" style="--a:7.40s"><text x="506.0" y="83.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#ffb84d">1位</text></g><g class="ap" style="--a:9.00s"><rect x="620.0" y="0.0" width="532.0" height="248.0" rx="14" fill="#131d2b" stroke="#8ee6bf" stroke-width="2.5"/><text x="640.0" y="36.0" font-size="26" font-weight="700" style="fill:#8ee6bf">重み付き合計</text><text x="1132.0" y="35.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#9fb0c6">評価点 × 重み</text></g><g class="ap" style="--a:10.00s"><text x="640.0" y="84.0" font-size="26" font-weight="700">ア</text></g><g class="ap" style="--a:10.00s"><text x="676.0" y="83.0" font-size="22" font-weight="700" style="fill:#9fb0c6">10＋15＋10</text></g><rect class="grx" style="--a:10.30s;--td:0.70s" x="810" y="58" width="241.5" height="34" rx="6" fill="#7f93ad"/><g class="ap" style="--a:10.65s"><text x="930.8" y="83.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">35</text></g><g class="ap" style="--a:11.00s"><text x="640.0" y="131.0" font-size="26" font-weight="700">イ</text></g><g class="ap" style="--a:11.00s"><text x="676.0" y="130.0" font-size="22" font-weight="700" style="fill:#9fb0c6">20＋12＋6</text></g><rect class="grx" style="--a:11.30s;--td:0.70s" x="810" y="105" width="262.2" height="34" rx="6" fill="#8ee6bf"/><g class="ap" style="--a:11.65s"><text x="941.1" y="130.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">38</text></g><g class="ap" style="--a:12.00s"><text x="640.0" y="178.0" font-size="26" font-weight="700">ウ</text></g><g class="ap" style="--a:12.00s"><text x="676.0" y="177.0" font-size="22" font-weight="700" style="fill:#9fb0c6">25＋3＋8</text></g><rect class="grx" style="--a:12.30s;--td:0.70s" x="810" y="152" width="248.4" height="34" rx="6" fill="#7f93ad"/><g class="ap" style="--a:12.65s"><text x="934.2" y="177.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">36</text></g><g class="ap" style="--a:13.00s"><text x="640.0" y="225.0" font-size="26" font-weight="700">エ</text></g><g class="ap" style="--a:13.00s"><text x="676.0" y="224.0" font-size="22" font-weight="700" style="fill:#9fb0c6">15＋12＋8</text></g><rect class="grx" style="--a:13.30s;--td:0.70s" x="810" y="199" width="241.5" height="34" rx="6" fill="#7f93ad"/><g class="ap" style="--a:13.65s"><text x="930.8" y="224.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#101a28">35</text></g><g class="ap" style="--a:15.20s"><rect x="630.0" y="98.0" width="512.0" height="47.0" rx="9" fill="none" stroke="#8ee6bf" stroke-width="4"/></g><g class="ap" style="--a:15.40s"><text x="1126.0" y="130.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#8ee6bf">1位</text></g><g class="pop" style="--a:17.00s"><text x="576.0" y="140.0" font-size="52" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">≠</text></g><g class="pop" style="--a:18.60s"><rect x="0.0" y="264.0" width="1152.0" height="76.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="4"/><text x="576.0" y="298.0" font-size="27" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">1位は ア と イ で食い違う → 重みを掛けられている</text><text x="576.0" y="328.0" font-size="21" font-weight="700" text-anchor="middle">選択肢には「重みを掛け忘れた場合の答え」が用意されている</text></g></svg><div class="why w14 r ln1" style="--d:23.5s"><span>Point</span>結論を先に決めた評価にしないため、<b class="o">重みは提案を見る前に合意しておく</b>。</div>
+  </section>
+
+  <!-- 21 どれ1 -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE S4 T6・T7 ｜ 投資と要件を見分ける</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？（投資・要件）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="8つの説明に、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a21s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a21o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a21b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a21g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a21p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a21r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="47.0" font-size="23" font-weight="700">利益 ÷ 投資額</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="0.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.80s"><path class="draw" style="--a:3.80s;animation-duration:0.40s" pathLength="1" d="M303,39 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.12s"><rect x="0.0" y="88.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="135.0" font-size="23" font-weight="700">投資額 ÷ 年間利益</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="88.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:7.50s"><path class="draw" style="--a:7.50s;animation-duration:0.40s" pathLength="1" d="M303,127 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.24s"><rect x="0.0" y="176.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="209.0" font-size="23" font-weight="700">案件全体の</text><text x="14.0" y="238.0" font-size="23" font-weight="700">配分を管理</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="176.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:11.20s"><path class="draw" style="--a:11.20s;animation-duration:0.40s" pathLength="1" d="M303,215 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.36s"><rect x="0.0" y="264.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="297.0" font-size="23" font-weight="700">実績を次の</text><text x="14.0" y="326.0" font-size="23" font-weight="700">投資判断に活かす</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="264.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:14.90s"><path class="draw" style="--a:14.90s;animation-duration:0.40s" pathLength="1" d="M303,303 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.48s"><rect x="590.0" y="0.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="33.0" font-size="23" font-weight="700">「受注を登録</text><text x="604.0" y="62.0" font-size="23" font-weight="700">　できること」</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="0.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:18.60s"><path class="draw" style="--a:18.60s;animation-duration:0.40s" pathLength="1" d="M893,39 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.60s"><rect x="590.0" y="88.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="121.0" font-size="23" font-weight="700">「3秒以内に</text><text x="604.0" y="150.0" font-size="23" font-weight="700">　応答する」</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="88.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.30s"><path class="draw" style="--a:22.30s;animation-duration:0.40s" pathLength="1" d="M893,127 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.72s"><rect x="590.0" y="176.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="223.0" font-size="23" font-weight="700">稼働率・停止時間</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="176.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:26.00s"><path class="draw" style="--a:26.00s;animation-duration:0.40s" pathLength="1" d="M893,215 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.84s"><rect x="590.0" y="264.0" width="300.0" height="78.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="297.0" font-size="23" font-weight="700">監視の仕組み・</text><text x="604.0" y="326.0" font-size="23" font-weight="700">手順書</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="264.0" width="222.0" height="78.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:29.70s"><path class="draw" style="--a:29.70s;animation-duration:0.40s" pathLength="1" d="M893,303 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a21s)"/></g><g class="ap" style="--a:1.60s"><g class="ff" style="--a:3.20s;--dx:120px;--dy:-92px"><rect x="340.0" y="0.0" width="222.0" height="78.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="451.0" y="49.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#7dbcff">ROI</text></g></g><g class="ap" style="--a:5.30s"><g class="ff" style="--a:6.90s;--dx:120px;--dy:-180px"><rect x="340.0" y="88.0" width="222.0" height="78.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="451.0" y="137.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#7dbcff">投資回収期間</text></g></g><g class="ap" style="--a:9.00s"><g class="ff" style="--a:10.60s;--dx:120px;--dy:-268px"><rect x="340.0" y="176.0" width="222.0" height="78.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="451.0" y="210.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">IT</text><text x="451.0" y="239.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">ポートフォリオ</text></g></g><g class="ap" style="--a:12.70s"><g class="ff" style="--a:14.30s;--dx:120px;--dy:-356px"><rect x="340.0" y="264.0" width="222.0" height="78.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="451.0" y="313.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">事後評価</text></g></g><g class="ap" style="--a:16.40s"><g class="ff" style="--a:18.00s;--dx:-470px;--dy:-92px"><rect x="930.0" y="0.0" width="222.0" height="78.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1041.0" y="49.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">機能要件</text></g></g><g class="ap" style="--a:20.10s"><g class="ff" style="--a:21.70s;--dx:-470px;--dy:-180px"><rect x="930.0" y="88.0" width="222.0" height="78.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="1041.0" y="137.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ffb84d">非機能要件</text></g></g><g class="ap" style="--a:23.80s"><g class="ff" style="--a:25.40s;--dx:-470px;--dy:-268px"><rect x="930.0" y="176.0" width="222.0" height="78.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="1041.0" y="225.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#7dbcff">可用性</text></g></g><g class="ap" style="--a:27.50s"><g class="ff" style="--a:29.10s;--dx:-470px;--dy:-356px"><rect x="930.0" y="264.0" width="222.0" height="78.0" rx="12" fill="#2a2745" stroke="#b78cff" stroke-width="3"/><text x="1041.0" y="313.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">運用・保守性</text></g></g></svg><div class="why w14 r ln1" style="--d:34.0s"><span>ここがポイント</span>投資は<b class="o">1件か全体か・いつの評価か</b>、要件は<b class="o">数値と単位の有無</b>で見分ける。</div>
+  </section>
+
+  <!-- 22 どれ2 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE S4 T8 ｜ 活用の用語を見分ける</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？（活用）</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 324" height="324" xmlns="http://www.w3.org/2000/svg" aria-label="6つの説明に、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a22s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a22o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a22b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a22g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a22p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a22r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="300.0" height="92.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="40.0" font-size="23" font-weight="700">データを統合して</text><text x="14.0" y="69.0" font-size="23" font-weight="700">溜める</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="0.0" width="222.0" height="92.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.40s" pathLength="1" d="M303,46 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a22s)"/></g><g class="ap" style="--a:1.12s"><rect x="0.0" y="112.0" width="300.0" height="92.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="152.0" font-size="23" font-weight="700">集計・可視化して</text><text x="14.0" y="181.0" font-size="23" font-weight="700">意思決定に使う</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="112.0" width="222.0" height="92.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:8.20s"><path class="draw" style="--a:8.20s;animation-duration:0.40s" pathLength="1" d="M303,158 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a22s)"/></g><g class="ap" style="--a:1.24s"><rect x="0.0" y="224.0" width="300.0" height="92.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="264.0" font-size="23" font-weight="700">非構造化データを</text><text x="14.0" y="293.0" font-size="23" font-weight="700">含む多様性</text></g><g class="ap" style="--a:1.60s"><rect x="340.0" y="224.0" width="222.0" height="92.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:12.40s"><path class="draw" style="--a:12.40s;animation-duration:0.40s" pathLength="1" d="M303,270 H336" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a22s)"/></g><g class="ap" style="--a:1.36s"><rect x="590.0" y="0.0" width="300.0" height="92.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="40.0" font-size="23" font-weight="700">利用できる人と</text><text x="604.0" y="69.0" font-size="23" font-weight="700">できない人の格差</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="0.0" width="222.0" height="92.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:16.60s"><path class="draw" style="--a:16.60s;animation-duration:0.40s" pathLength="1" d="M893,46 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a22s)"/></g><g class="ap" style="--a:1.48s"><rect x="590.0" y="112.0" width="300.0" height="92.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="152.0" font-size="23" font-weight="700">私物端末の</text><text x="604.0" y="181.0" font-size="23" font-weight="700">業務利用</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="112.0" width="222.0" height="92.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:20.80s"><path class="draw" style="--a:20.80s;animation-duration:0.40s" pathLength="1" d="M893,158 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a22s)"/></g><g class="ap" style="--a:1.60s"><rect x="590.0" y="224.0" width="300.0" height="92.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="604.0" y="264.0" font-size="23" font-weight="700">遠隔ロック・</text><text x="604.0" y="293.0" font-size="23" font-weight="700">遠隔消去</text></g><g class="ap" style="--a:1.60s"><rect x="930.0" y="224.0" width="222.0" height="92.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:25.00s"><path class="draw" style="--a:25.00s;animation-duration:0.40s" pathLength="1" d="M893,270 H926" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a22s)"/></g><g class="ap" style="--a:1.80s"><g class="ff" style="--a:3.40s;--dx:120px;--dy:-92px"><rect x="340.0" y="0.0" width="222.0" height="92.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="3"/><text x="451.0" y="41.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">データ</text><text x="451.0" y="70.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">ウェアハウス</text></g></g><g class="ap" style="--a:6.00s"><g class="ff" style="--a:7.60s;--dx:120px;--dy:-204px"><rect x="340.0" y="112.0" width="222.0" height="92.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="451.0" y="168.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#ffb84d">BI</text></g></g><g class="ap" style="--a:10.20s"><g class="ff" style="--a:11.80s;--dx:120px;--dy:-316px"><rect x="340.0" y="224.0" width="222.0" height="92.0" rx="12" fill="#2a2745" stroke="#b78cff" stroke-width="3"/><text x="451.0" y="279.4" font-size="26" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">Variety</text></g></g><g class="ap" style="--a:14.40s"><g class="ff" style="--a:16.00s;--dx:-470px;--dy:-92px"><rect x="930.0" y="0.0" width="222.0" height="92.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3"/><text x="1041.0" y="41.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">デジタル</text><text x="1041.0" y="70.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">ディバイド</text></g></g><g class="ap" style="--a:18.60s"><g class="ff" style="--a:20.20s;--dx:-470px;--dy:-204px"><rect x="930.0" y="112.0" width="222.0" height="92.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1041.0" y="168.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">BYOD</text></g></g><g class="ap" style="--a:22.80s"><g class="ff" style="--a:24.40s;--dx:-470px;--dy:-316px"><rect x="930.0" y="224.0" width="222.0" height="92.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="3"/><text x="1041.0" y="280.8" font-size="30" font-weight="700" text-anchor="middle" style="fill:#8ee6bf">MDM</text></g></g></svg><div class="why w14 r ln1" style="--d:30.0s"><span>ここがポイント</span>「溜める」はデータウェアハウス、<b class="o">「読み解く」が BI</b>。</div>
+  </section>
+
+  <!-- 23 数字で確認 -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE S4 T6・T8 ｜ 計算の確認</div>
+    <h1 class="r h1s" style="--d:.3s">数字で確認</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="3つの計算問題と答え。40パーセント、2.5年、イの38点"><defs><marker id="a23s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a23o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a23b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a23g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a23p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cdb0ff"/></marker><marker id="a23r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="560.0" height="104.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="24.0" y="64.0" font-size="34" font-weight="700" style="fill:#ffb84d">Q1</text><text x="100.0" y="45.0" font-size="26" font-weight="700">投資600万円・効果300万円・</text><text x="100.0" y="81.0" font-size="26" font-weight="700">追加費用60万円の ROI は？</text></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.40s" pathLength="1" d="M568,52 H612" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a23s)"/></g><g class="flip" style="--a:4.60s"><rect x="622.0" y="0.0" width="530.0" height="104.0" rx="12" fill="#16302f" stroke="#3ecf8e" stroke-width="4"/><text x="646.0" y="63.0" font-size="25" font-weight="700">（300 − 60）÷ 600</text><text x="1128.0" y="68.0" font-size="42" font-weight="700" text-anchor="end" style="fill:#8ee6bf">40%</text></g><g class="pop" style="--a:8.00s"><rect x="0.0" y="118.0" width="560.0" height="104.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="24.0" y="182.0" font-size="34" font-weight="700" style="fill:#ffb84d">Q2</text><text x="100.0" y="163.0" font-size="26" font-weight="700">同じ条件の</text><text x="100.0" y="199.0" font-size="26" font-weight="700">投資回収期間は？</text></g><g class="ap" style="--a:11.00s"><path class="draw" style="--a:11.00s;animation-duration:0.40s" pathLength="1" d="M568,170 H612" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a23s)"/></g><g class="flip" style="--a:11.60s"><rect x="622.0" y="118.0" width="530.0" height="104.0" rx="12" fill="#17304d" stroke="#4da3ff" stroke-width="4"/><text x="646.0" y="181.0" font-size="25" font-weight="700">600 ÷ 240</text><text x="1128.0" y="186.0" font-size="42" font-weight="700" text-anchor="end" style="fill:#7dbcff">2.5年</text></g><g class="pop" style="--a:15.00s"><rect x="0.0" y="236.0" width="560.0" height="104.0" rx="12" fill="#172233" stroke="#9fb0c6" stroke-width="2"/><text x="24.0" y="300.0" font-size="34" font-weight="700" style="fill:#ffb84d">Q3</text><text x="100.0" y="281.0" font-size="26" font-weight="700">重み 5・3・2 で、</text><text x="100.0" y="317.0" font-size="26" font-weight="700">合計が最大の提案は？</text></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.40s" pathLength="1" d="M568,288 H612" fill="none" stroke="#9fb0c6" stroke-width="5" marker-end="url(#a23s)"/></g><g class="flip" style="--a:18.60s"><rect x="622.0" y="236.0" width="530.0" height="104.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="4"/><text x="646.0" y="299.0" font-size="25" font-weight="700">20 ＋ 12 ＋ 6 ＝ 38</text><text x="1128.0" y="304.0" font-size="42" font-weight="700" text-anchor="end" style="fill:#ffb84d">イ（38点）</text></g></svg><div class="why w14 r ln1" style="--d:22.0s"><span>ここがポイント</span><b class="o">先に費用を引く・割る向き・重みを掛ける</b>の3つを確かめる。</div>
+  </section>
+
+  <!-- 24 式 -->
+  <section class="slide" data-dur="14">
+    <div class="kicker r">FE S4 T6・T8 ｜ 確実に覚える</div>
+    <h1 class="r h1s" style="--d:.3s">式をもう一度</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="ROI、回収期間、総合評価の3つの式"><g class="pop" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="104.0" rx="18" fill="#16302f" stroke="#3ecf8e" stroke-width="4"/><text x="40.0" y="67.0" font-size="42" font-weight="700" style="fill:#8ee6bf">ROI</text><text x="290.0" y="67.0" font-size="42" font-weight="700">＝</text><text x="360.0" y="67.0" font-size="42" font-weight="700"><tspan>（効果 − 追加費用）÷ </tspan><tspan style="fill:#7dbcff">投資額</tspan></text></g><g class="pop" style="--a:3.00s"><rect x="0.0" y="118.0" width="1152.0" height="104.0" rx="18" fill="#17304d" stroke="#4da3ff" stroke-width="4"/><text x="40.0" y="185.0" font-size="42" font-weight="700" style="fill:#7dbcff">回収期間</text><text x="290.0" y="185.0" font-size="42" font-weight="700">＝</text><text x="360.0" y="185.0" font-size="42" font-weight="700"><tspan style="fill:#7dbcff">投資額</tspan><tspan> ÷ 年間利益</tspan></text></g><g class="pop" style="--a:5.20s"><rect x="0.0" y="236.0" width="1152.0" height="104.0" rx="18" fill="#2b2211" stroke="#ff9900" stroke-width="4"/><text x="40.0" y="303.0" font-size="42" font-weight="700" style="fill:#ffb84d">総合評価</text><text x="290.0" y="303.0" font-size="42" font-weight="700">＝</text><text x="360.0" y="303.0" font-size="42" font-weight="700"><tspan>Σ（評価点 × 重み）</tspan></text></g></svg><div class="why w14 r ln1" style="--d:8.4s"><span>ここがポイント</span>ROI は<b class="o">投資額が分母</b>、回収期間は<b class="o">投資額が分子</b>。</div>
+  </section>
+
+  <!-- 25 6分類 -->
+  <section class="slide" data-dur="14">
+    <div class="kicker r">FE S4 T7 ｜ 確実に覚える</div>
+    <h1 class="r h1s" style="--d:.3s">6分類をもう一度</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="可用性、性能・拡張性、運用・保守性、移行性、セキュリティ、システム環境・エコロジー"><g class="pop" style="--a:0.80s"><rect x="0.0" y="0.0" width="368.0" height="162.0" rx="18" fill="#16302f" stroke="#8ee6bf" stroke-width="4"/><g transform="translate(62,80) scale(1.25)" fill="none" stroke="#8ee6bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle r="30"/><path d="M-20,2 h10 l6,-15 l9,28 l6,-13 h9"/></g><text x="122.0" y="72.0" font-size="35" font-weight="700" style="fill:#8ee6bf">可用性</text><text x="122.0" y="116.0" font-size="24" font-weight="700">止まらない</text></g><g class="pop" style="--a:1.80s"><rect x="392.0" y="0.0" width="368.0" height="162.0" rx="18" fill="#17304d" stroke="#7dbcff" stroke-width="4"/><g transform="translate(454,80) scale(1.25)" fill="none" stroke="#7dbcff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M-30,16 a31,31 0 1 1 60,0"/><path d="M0,8 L16,-12"/><circle cy="8" r="4"/></g><text x="514.0" y="72.0" font-size="35" font-weight="700" style="fill:#7dbcff">性能・拡張性</text><text x="514.0" y="116.0" font-size="24" font-weight="700">速い・増やせる</text></g><g class="pop" style="--a:2.80s"><rect x="784.0" y="0.0" width="368.0" height="162.0" rx="18" fill="#2b2211" stroke="#ffb84d" stroke-width="4"/><g transform="translate(846,80) scale(1.25)" fill="none" stroke="#ffb84d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="-24" y="-28" width="48" height="58" rx="6"/><path d="M-9,-33 h18 v10 h-18 z M-14,-8 l4,5 l7,-9 M4,-6 h11 M-14,12 l4,5 l7,-9 M4,14 h11"/></g><text x="906.0" y="72.0" font-size="35" font-weight="700" style="fill:#ffb84d">運用・保守性</text><text x="906.0" y="116.0" font-size="21" font-weight="700">運用しやすく直しやすい</text></g><g class="pop" style="--a:3.80s"><rect x="0.0" y="176.0" width="368.0" height="162.0" rx="18" fill="#2a2745" stroke="#cdb0ff" stroke-width="4"/><g transform="translate(62,256) scale(1.25)" fill="none" stroke="#cdb0ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="-34" y="-14" width="24" height="30" rx="4"/><rect x="12" y="-22" width="24" height="42" rx="4"/><path d="M-5,0 h11 m-6,-6 l6,6 l-6,6"/></g><text x="122.0" y="248.0" font-size="35" font-weight="700" style="fill:#cdb0ff">移行性</text><text x="122.0" y="292.0" font-size="24" font-weight="700">乗り換えられる</text></g><g class="pop" style="--a:4.80s"><rect x="392.0" y="176.0" width="368.0" height="162.0" rx="18" fill="#3a1f27" stroke="#ff8a8a" stroke-width="4"/><g transform="translate(454,256) scale(1.25)" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="-24" y="-6" width="48" height="36" rx="6"/><path d="M-14,-6 v-10 a14,14 0 0 1 28,0 v10 M0,8 v10"/></g><text x="514.0" y="248.0" font-size="35" font-weight="700" style="fill:#ff8a8a">セキュリティ</text><text x="514.0" y="292.0" font-size="24" font-weight="700">守れる</text></g><g class="pop" style="--a:5.80s"><rect x="784.0" y="176.0" width="368.0" height="162.0" rx="18" fill="#16302f" stroke="#8ee6bf" stroke-width="4"/><g transform="translate(846,256) scale(1.25)" fill="none" stroke="#8ee6bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M-24,22 c-8,-34 14,-50 52,-48 c2,36 -16,58 -46,44 M-30,32 C-18,8 -4,-4 14,-14"/></g><text x="906.0" y="238.0" font-size="32" font-weight="700" style="fill:#8ee6bf">システム環境・</text><text x="906.0" y="278.0" font-size="32" font-weight="700" style="fill:#8ee6bf">エコロジー</text><text x="906.0" y="312.0" font-size="24" font-weight="700">置ける・環境に配慮</text></g></svg><div class="why w14 r ln1" style="--d:8.4s"><span>ここがポイント</span><b class="o">可用性は数値、運用・保守性は手順書や監視の仕組み</b>。</div>
+  </section>
+
+  <!-- 26 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE S4 T6〜T8 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">投資する前に見積もり、後で確かめる</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#7dbcff"><i>1</i><span>ROI は利益 ÷ 投資額。効果から追加費用を引いてから割る</span></div><div class="sm r" style="--d:3.2s;--c:#ffb84d"><i>2</i><span>IT ポートフォリオは案件全体の配分。事後評価は次の投資に活かす</span></div><div class="sm r" style="--d:5.4s;--c:#8ee6bf"><i>3</i><span>機能要件は何をするか、非機能要件はどんな品質で。6分類で整理する</span></div><div class="sm r" style="--d:7.6s;--c:#cdb0ff"><i>4</i><span>要件定義は利害関係者すべてと合意する</span></div><div class="sm r" style="--d:9.8s;--c:#ff8a8a"><i>5</i><span>BI は可視化、BYOD は私物端末、重み付け総合評価法は評価点 × 重みの合計</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：S4 T6〜T8</small>投資評価・要件・活用</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>S5 企業活動と会計財務</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_S4_システム戦略.md T6〜T8</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE S4 T6〜T8）の部品 ---------- */
+  var mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}',
+      '.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1)+'s ease-in-out '+t+'s both}'); return g; }
+  function label(par,xy,str,fs,col,an){ return text(par,xy,str,{fs:fs,bold:true,anchor:an||'middle',fill:col||'#ffffff'}); }
+
+  /* ---------- スライド5：4種類の板にコインを配分する ---------- */
+  function build5(svg){
+    var o=new Iso(0,0,1,1), W=240, GP=16, g;
+    var T=[['戦略型','ハイリスク・ハイリターン','新しい収益源を作る','#ffb84d',0,0],['情報型','中リスク','判断の情報を得る','#7dbcff',1,0],['業務効率型','ローリスク','コストを下げる','#6fdcae',0,1],['インフラ型','効果が測りにくい','全社の土台を支える','#cdb0ff',1,1]];
+    var mid=o.p(W+GP/2,W+GP/2,0);
+    T.forEach(function(q,i){ var x=q[4]*(W+GP), y=q[5]*(W+GP), c=o.p(x+W/2,y+W/2,0), t=3+i*2.6;
+      g=lv(svg,'p'+i,.6); o.box(g,{x:x,y:y,z:-18,w:W,d:W,h:18,col:plateCol(q[3],.3),edge:q[3],ew:3});
+      g=lv(svg,'t'+i,t+.8); label(g,[c[0],c[1]-5],q[0],30,q[3]); label(g,[c[0],c[1]+26],q[1],24); label(g,[c[0],c[1]+55],q[2],23,'#c9d6e6'); });
+    /* 真ん中に積んだコイン（IT予算）が、4つの板へ分かれていく */
+    for(var k=0;k<3;k++) T.forEach(function(q,i){ var c=o.p(q[4]*(W+GP)+W/2,q[5]*(W+GP)+W/2,0), t=3+i*2.6+k*.35, x=c[0], y=c[1]-60-k*13;
+      g=lv(svg,'c'+i+k,.9); var b=mk('g',{},g);
+      mk('path',{d:'M'+f1(x-36)+','+f1(y)+' v11 a36,17 0 0 0 72,0 v-11 z',fill:'#a8691a',stroke:'#5a3a10','stroke-width':1.5},b);
+      mk('ellipse',{cx:f1(x),cy:f1(y),rx:36,ry:17,fill:'#ffc85e',stroke:'#fff1d9','stroke-width':2},b);
+      if(k===2) label(b,[x,y+8],'¥',22,'#6b430c');
+      mv(svg,b,mid[0]-x,mid[1]-(k*4+i)*8-y,t,1.1); });
+    g=lv(svg,'n',15); label(g,[o.p(0,2*W+GP,0)[0]+4,o.p(W+GP/2,2*W+GP,0)[1]+34],'コインの配分は例',22,SUB,'start');
+  }
+
+  /* ---------- スライド15：業務システム → データウェアハウス → BI → 経営判断 ---------- */
+  function build15(svg){
+    var o=new Iso(0,0,1,1), g, X=[0,310,634,930], DK='#101a28';
+    /* 上面の中心が画面の (cx,cy) に来る箱 */
+    function blk(par,cx,cy,w,h,hue,edge){ var u=cx/C30, v=2*(cy+h), x=(u+v)/2, y=(v-u)/2; return o.box(par,{x:x-w/2,y:y-w/2,z:0,w:w,d:w,h:h,col:solidCol(hue),edge:edge||'#ffffff',ew:2.5}); }
+    function arr(n,a,b,t,col){ var g=lv(svg,n,t,col); pl(g,[[a,0],[b-10,0]],col,4,'flow'); mk('polygon',{points:[[b,0],[b-16,-9],[b-16,9]].join(' '),fill:col},g); }
+    var S1=[['受注','#7dbcff',-92],['在庫','#6fdcae',-4],['会計','#cdb0ff',84]];
+    S1.forEach(function(s,i){ g=lv(svg,'s'+i,1+i*.7); blk(g,X[0],s[2],92,24,s[1]); label(g,[X[0],s[2]+9],s[0],25,DK); });
+    arr('a1',88,166,6,'#9fb0c6');
+    /* 溜まっていく3層 */
+    [['#3f86d6',46],['#5b9fe8',2],['#8cc0fb',-42]].forEach(function(q,i){ g=lv(svg,'w'+i,7.5+i*1.6); var b=mk('g',{},g); blk(b,X[1],q[1],158,30,q[0]); mv(svg,b,0,-40,7.5+i*1.6,.8); });
+    g=lv(svg,'wt',12); label(g,[X[1],-46],'データ',25,DK); label(g,[X[1],-17],'ウェアハウス',25,DK);
+    arr('a2',460,530,15,'#7dbcff');
+    /* BI の画面（手前を向いた面に棒グラフ） */
+    g=lv(svg,'b',17); var u=X[2]/C30, v=0, w=176, x0=(u+v)/2-w/2+34, y0=(v-u)/2+20, H=150, z0=-62;
+    o.box(g,{x:x0,y:y0,z:z0,w:w,d:16,h:H,col:{top:'#dbe6f3',left:'#0b121c',right:'#54708f'},edge:'#ffffff',line:'#dbe6f3'});
+    [[18,56,'#7dbcff'],[56,84,'#ffb84d'],[94,44,'#ff8a8a'],[132,104,'#6fdcae']].forEach(function(q,i){ var gg=lv(svg,'bb'+i,18.4+i*.7), a=x0+q[0], Y=y0+16;
+      mk('polygon',{points:o.pts([[a,Y,z0+14],[a+26,Y,z0+14],[a+26,Y,z0+14+q[1]],[a,Y,z0+14+q[1]]]),fill:q[2]},gg); });
+    arr('a3',734,800,25,'#ffb84d');
+    g=lv(svg,'d',26.5); blk(g,X[3],44,140,20,'#2f6f58','#8ee6bf'); person(g,[X[3]-26,50],'#8ee6bf'); person(g,[X[3]+26,50],'#8ee6bf');
+    /* 下の説明 */
+    [['業務システム','取引データが生まれる','#dbe6f3',3],['溜める','時系列に統合して蓄積','#7dbcff',12.5],['読み解く（BI ツール）','集計・可視化・ドリルダウン','#ffb84d',21.5],['経営判断','「販促を強化しよう」','#8ee6bf',28]].forEach(function(q,i){ g=lv(svg,'l'+i,q[3]); label(g,[X[i],190],q[0],27,q[2]); label(g,[X[i],222],q[1],23); });
+    [[88,146,6.5],[460,514,16],[734,784,26]].forEach(function(q,i){ dot(svg,lv(svg,'dt'+i,q[2]),[[q[0],0],[q[1],0]],{dur:1.8,del:q[2],r:8,col:'#fff'}); });
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build5(E('g5')); build15(E('g15'));
+  ['g5','g15'].forEach(function(i){ fitView([E(i)],6); });
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
