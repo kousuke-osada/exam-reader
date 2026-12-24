@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>入出力・補助記憶・性能評価：シリアルとパラレル・DMA・内部割込みと外部割込み・HDD と SSD・RAID 0／1／5／10 とパリティ・磁気ディスクのアクセス時間・MIPS と命令ミックス（FE G3 T4–T6）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE G3 T4–T6）の部品 =====
+     色：シーク＝青、回転待ち＝紫、転送＝緑、内部割込み＝赤、外部割込み＝青、パリティ＝オレンジ */
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw 1.4s linear var(--a) both}
+  .slide.active .fsv .ff{animation:ff 1.2s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .fsv .bit{opacity:0}
+  .slide.active .fsv .spin{animation:spin 3s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .slide.active .fsv .blkf{animation:blk 1.4s ease-in-out var(--a,0s) infinite}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  .dv{display:flex;gap:12px;margin-top:44px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  table.t7{table-layout:fixed;margin-top:8px;border-collapse:separate;border-spacing:0}
+  table.t7 td,table.t7 th{padding:7px 16px;vertical-align:middle;font-size:22px}
+  table.t7 th{font-size:24px;color:var(--c);border-top:4px solid var(--c);padding:5px 16px}
+  table.t7 th:first-child{border-top-color:transparent;width:190px}
+  table.t7 td:first-child{width:190px;color:var(--sub);font-size:21px}
+  .cr{color:#ff8a8a;font-weight:700} .cg{color:var(--green);font-weight:700}
+  .sum14{gap:9px} .sm{font-size:22px;padding:8px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  @keyframes pl16{0.000%{transform:rotate(0deg)}17.143%{transform:rotate(0deg)}100.000%{transform:rotate(348deg)}}
+  .slide.active .fsv .pl16{animation:pl16 17.5s linear both}
+  @keyframes ar16{from{transform:rotate(23.9deg)}to{transform:none}}
+  .slide.active .fsv .ar16{animation:ar16 4s ease-in-out 3s both}
+  @keyframes pl17{0.000%{transform:rotate(0deg)}33.333%{transform:rotate(0deg)}50.000%{transform:rotate(360deg)}66.667%{transform:rotate(360deg)}78.333%{transform:rotate(540deg)}90.000%{transform:rotate(540deg)}100.000%{transform:rotate(612deg)}}
+  .slide.active .fsv .pl17{animation:pl17 30s linear both}
+  @keyframes ar17{from{transform:rotate(23.9deg)}to{transform:none}}
+  .slide.active .fsv .ar17{animation:ar17 2.4s ease-in-out 5s both}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ テクノロジ系 G3</div>
+    <h1 class="r" style="--d:.3s;font-size:72px">入出力・RAID・性能評価</h1>
+    <p class="r" style="--d:.9s">割込みの分類と、3つの計算の型</p>
+    <div class="chips" style="max-width:1080px;margin-top:32px">
+      <div class="r" style="--d:1.5s">現在はシリアルが主流</div><div class="r" style="--d:1.9s">DMA＝CPU を介さない</div><div class="r" style="--d:2.4s">内部割込み・外部割込み</div><div class="r" style="--d:2.9s">PC と PSW を退避</div><div class="r" style="--d:3.3s">RAID 5 はパリティ（XOR）</div><div class="r" style="--d:3.8s">シーク＋回転待ち＋転送</div><div class="r" style="--d:4.2s">MIPS＝1,000÷平均[ns]</div>
+    </div>
+    <p class="src r" style="--d:5.2s">対応：FE_G3_コンピュータ構成要素.md T4〜T6</p>
+  </section>
+
+  <!-- 2 シリアルとパラレル -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE G3 T4 ｜ Step 1 シリアルとパラレル</div>
+    <h1 class="r h1s" style="--d:.3s">シリアル と パラレル</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 242" height="242" xmlns="http://www.w3.org/2000/svg" aria-label="シリアルは1本の線で1bitずつ順番に送る。パラレルは4本の線で4bitを同時に送るが、届くタイミングがずれる"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="240.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="20.0" y="36.0" font-size="28" font-weight="700" style="fill:#7dbcff">シリアル</text><text x="160.0" y="35.0" font-size="21" font-weight="700">1本の線で 1bit ずつ順番に</text></g><g class="ap" style="--a:1.40s"><rect x="20.0" y="76.0" width="60.0" height="96.0" rx="8" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="38" cy="92" r="4" fill="#3ecf8e"/><circle cx="62" cy="92" r="4" fill="#3ecf8e"/><rect x="486.0" y="76.0" width="60.0" height="96.0" rx="8" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="504" cy="92" r="4" fill="#3ecf8e"/><circle cx="528" cy="92" r="4" fill="#3ecf8e"/><path d="M80,124 H486" fill="none" stroke="#4a607f" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" /></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 3.00s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 3.60s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">0</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 4.20s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 4.80s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 5.40s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">0</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 6.00s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">0</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 6.60s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="bit" data-path="98,124 468,124" data-anim="4.80s linear 7.20s infinite" data-b="100"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#7dbcff" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">0</text></g><g class="ap" style="--a:4.00s"><text x="283.0" y="216.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">列になって、1つずつ届く</text></g><g class="ap" style="--a:10.00s"><rect x="586.0" y="0.0" width="566.0" height="240.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="606.0" y="36.0" font-size="28" font-weight="700" style="fill:#ffb84d">パラレル</text><text x="746.0" y="35.0" font-size="21" font-weight="700">複数の線で複数 bit を同時に</text></g><g class="ap" style="--a:10.40s"><rect x="606.0" y="52.0" width="60.0" height="144.0" rx="8" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="624" cy="68" r="4" fill="#3ecf8e"/><circle cx="648" cy="68" r="4" fill="#3ecf8e"/><rect x="1072.0" y="52.0" width="60.0" height="144.0" rx="8" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="1090" cy="68" r="4" fill="#3ecf8e"/><circle cx="1114" cy="68" r="4" fill="#3ecf8e"/><path d="M666,70 H1072" fill="none" stroke="#4a607f" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /><path d="M666,106 H1072" fill="none" stroke="#4a607f" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /><path d="M666,142 H1072" fill="none" stroke="#4a607f" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /><path d="M666,178 H1072" fill="none" stroke="#4a607f" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /></g><g class="bit" data-path="684,70 1054,70" data-anim="4.40s linear 12.00s infinite" data-b="58"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#ffb84d" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="bit" data-path="684,106 1054,106" data-anim="4.40s linear 12.00s infinite" data-b="76"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#ffb84d" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">0</text></g><g class="bit" data-path="684,142 1054,142" data-anim="4.40s linear 12.00s infinite" data-b="64"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#ffb84d" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="bit" data-path="684,178 1054,178" data-anim="4.40s linear 12.00s infinite" data-b="86"><rect x="-15" y="-17" width="30" height="34" rx="6" fill="#ffb84d" stroke="#fff" stroke-width="2"/><text x="0.0" y="8.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text></g><g class="ap" style="--a:15.00s"><rect x="918.0" y="50.0" width="150.0" height="146.0" rx="10" fill="none" stroke="#ff5d5d" stroke-width="2.5" stroke-dasharray="7 6"/></g><g class="ap" style="--a:15.60s"><text x="869.0" y="224.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">届くタイミングがそろわない（同期ズレ）</text></g></svg><table class="t7"><tr class="r" style="--d:19s"><th></th><th style="--c:#7dbcff">シリアル</th><th style="--c:#ffb84d">パラレル</th></tr><tr class="r" style="--d:20s"><td>現在の主流</td><td><span class="cg">主流</span>：USB・SATA 等（高速化技術による）</td><td><span class="cr">ほぼ使われない</span>：昔のプリンタ接続等</td></tr></table><div class="why w14 r" style="--d:25.0s"><span>試験の鉄則</span>「同時に送れるパラレルの方が速いはず」は誤り。同期ズレが起きにくい<b class="o">シリアルが、現在は主流かつ高速</b>。</div>
+  </section>
+
+  <!-- 3 割込みとは -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G3 T4 ｜ Step 2 割込み処理</div>
+    <h1 class="r h1s" style="--d:.3s">割込みとは：いまの処理を中断して、先に行う</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="元の処理の実行中にイベントが起きる。一時中断し、状態を保存し、割込み処理を実行してから、元の処理に復帰する"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><text x="0.0" y="112.0" font-size="22" font-weight="700" style="fill:#ffb84d">割込み処理</text><text x="0.0" y="140.0" font-size="20" font-weight="700" style="fill:#9fb0c6">優先度が高い</text><text x="0.0" y="232.0" font-size="22" font-weight="700" style="fill:#7dbcff">元の処理</text><text x="0.0" y="260.0" font-size="20" font-weight="700" style="fill:#9fb0c6">実行中だった</text></g><g class="ap" style="--a:0.90s"><rect x="160.0" y="74.0" width="992.0" height="86.0" rx="10" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><rect x="160.0" y="194.0" width="992.0" height="86.0" rx="10" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/></g><g class="ap" style="--a:1.20s"><path d="M160,304 H1140" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a3s)"/><text x="1140.0" y="332.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">時間</text></g><rect class="grx" style="--a:2s;animation-duration:4s" x="166" y="202" width="250" height="70" rx="8" fill="#245585"/><g class="ap" style="--a:3.00s"><text x="291.0" y="245.0" font-size="24" font-weight="700" text-anchor="middle">タスクを実行中</text></g><g class="drop" style="--a:5.40s"><rect x="170.0" y="4.0" width="380.0" height="52.0" rx="26" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><text x="360.0" y="38.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">キーボードが押された／エラー発生</text></g><g class="ap" style="--a:6.20s"><path class="draw" style="--a:6.20s;animation-duration:0.50s" pathLength="1" d="M418,58 V196" fill="none" stroke="#ff5d5d" stroke-width="5" marker-end="url(#a3r)"/></g><g class="ap" style="--a:7.40s"><text x="432.0" y="226.0" font-size="21" font-weight="700" style="fill:#ff8a8a">① 一時中断</text></g><g class="pop" style="--a:9.60s"><rect x="426.0" y="238.0" width="140.0" height="34.0" rx="8" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="496.0" y="262.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">② 状態を保存</text></g><g class="ap" style="--a:12.00s"><path class="draw" style="--a:12.00s;animation-duration:0.60s" pathLength="1" d="M588,236 V122 H604" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a3s)"/></g><rect class="grx" style="--a:12.8s;animation-duration:4s" x="612" y="82" width="240" height="70" rx="8" fill="#8a5a12"/><g class="ap" style="--a:13.60s"><text x="732.0" y="125.0" font-size="22" font-weight="700" text-anchor="middle">③ 割込み処理を実行</text></g><g class="ap" style="--a:18.00s"><path class="draw" style="--a:18.00s;animation-duration:0.60s" pathLength="1" d="M854,117 H876 V192" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a3s)"/></g><rect class="grx" style="--a:19.4s;animation-duration:4s" x="880" y="202" width="264" height="70" rx="8" fill="#245585"/><g class="ap" style="--a:20.00s"><text x="1012.0" y="232.0" font-size="22" font-weight="700" text-anchor="middle">④ 元の処理に復帰</text></g><g class="ap" style="--a:20.60s"><text x="1012.0" y="260.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">保存した状態から続き</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>割込み＝実行中の処理を<b class="o">一時中断し、優先度の高い処理を先に行う</b>仕組み。</div>
+  </section>
+
+  <!-- 4 DMA -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE G3 T4 ｜ Step 3 DMA</div>
+        <h1 class="r" style="--d:.3s">DMA：CPU を<br>介さず直接</h1>
+        <ul class="terms"><li class="r" style="--d:4.6s;--c:#ff8a8a"><b>DMAなし</b><em>周辺装置 → CPU（介入）→ 主記憶<br>CPU の負荷が高い</em></li><li class="r" style="--d:17.6s;--c:#3ecf8e"><b>DMAあり</b><em>周辺装置 → 主記憶（直接）<br>CPU は他の処理に専念できる</em></li></ul>
+        <div class="why r" style="--d:28.0s"><span>試験の鉄則</span>「大量データの転送で CPU の負荷を下げたい」→ <b class="o">DMA</b>（Direct Memory Access）。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g4" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="周辺装置と主記憶とCPUの立体図。DMAなしではデータがCPUを経由し、DMAありでは周辺装置から主記憶へ直接届く"></svg></div>
+    </div>
+  </section>
+
+  <!-- 5 なぜ分類するのか -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE G3 T4 ｜ Step 4 割込みの分類</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ割込みを分類するのか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="0で割ったプログラムは異常終了させればよい。プリンタの印刷完了通知は、受け付けて元の処理に戻す"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="340.0" rx="14" fill="#1b1a24" stroke="#ff5d5d" stroke-width="2.5"/><text x="20.0" y="38.0" font-size="25" font-weight="700" style="fill:#ff8a8a">原因がプログラムの内側</text></g><g class="ap" style="--a:2.00s"><rect x="24.0" y="60.0" width="232.0" height="112.0" rx="10" fill="#1a2433" stroke="#7dbcff" stroke-width="2.5"/><path d="M25,94 h230" fill="none" stroke="#7dbcff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" /><text x="140.0" y="85.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">実行中のプログラム</text><text x="140.0" y="142.0" font-size="24" font-weight="700" text-anchor="middle">0 で割った</text></g><g class="pop" style="--a:3.60s"><circle cx="256" cy="172" r="20" fill="none" stroke="#ff5d5d" stroke-width="4"/><circle cx="256" cy="172" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M248,164 l16,16 M264,164 l-16,16" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:5.40s"><path class="draw" style="--a:5.40s;animation-duration:0.50s" pathLength="1" d="M276,116 H312" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a5r)"/></g><g class="ap" style="--a:6.00s"><text x="322.0" y="108.0" font-size="24" font-weight="700" style="fill:#ff8a8a">悪いのは</text><text x="322.0" y="144.0" font-size="24" font-weight="700" style="fill:#ff8a8a">そのプログラム</text></g><g class="ap" style="--a:8.40s"><path class="draw" style="--a:8.40s;animation-duration:0.50s" pathLength="1" d="M283,190 V226" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a5r)"/></g><g class="pop" style="--a:9.00s"><rect x="24.0" y="236.0" width="518.0" height="84.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="283.0" y="270.0" font-size="24" font-weight="700" text-anchor="middle">そのプログラムを</text><text x="283.0" y="304.0" font-size="24" font-weight="700" text-anchor="middle">異常終了させればよい</text></g><g class="ap" style="--a:12.00s"><rect x="586.0" y="0.0" width="566.0" height="340.0" rx="14" fill="#141f30" stroke="#7dbcff" stroke-width="2.5"/><text x="606.0" y="38.0" font-size="25" font-weight="700" style="fill:#7dbcff">原因がプログラムの外側</text></g><g class="ap" style="--a:13.00s"><path d="M642,94 v-34 h60 v34" fill="#f4ecd8" stroke="#dbe6f3" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><rect x="622.0" y="94.0" width="100.0" height="46.0" rx="8" fill="#46587a" stroke="#9fb0c6" stroke-width="2.5"/><rect x="638.0" y="122.0" width="68.0" height="34.0" rx="3" fill="#f4ecd8" stroke="#9fb0c6" stroke-width="2"/><path d="M650,134 h44 M650,144 h30" fill="none" stroke="#a8956a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><circle cx="706" cy="106" r="4" fill="#3ecf8e"/></g><g class="pop" style="--a:14.00s"><rect x="746.0" y="70.0" width="380.0" height="46.0" rx="23" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="936.0" y="101.0" font-size="23" font-weight="700" text-anchor="middle">「印刷が終わりました」</text></g><g class="ap" style="--a:16.40s"><text x="746.0" y="148.0" font-size="22" font-weight="700" style="fill:#3ecf8e">実行中のプログラムには</text><text x="746.0" y="180.0" font-size="22" font-weight="700" style="fill:#3ecf8e">何の落ち度もない</text></g><g class="ap" style="--a:19.00s"><path class="draw" style="--a:19.00s;animation-duration:0.50s" pathLength="1" d="M869,192 V226" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a5b)"/></g><g class="pop" style="--a:19.60s"><rect x="610.0" y="236.0" width="518.0" height="84.0" rx="12" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="869.0" y="270.0" font-size="24" font-weight="700" text-anchor="middle">中断して受け付け、</text><text x="869.0" y="304.0" font-size="24" font-weight="700" text-anchor="middle">終わったら元の処理に戻す</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span>OS は原因ごとに対応を変える。分ける基準は<b class="o">原因がプログラムの内側か外側か</b>。</div>
+  </section>
+
+  <!-- 6 内部割込みと外部割込み -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE G3 T4 ｜ Step 4 割込みの分類</div>
+    <h1 class="r h1s" style="--d:.3s">内部割込み と 外部割込み</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 376" height="376" xmlns="http://www.w3.org/2000/svg" aria-label="内部割込みはゼロによる除算、桁あふれ、不正な命令コードの実行、ページフォールト、SVC。外部割込みは入出力の完了通知、タイマによる時間経過、電源異常・機械チェック、オペレータの介入"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="374.0" rx="16" fill="#241a24" stroke="#ff8a8a" stroke-width="4"/><text x="22.0" y="38.0" font-size="28" font-weight="700" style="fill:#ff8a8a">内部割込み</text><text x="178.0" y="37.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（プログラム割込み）</text><text x="546.0" y="37.0" font-size="20" font-weight="700" text-anchor="end">原因＝プログラム自身</text></g><g class="ap" style="--a:1.60s"><rect x="586.0" y="0.0" width="566.0" height="374.0" rx="16" fill="#121d2d" stroke="#7dbcff" stroke-width="3" stroke-dasharray="10 7"/><text x="608.0" y="38.0" font-size="28" font-weight="700" style="fill:#7dbcff">外部割込み</text><text x="1132.0" y="37.0" font-size="20" font-weight="700" text-anchor="end">原因＝プログラム以外（装置・人）</text></g><g class="ap" style="--a:38.40s"><text x="283.0" y="356.0" font-size="22" font-weight="700" text-anchor="middle">同じ入力で、同じ場所で <tspan style="fill:#ff8a8a">必ず起きる</tspan></text></g><g class="ap" style="--a:39.60s"><text x="869.0" y="356.0" font-size="22" font-weight="700" text-anchor="middle">いつ起きるか <tspan style="fill:#7dbcff">予測できない</tspan></text></g><g class="ap" style="--a:3.00s"><g class="ff" style="--a:4.50s;--dx:567px;--dy:-128px"><rect x="33.0" y="56.0" width="500.0" height="46.0" rx="10" fill="#1b2637" stroke="#ff8a8a" stroke-width="2.5"/><text x="283.0" y="87.5" font-size="24" font-weight="700" text-anchor="middle">ゼロによる除算</text></g></g><g class="ap" style="--a:6.80s"><g class="ff" style="--a:8.30s;--dx:-19px;--dy:-128px"><rect x="619.0" y="56.0" width="500.0" height="56.0" rx="10" fill="#1b2637" stroke="#7dbcff" stroke-width="2.5"/><text x="869.0" y="92.5" font-size="24" font-weight="700" text-anchor="middle">入出力の完了通知</text></g></g><g class="ap" style="--a:10.60s"><g class="ff" style="--a:12.10s;--dx:567px;--dy:-182px"><rect x="33.0" y="110.0" width="500.0" height="46.0" rx="10" fill="#1b2637" stroke="#ff8a8a" stroke-width="2.5"/><text x="283.0" y="141.5" font-size="24" font-weight="700" text-anchor="middle">桁あふれ（オーバフロー）</text></g></g><g class="ap" style="--a:14.40s"><g class="ff" style="--a:15.90s;--dx:-19px;--dy:-197px"><rect x="619.0" y="125.0" width="500.0" height="56.0" rx="10" fill="#1b2637" stroke="#7dbcff" stroke-width="2.5"/><text x="869.0" y="161.5" font-size="24" font-weight="700" text-anchor="middle">タイマによる時間経過</text></g></g><g class="ap" style="--a:18.20s"><g class="ff" style="--a:19.70s;--dx:567px;--dy:-236px"><rect x="33.0" y="164.0" width="500.0" height="46.0" rx="10" fill="#1b2637" stroke="#ff8a8a" stroke-width="2.5"/><text x="283.0" y="195.5" font-size="24" font-weight="700" text-anchor="middle">不正な命令コードの実行</text></g></g><g class="ap" style="--a:22.00s"><g class="ff" style="--a:23.50s;--dx:-19px;--dy:-266px"><rect x="619.0" y="194.0" width="500.0" height="56.0" rx="10" fill="#1b2637" stroke="#7dbcff" stroke-width="2.5"/><text x="869.0" y="230.5" font-size="24" font-weight="700" text-anchor="middle">電源異常・機械チェック</text></g></g><g class="ap" style="--a:25.80s"><g class="ff" style="--a:27.30s;--dx:567px;--dy:-290px"><rect x="33.0" y="218.0" width="500.0" height="46.0" rx="10" fill="#1b2637" stroke="#ff8a8a" stroke-width="2.5"/><text x="283.0" y="249.5" font-size="24" font-weight="700" text-anchor="middle">ページフォールト</text></g></g><g class="ap" style="--a:29.60s"><g class="ff" style="--a:31.10s;--dx:-19px;--dy:-335px"><rect x="619.0" y="263.0" width="500.0" height="56.0" rx="10" fill="#1b2637" stroke="#7dbcff" stroke-width="2.5"/><text x="869.0" y="299.5" font-size="24" font-weight="700" text-anchor="middle">オペレータの介入</text></g></g><g class="ap" style="--a:33.40s"><g class="ff" style="--a:34.90s;--dx:567px;--dy:-344px"><rect x="33.0" y="272.0" width="500.0" height="46.0" rx="10" fill="#1b2637" stroke="#ff8a8a" stroke-width="2.5"/><text x="283.0" y="303.5" font-size="24" font-weight="700" text-anchor="middle">SVC（スーパバイザコール）</text></g></g></svg><div class="why w14 r ln1" style="--d:41.0s"><span>ここがポイント</span>基準はただ1つ、<b class="o">原因が、実行中のプログラムの内側にあるか、外側にあるか</b>。</div>
+  </section>
+
+  <!-- 7 迷ったら -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G3 T4 ｜ Step 4 割込みの分類</div>
+    <h1 class="r h1s" style="--d:.3s">迷ったら：止めても起きるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 332" height="332" xmlns="http://www.w3.org/2000/svg" aria-label="そのプログラムを止めても起きるなら外部割込み、止めたら起きないなら内部割込み。ページフォールトとSVCは内部割込み"><defs><marker id="a7s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a7o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a7y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.20s"><rect x="126.0" y="0.0" width="900.0" height="62.0" rx="14" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="576.0" y="41.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">そのプログラムを止めても、その事象は起きるか</text></g><g class="ap" style="--a:4.40s"><path class="draw" style="--a:4.40s;animation-duration:0.70s" pathLength="1" d="M420,64 V84 H283 V102" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a7b)"/></g><g class="ap" style="--a:10.40s"><path class="draw" style="--a:10.40s;animation-duration:0.70s" pathLength="1" d="M732,64 V84 H869 V102" fill="none" stroke="#ff5d5d" stroke-width="3" marker-end="url(#a7r)"/></g><g class="ap" style="--a:5.00s"><rect x="0.0" y="110.0" width="566.0" height="106.0" rx="14" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="283.0" y="152.0" font-size="28" font-weight="700" text-anchor="middle">止めても起きる → <tspan style="fill:#7dbcff">外部割込み</tspan></text><text x="283.0" y="194.0" font-size="22" font-weight="700" text-anchor="middle">時計は進む、装置は動いている</text></g><g class="ap" style="--a:11.00s"><rect x="586.0" y="110.0" width="566.0" height="106.0" rx="14" fill="rgba(255,93,93,.14)" stroke="#ff8a8a" stroke-width="2.5"/><text x="869.0" y="152.0" font-size="28" font-weight="700" text-anchor="middle">止めたら起きない → <tspan style="fill:#ff8a8a">内部割込み</tspan></text><text x="869.0" y="194.0" font-size="22" font-weight="700" text-anchor="middle">そのプログラムの計算が原因</text></g><g class="ap" style="--a:17.00s"><rect x="0.0" y="234.0" width="1152.0" height="96.0" rx="14" fill="#241a24" stroke="#ff5d5d" stroke-width="3"/><rect x="18.0" y="252.0" width="130.0" height="60.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff8a8a" stroke-width="2.5"/><text x="83.0" y="290.6" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">ひっかけ</text><text x="170.0" y="274.0" font-size="23" font-weight="700"><tspan style="fill:#ffb84d">ページフォールト と SVC</tspan>：OS が処理を引き取るので「外部」に見える</text><text x="170.0" y="312.0" font-size="23" font-weight="700">引き金を引いたのは実行中のプログラム自身 → <tspan style="fill:#ff8a8a">内部割込み</tspan></text></g></svg><div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span>SVC＝OS の機能を使うために<b class="o">自分から意図的に発生させる割込み</b>。割込みは事故だけでなく、正常な依頼の手段。</div>
+  </section>
+
+  <!-- 8 退避するもの -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G3 T4 ｜ Step 4 退避する情報</div>
+    <h1 class="r h1s" style="--d:.3s">割込み時に退避するもの</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="退避するのはプログラムカウンタとPSW・フラグ。割込み処理ルーチンの先頭アドレスは退避の対象ではない"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="690.0" height="316.0" rx="16" fill="#12242a" stroke="#3ecf8e" stroke-width="4"/><text x="24.0" y="40.0" font-size="28" font-weight="700" style="fill:#3ecf8e">退避する</text><text x="156.0" y="39.0" font-size="21" font-weight="700" style="fill:#9fb0c6">（元の処理に正確に戻るため）</text></g><g class="ap" style="--a:2.40s"><g class="ff" style="--a:3.60s;--dx:440px;--dy:20px"><rect x="24.0" y="60.0" width="642.0" height="112.0" rx="12" fill="#1b2f38" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="56" cy="96" r="19" fill="#3ecf8e"/><text x="56.0" y="104.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text><text x="88.0" y="105.0" font-size="26" font-weight="700" style="fill:#3ecf8e">プログラムカウンタの値</text><text x="44.0" y="148.0" font-size="22" font-weight="700">次に実行すべき命令の番地 → 戻る場所</text></g></g><g class="ap" style="--a:9.00s"><g class="ff" style="--a:10.20s;--dx:440px;--dy:20px"><rect x="24.0" y="186.0" width="642.0" height="112.0" rx="12" fill="#1b2f38" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="56" cy="222" r="19" fill="#3ecf8e"/><text x="56.0" y="230.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text><text x="88.0" y="231.0" font-size="26" font-weight="700" style="fill:#3ecf8e">PSW（プログラム状態語）・フラグ</text><text x="44.0" y="274.0" font-size="22" font-weight="700">演算結果の正負・桁あふれの有無などの状態</text></g></g><g class="ap" style="--a:16.40s"><rect x="714.0" y="0.0" width="438.0" height="316.0" rx="16" fill="#201a24" stroke="#ff5d5d" stroke-width="3" stroke-dasharray="10 7"/><text x="738.0" y="40.0" font-size="28" font-weight="700" style="fill:#ff8a8a">退避の対象ではない</text></g><g class="ap" style="--a:17.60s"><rect x="738.0" y="60.0" width="390.0" height="112.0" rx="12" fill="#26303f" stroke="#9fb0c6" stroke-width="2.5"/><text x="933.0" y="106.0" font-size="25" font-weight="700" text-anchor="middle">割込み処理ルーチンの</text><text x="933.0" y="144.0" font-size="25" font-weight="700" text-anchor="middle">先頭アドレス</text></g><g class="pop" style="--a:20.00s"><path d="M750,164 L1116,68" fill="none" stroke="#ff5d5d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".75"/><circle cx="1112" cy="72" r="24" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M1102.4,62.4 l19.2,19.2 M1121.6,62.4 l-19.2,19.2" fill="none" stroke="#ff8a8a" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:22.00s"><text x="738.0" y="216.0" font-size="22" font-weight="700">割込みベクタ（表）に書かれた</text><text x="738.0" y="250.0" font-size="22" font-weight="700">「これから飛ぶ先」。</text><text x="738.0" y="288.0" font-size="24" font-weight="700" style="fill:#ff8a8a">戻る場所ではない</text></g></svg><div class="why w14 r" style="--d:27.0s"><span>試験の鉄則</span>退避するのは<b class="o">プログラムカウンタ（次の命令の番地）と PSW（状態）</b>。「先頭アドレス」は定番の誤答。</div>
+  </section>
+
+  <!-- 9 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">FE G3 ｜ T5</div>
+    <h1 class="r" style="--d:.3s;font-size:64px">T5 補助記憶装置</h1>
+    <p class="r" style="--d:.9s">HDD と SSD・RAID・アクセス時間の計算</p>
+    <div class="dv r" style="--d:1.6s"><div>T4 入出力と割込み</div><div class="on">T5 補助記憶装置</div><div>T6 性能評価指標</div></div>
+  </section>
+
+  <!-- 10 HDDとSSD -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE G3 T5 ｜ Step 1 HDD と SSD</div>
+    <h1 class="r h1s" style="--d:.3s">HDD と SSD</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 140" height="140" xmlns="http://www.w3.org/2000/svg" aria-label="HDDは回転する円盤とヘッド、SSDは半導体チップ"><g class="ap" style="--a:1.00s"><g transform="translate(-124,0)"><rect x="330.0" y="4.0" width="240.0" height="132.0" rx="14" fill="#26354b" stroke="#9fb0c6" stroke-width="2.5"/><circle cx="420" cy="70" r="56" fill="#5b6f8c" stroke="#dbe6f3" stroke-width="2.5"/><g class="spin" style="transform-origin:420px 70px"><path d="M465.9,70.0 A45.92,45.92 0 0 1 435.7,113.2" fill="none" stroke="#dbe6f3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M374.1,70.0 A45.92,45.92 0 0 1 404.3,26.8" fill="none" stroke="#dbe6f3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M454.7,70.0 A34.72,34.72 0 0 1 431.9,102.6" fill="none" stroke="#dbe6f3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /><path d="M385.3,70.0 A34.72,34.72 0 0 1 408.1,37.4" fill="none" stroke="#dbe6f3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></g><circle cx="420" cy="70" r="11.2" fill="#dbe6f3"/><path d="M548,118 L462,76" fill="none" stroke="#ffb84d" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" /><circle cx="548" cy="118" r="10" fill="#ffb84d"/><circle cx="460" cy="75" r="7" fill="#fff"/></g></g><g class="ap" style="--a:2.00s"><text x="464.0" y="66.0" font-size="22" font-weight="700">回転する円盤と</text><text x="464.0" y="98.0" font-size="22" font-weight="700">磁気ヘッド</text></g><g class="ap" style="--a:1.60s"><g transform="translate(-123,0)"><rect x="810.0" y="4.0" width="240.0" height="132.0" rx="14" fill="#1f5a45" stroke="#9fb0c6" stroke-width="2.5"/><rect x="832.0" y="26.0" width="52.0" height="40.0" rx="5" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/><rect x="832.0" y="76.0" width="52.0" height="40.0" rx="5" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/><rect x="898.0" y="26.0" width="52.0" height="40.0" rx="5" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/><rect x="898.0" y="76.0" width="52.0" height="40.0" rx="5" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/><rect x="964.0" y="26.0" width="52.0" height="40.0" rx="5" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/><rect x="964.0" y="76.0" width="52.0" height="40.0" rx="5" fill="#0f1722" stroke="#9fb0c6" stroke-width="2"/><rect class="blkf" style="--a:2.0s" x="840" y="84" width="36" height="24" rx="3" fill="#3ecf8e"/><rect class="blkf" style="--a:2.5s" x="972" y="34" width="36" height="24" rx="3" fill="#3ecf8e"/><rect class="blkf" style="--a:2.9s" x="906" y="84" width="36" height="24" rx="3" fill="#3ecf8e"/><rect class="blkf" style="--a:3.4s" x="840" y="34" width="36" height="24" rx="3" fill="#3ecf8e"/><rect class="blkf" style="--a:3.8s" x="972" y="84" width="36" height="24" rx="3" fill="#3ecf8e"/><rect class="blkf" style="--a:4.2s" x="906" y="34" width="36" height="24" rx="3" fill="#3ecf8e"/></g></g><g class="ap" style="--a:2.60s"><text x="945.0" y="66.0" font-size="22" font-weight="700">半導体チップ</text><text x="945.0" y="98.0" font-size="20" font-weight="700">（フラッシュメモリ）</text></g></svg><table class="t7"><tr class="r" style="--d:3.6s"><th></th><th style="--c:#ffb84d">HDD</th><th style="--c:#3ecf8e">SSD</th></tr><tr class="r" style="--d:5.0s"><td>記録方式</td><td>磁気ディスクを回転させて読み書き</td><td>フラッシュメモリに電気的に記録</td></tr><tr class="r" style="--d:9.8s"><td>速度</td><td><span class="cr">遅い</span>（物理的な回転・移動が必要）</td><td><span class="cg">速い</span>（電気的なアクセスのみ）</td></tr><tr class="r" style="--d:14.6s"><td>耐久性</td><td><span class="cr">衝撃に弱い</span>（可動部品あり）</td><td><span class="cg">衝撃に強い</span>（可動部品なし）</td></tr><tr class="r" style="--d:19.4s"><td>価格</td><td><span class="cg">安い</span>（大容量向き）</td><td><span class="cr">高い</span>（近年は差が縮小）</td></tr></table><div class="why w14 r ln1" style="--d:26.0s"><span>ここがポイント</span>HDD が遅いのは<b class="o">機械が物理的に動く</b>から。SSD は可動部品がない。</div>
+  </section>
+
+  <!-- 11 RAIDの4つ -->
+  <section class="slide" data-dur="48">
+    <div class="kicker r">FE G3 T5 ｜ Step 2 RAID</div>
+    <h1 class="r h1s" style="--d:.3s">RAID 0・1・5・10</h1>
+    <div class="r" style="--d:.4s;height:394px"><svg id="g11" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="RAID 0は2台に分割、RAID 1は2台に同じ内容、RAID 5は3台にデータとパリティPを分散、RAID 10はミラーのペア2組にデータを分散"></svg></div><div class="why w14 r ln1" style="--d:43.0s"><span>試験の鉄則</span>RAID 0 だけは<b class="o">冗長性がない</b>。1台壊れたら全データ消失（D1〜D6 は例）。</div>
+  </section>
+
+  <!-- 12 RAID10の読み方 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">FE G3 T5 ｜ Step 2 RAID 10（RAID 1+0）</div>
+    <h1 class="r h1s" style="--d:.3s">RAID 10 の読み方：内側から外側へ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="ディスク1と2がミラーペア1、ディスク3と4がミラーペア2。ペア同士にデータを分散する"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a12y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:7.60s"><rect x="0.0" y="0.0" width="760.0" height="338.0" rx="18" fill="#221d15" stroke="#ff9900" stroke-width="3"/><text x="22.0" y="34.0" font-size="24" font-weight="700" style="fill:#ffb84d">外側＝ストライピング（0）</text><text x="738.0" y="33.0" font-size="20" font-weight="700" text-anchor="end">ペア同士に分散</text></g><g class="ap" style="--a:1.20s"><rect x="20.0" y="112.0" width="350.0" height="212.0" rx="14" fill="#13262b" stroke="#3ecf8e" stroke-width="3"/><text x="195.0" y="142.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ミラーペア1</text></g><g class="ap" style="--a:1.80s"><path d="M50,168 v74 a56,16 0 0 0 112,0 v-74" fill="#1f3350" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="106" cy="168" rx="56" ry="16" fill="#35547d" stroke="#7dbcff" stroke-width="2.5"/><text x="106.0" y="282.0" font-size="20" font-weight="700" text-anchor="middle">ディスク1</text></g><g class="ap" style="--a:2.00s"><path d="M228,168 v74 a56,16 0 0 0 112,0 v-74" fill="#1f3350" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="284" cy="168" rx="56" ry="16" fill="#35547d" stroke="#7dbcff" stroke-width="2.5"/><text x="284.0" y="282.0" font-size="20" font-weight="700" text-anchor="middle">ディスク2</text></g><g class="ap" style="--a:3.00s"><text x="195.0" y="222.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">＝</text></g><g class="ap" style="--a:3.60s"><text x="195.0" y="314.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">同じ内容（1）</text></g><g class="ap" style="--a:1.80s"><rect x="390.0" y="112.0" width="350.0" height="212.0" rx="14" fill="#13262b" stroke="#3ecf8e" stroke-width="3"/><text x="565.0" y="142.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ミラーペア2</text></g><g class="ap" style="--a:2.40s"><path d="M420,168 v74 a56,16 0 0 0 112,0 v-74" fill="#1f3350" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="476" cy="168" rx="56" ry="16" fill="#35547d" stroke="#7dbcff" stroke-width="2.5"/><text x="476.0" y="282.0" font-size="20" font-weight="700" text-anchor="middle">ディスク3</text></g><g class="ap" style="--a:2.60s"><path d="M598,168 v74 a56,16 0 0 0 112,0 v-74" fill="#1f3350" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="654" cy="168" rx="56" ry="16" fill="#35547d" stroke="#7dbcff" stroke-width="2.5"/><text x="654.0" y="282.0" font-size="20" font-weight="700" text-anchor="middle">ディスク4</text></g><g class="ap" style="--a:3.00s"><text x="565.0" y="222.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">＝</text></g><g class="ap" style="--a:3.60s"><text x="565.0" y="314.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">同じ内容（1）</text></g><g class="pop" style="--a:9.00s"><rect x="300.0" y="48.0" width="72.0" height="40.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="336.0" y="75.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">D1</text></g><g class="pop" style="--a:9.00s"><rect x="388.0" y="48.0" width="72.0" height="40.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2.5"/><text x="424.0" y="75.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#d3baff">D2</text></g><g class="ap" style="--a:10.40s"><path class="draw" style="--a:10.40s;animation-duration:0.60s" pathLength="1" d="M296,68 H195 V104" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a12b)"/></g><g class="ap" style="--a:10.40s"><path class="draw" style="--a:10.40s;animation-duration:0.60s" pathLength="1" d="M464,68 H565 V104" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a12p)"/></g><g class="ap" style="--a:11.10s"><g class="ff" style="--a:11.40s;--dx:0px;--dy:-70px"><rect x="72" y="194" width="68" height="44" rx="6" fill="#7dbcff"/><text x="106.0" y="225.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">D1</text></g></g><g class="ap" style="--a:11.10s"><g class="ff" style="--a:11.40s;--dx:0px;--dy:-70px"><rect x="250" y="194" width="68" height="44" rx="6" fill="#7dbcff"/><text x="284.0" y="225.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">D1</text></g></g><g class="ap" style="--a:11.10s"><g class="ff" style="--a:11.40s;--dx:0px;--dy:-70px"><rect x="442" y="194" width="68" height="44" rx="6" fill="#d3baff"/><text x="476.0" y="225.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">D2</text></g></g><g class="ap" style="--a:11.10s"><g class="ff" style="--a:11.40s;--dx:0px;--dy:-70px"><rect x="620" y="194" width="68" height="44" rx="6" fill="#d3baff"/><text x="654.0" y="225.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#0f1722">D2</text></g></g><g class="pop" style="--a:14.60s"><circle cx="284" cy="216" r="28" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M272.8,204.8 l22.4,22.4 M295.2,204.8 l-22.4,22.4" fill="none" stroke="#ff8a8a" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" /></g><g class="pop" style="--a:15.40s"><circle cx="476" cy="216" r="28" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M464.8,204.8 l22.4,22.4 M487.2,204.8 l-22.4,22.4" fill="none" stroke="#ff8a8a" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:4.40s"><rect x="784.0" y="0.0" width="368.0" height="108.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="804.0" y="34.0" font-size="24" font-weight="700" style="fill:#3ecf8e">内側＝ミラー（1）</text><text x="804.0" y="65.0" font-size="21" font-weight="700">まずミラーでペアを作り、</text><text x="804.0" y="93.0" font-size="21" font-weight="700">そのペア同士を束ねる</text></g><g class="ap" style="--a:15.00s"><rect x="784.0" y="116.0" width="368.0" height="108.0" rx="14" fill="rgba(255,93,93,.14)" stroke="#ff8a8a" stroke-width="2.5"/><text x="804.0" y="150.0" font-size="24" font-weight="700" style="fill:#ff8a8a">各ペアで1台ずつ故障</text><text x="804.0" y="181.0" font-size="21" font-weight="700">それでも動き続けられる</text><text x="804.0" y="209.0" font-size="21" font-weight="700">（速度も RAID 0 並み）</text></g><g class="ap" style="--a:18.60s"><rect x="784.0" y="232.0" width="368.0" height="108.0" rx="14" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="804.0" y="266.0" font-size="24" font-weight="700" style="fill:#ffb84d">実効容量は 1/2</text><text x="804.0" y="297.0" font-size="21" font-weight="700">4台 × 300GB</text><text x="804.0" y="325.0" font-size="21" font-weight="700">→ 1/2 の 600GB</text></g></svg><div class="why w14 r" style="--d:22.0s"><span>ここがポイント</span><b class="o">RAID 1+0 は RAID 0+1 より耐障害性が上</b>。0+1 は1台の故障で、ストライピング側の1系統が丸ごと落ちる。</div>
+  </section>
+
+  <!-- 13 XORの性質 -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">FE G3 T5 ｜ Step 3 パリティの原理</div>
+    <h1 class="r h1s" style="--d:.3s">XOR（⊕）の性質</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 320" height="320" xmlns="http://www.w3.org/2000/svg" aria-label="0⊕0=0、0⊕1=1、1⊕0=1、1⊕1=0。A⊕B=Pのとき、A⊕P=B、B⊕P=A"><g class="ap" style="--a:1.00s"><text x="0.0" y="26.0" font-size="26" font-weight="700" style="fill:#ffb84d">異なれば 1、同じなら 0</text></g><g class="ap" style="--a:2.00s"><rect x="0.0" y="48.0" width="246.0" height="126.0" rx="14" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="22.0" y="111.0" font-size="32" font-weight="700">0 ⊕ 0 ＝</text><g class="pop" style="--a:2.80s"><text x="182.0" y="116.0" font-size="52" font-weight="700" style="fill:#eef3f9">0</text></g><text x="123.0" y="154.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">同じ</text></g><g class="ap" style="--a:4.00s"><rect x="262.0" y="48.0" width="246.0" height="126.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="284.0" y="111.0" font-size="32" font-weight="700">0 ⊕ 1 ＝</text><g class="pop" style="--a:4.80s"><text x="444.0" y="116.0" font-size="52" font-weight="700" style="fill:#3ecf8e">1</text></g><text x="385.0" y="154.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">異なる</text></g><g class="ap" style="--a:6.00s"><rect x="0.0" y="190.0" width="246.0" height="126.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="22.0" y="253.0" font-size="32" font-weight="700">1 ⊕ 0 ＝</text><g class="pop" style="--a:6.80s"><text x="182.0" y="258.0" font-size="52" font-weight="700" style="fill:#3ecf8e">1</text></g><text x="123.0" y="296.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">異なる</text></g><g class="ap" style="--a:8.00s"><rect x="262.0" y="190.0" width="246.0" height="126.0" rx="14" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="284.0" y="253.0" font-size="32" font-weight="700">1 ⊕ 1 ＝</text><g class="pop" style="--a:8.80s"><text x="444.0" y="258.0" font-size="52" font-weight="700" style="fill:#eef3f9">0</text></g><text x="385.0" y="296.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">同じ</text></g><g class="ap" style="--a:11.00s"><rect x="556.0" y="0.0" width="596.0" height="316.0" rx="16" fill="#1d1a17" stroke="#ff9900" stroke-width="3"/><text x="578.0" y="36.0" font-size="25" font-weight="700" style="fill:#ffb84d">重要な性質：1つ欠けても戻せる</text></g><g class="ap" style="--a:12.00s"><rect x="590.0" y="58.0" width="66.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="623.0" y="100.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#7dbcff">A</text><text x="676.0" y="100.0" font-size="30" font-weight="700" text-anchor="middle">⊕</text><rect x="696.0" y="58.0" width="66.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="729.0" y="100.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#7dbcff">B</text><text x="786.0" y="99.0" font-size="30" font-weight="700" text-anchor="middle">＝</text><rect x="812.0" y="58.0" width="66.0" height="60.0" rx="10" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="845.0" y="100.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ffb84d">P</text></g><g class="ap" style="--a:12.40s"><text x="898.0" y="98.0" font-size="24" font-weight="700">のとき</text></g><g class="ap" style="--a:15.00s"><rect x="590.0" y="144.0" width="66.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="623.0" y="186.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#7dbcff">A</text><text x="676.0" y="186.0" font-size="30" font-weight="700" text-anchor="middle">⊕</text><rect x="696.0" y="144.0" width="66.0" height="60.0" rx="10" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="729.0" y="186.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ffb84d">P</text><text x="786.0" y="185.0" font-size="30" font-weight="700" text-anchor="middle">＝</text><rect x="812.0" y="144.0" width="66.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="845.0" y="186.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#7dbcff">B</text></g><g class="ap" style="--a:16.00s"><text x="898.0" y="184.0" font-size="23" font-weight="700" style="fill:#3ecf8e">B が欠けても復元</text></g><g class="ap" style="--a:18.40s"><rect x="590.0" y="230.0" width="66.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="623.0" y="272.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#7dbcff">B</text><text x="676.0" y="272.0" font-size="30" font-weight="700" text-anchor="middle">⊕</text><rect x="696.0" y="230.0" width="66.0" height="60.0" rx="10" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="729.0" y="272.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#ffb84d">P</text><text x="786.0" y="271.0" font-size="30" font-weight="700" text-anchor="middle">＝</text><rect x="812.0" y="230.0" width="66.0" height="60.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="845.0" y="272.0" font-size="32" font-weight="700" text-anchor="middle" style="fill:#7dbcff">A</text></g><g class="ap" style="--a:19.40s"><text x="898.0" y="270.0" font-size="23" font-weight="700" style="fill:#3ecf8e">A が欠けても復元</text></g></svg><div class="why w14 r" style="--d:23.0s"><span>ここがポイント</span>A・B・P の3つのうち、<b class="o">どの1つが欠けても、残り2つから復元できる</b>。RAID 5 の原理。</div>
+  </section>
+
+  <!-- 14 パリティで復元する -->
+  <section class="slide" data-dur="52">
+    <div class="kicker r">FE G3 T5 ｜ Step 3 パリティの原理</div>
+    <h1 class="r h1s" style="--d:.3s">パリティで復元する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 388" height="388" xmlns="http://www.w3.org/2000/svg" aria-label="A 10110010 と B 01101011 のXORがパリティ P 11011001。ディスク2が故障したら、AとPのXORで 01101011 を復元できる"><g class="ap" style="--a:1.00s"><text x="0.0" y="24.0" font-size="23" font-weight="700" style="fill:#ffb84d">【書き込み時】P ＝ A ⊕ B を計算して保存する</text></g><g class="ap" style="--a:2.00s"><text x="0.0" y="68.0" font-size="23" font-weight="700" style="fill:#7dbcff">ディスク1 (A)</text></g><g class="ap" style="--a:2.00s"><rect x="220.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="236.9" y="69.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:2.12s"><rect x="276.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="292.9" y="69.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:2.24s"><rect x="332.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="348.9" y="69.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:2.36s"><rect x="388.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="404.9" y="69.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:2.48s"><rect x="444.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="460.9" y="69.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:2.60s"><rect x="500.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="516.9" y="69.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:2.72s"><rect x="556.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="572.9" y="69.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:2.84s"><rect x="612.0" y="38.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="628.9" y="69.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="dimv" style="--a:22.4s"><g class="ap" style="--a:4.60s"><text x="0.0" y="116.0" font-size="23" font-weight="700" style="fill:#d3baff">ディスク2 (B)</text></g><g class="ap" style="--a:4.60s"><rect x="220.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="236.9" y="117.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:4.72s"><rect x="276.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="292.9" y="117.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:4.84s"><rect x="332.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="348.9" y="117.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:4.96s"><rect x="388.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="404.9" y="117.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:5.08s"><rect x="444.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="460.9" y="117.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:5.20s"><rect x="500.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="516.9" y="117.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:5.32s"><rect x="556.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="572.9" y="117.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:5.44s"><rect x="612.0" y="86.0" width="50.0" height="42.0" rx="7" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2"/><text class="mn" xml:space="preserve" x="628.9" y="117.0" font-size="28" style="fill:#eef3f9">1</text></g></g><g class="ap" style="--a:7.40s"><path d="M216,136 H668" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:8.50s"><text x="0.0" y="172.0" font-size="23" font-weight="700" style="fill:#ffb84d">ディスク3 (P)</text></g><g class="pop" style="--a:9.10s"><rect x="220.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="236.9" y="173.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:10.45s"><rect x="276.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="292.9" y="173.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:11.80s"><rect x="332.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="348.9" y="173.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="pop" style="--a:13.15s"><rect x="388.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="404.9" y="173.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:14.50s"><rect x="444.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="460.9" y="173.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:15.85s"><rect x="500.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="516.9" y="173.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="pop" style="--a:17.20s"><rect x="556.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="572.9" y="173.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="pop" style="--a:18.55s"><rect x="612.0" y="142.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="628.9" y="173.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="aph" style="--a:8.40s;--z:9.40s"><rect x="217.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:9.75s;--z:10.75s"><rect x="273.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:11.10s;--z:12.10s"><rect x="329.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:12.45s;--z:13.45s"><rect x="385.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:13.80s;--z:14.80s"><rect x="441.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:15.15s;--z:16.15s"><rect x="497.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:16.50s;--z:17.50s"><rect x="553.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:17.85s;--z:18.85s"><rect x="609.0" y="34.0" width="56.0" height="154.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="pop" style="--a:22.40s"><path d="M210,107 H672" fill="none" stroke="#ff5d5d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" /><circle cx="694" cy="107" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M686,99 l16,16 M702,99 l-16,16" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:24.40s"><text x="0.0" y="222.0" font-size="23" font-weight="700" style="fill:#ff8a8a">【ディスク2が故障】残った A と P から計算し直す</text></g><g class="ap" style="--a:25.40s"><text x="0.0" y="266.0" font-size="23" font-weight="700" style="fill:#7dbcff">ディスク1 (A)</text></g><g class="ap" style="--a:25.40s"><rect x="220.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="236.9" y="267.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:25.52s"><rect x="276.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="292.9" y="267.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:25.64s"><rect x="332.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="348.9" y="267.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:25.76s"><rect x="388.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="404.9" y="267.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:25.88s"><rect x="444.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="460.9" y="267.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:26.00s"><rect x="500.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="516.9" y="267.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:26.12s"><rect x="556.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="572.9" y="267.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:26.24s"><rect x="612.0" y="236.0" width="50.0" height="42.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2"/><text class="mn" xml:space="preserve" x="628.9" y="267.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:26.60s"><text x="0.0" y="314.0" font-size="23" font-weight="700" style="fill:#ffb84d">ディスク3 (P)</text></g><g class="ap" style="--a:26.60s"><rect x="220.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="236.9" y="315.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:26.72s"><rect x="276.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="292.9" y="315.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:26.84s"><rect x="332.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="348.9" y="315.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:26.96s"><rect x="388.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="404.9" y="315.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:27.08s"><rect x="444.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="460.9" y="315.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:27.20s"><rect x="500.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="516.9" y="315.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:27.32s"><rect x="556.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="572.9" y="315.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="ap" style="--a:27.44s"><rect x="612.0" y="284.0" width="50.0" height="42.0" rx="7" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2"/><text class="mn" xml:space="preserve" x="628.9" y="315.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="ap" style="--a:27.80s"><path d="M216,334 H668" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:28.50s"><text x="0.0" y="370.0" font-size="23" font-weight="700" style="fill:#3ecf8e">復元結果</text></g><g class="pop" style="--a:29.10s"><rect x="220.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="236.9" y="371.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="pop" style="--a:30.45s"><rect x="276.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="292.9" y="371.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:31.80s"><rect x="332.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="348.9" y="371.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:33.15s"><rect x="388.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="404.9" y="371.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="pop" style="--a:34.50s"><rect x="444.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="460.9" y="371.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:35.85s"><rect x="500.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="516.9" y="371.0" font-size="28" style="fill:#eef3f9">0</text></g><g class="pop" style="--a:37.20s"><rect x="556.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="572.9" y="371.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="pop" style="--a:38.55s"><rect x="612.0" y="340.0" width="50.0" height="42.0" rx="7" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text class="mn" xml:space="preserve" x="628.9" y="371.0" font-size="28" style="fill:#eef3f9">1</text></g><g class="aph" style="--a:28.40s;--z:29.40s"><rect x="217.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:29.75s;--z:30.75s"><rect x="273.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:31.10s;--z:32.10s"><rect x="329.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:32.45s;--z:33.45s"><rect x="385.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:33.80s;--z:34.80s"><rect x="441.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:35.15s;--z:36.15s"><rect x="497.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:36.50s;--z:37.50s"><rect x="553.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="aph" style="--a:37.85s;--z:38.85s"><rect x="609.0" y="232.0" width="56.0" height="152.0" rx="9" fill="rgba(255,210,122,.16)" stroke="#ffd27a" stroke-width="3"/></g><g class="ap" style="--a:7.60s"><rect x="736.0" y="0.0" width="416.0" height="108.0" rx="14" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="756.0" y="36.0" font-size="24" font-weight="700" style="fill:#ffb84d">各桁を XOR（A ⊕ B）</text><text x="756.0" y="72.0" font-size="22" font-weight="700">異なれば 1、同じなら 0</text></g><g class="ap" style="--a:22.80s"><rect x="736.0" y="118.0" width="416.0" height="74.0" rx="14" fill="rgba(255,93,93,.14)" stroke="#ff8a8a" stroke-width="2.5"/><text x="756.0" y="164.0" font-size="24" font-weight="700" style="fill:#ff8a8a">ディスク2 が故障 → 読めない</text></g><g class="ap" style="--a:28.00s"><rect x="736.0" y="236.0" width="416.0" height="92.0" rx="14" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="756.0" y="272.0" font-size="24" font-weight="700" style="fill:#7dbcff">各桁を XOR（A ⊕ P）</text><text x="756.0" y="308.0" font-size="22" font-weight="700">書き込み時と同じ計算</text></g><g class="pop" style="--a:40.40s"><rect x="736.0" y="338.0" width="416.0" height="48.0" rx="12" fill="#173a35" stroke="#3ecf8e" stroke-width="3"/><text x="944.0" y="370.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">元のディスク2と完全に一致</text></g></svg><div class="why w14 r ln1" style="--d:44.0s"><span>ここがポイント</span>1台なら復元できるが、<b class="o">2台同時に壊れると、未知の値が2つになり復元不能</b>。</div>
+  </section>
+
+  <!-- 15 実効容量 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE G3 T5 ｜ Step 3 実効容量</div>
+    <h1 class="r h1s" style="--d:.3s">実効容量：何台分が使えるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 318" height="318" xmlns="http://www.w3.org/2000/svg" aria-label="RAID 5の実効容量は1台の容量×(台数-1)。300GB×4台なら900GB。RAID 6は台数-2。RAID 4はパリティ専用ディスク1台"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="316.0" rx="16" fill="#1d1a17" stroke="#ff9900" stroke-width="3"/><text x="22.0" y="40.0" font-size="30" font-weight="700" style="fill:#ffb84d">RAID 5</text><text x="140.0" y="39.0" font-size="21" font-weight="700" style="fill:#9fb0c6">1台分がパリティ</text><rect x="22.0" y="58.0" width="522.0" height="54.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="283.0" y="94.0" font-size="28" font-weight="700" text-anchor="middle">1台の容量 ×（台数 − 1）</text></g><g class="ap" style="--a:5.00s"><text x="22.0" y="146.0" font-size="22" font-weight="700" style="fill:#9fb0c6">例：300GB × 4台</text></g><g class="drop" style="--a:5.60s"><path d="M36,170 v66 a42,12 0 0 0 84,0 v-66" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="78" cy="170" rx="42" ry="12" fill="#26354b" stroke="#7dbcff" stroke-width="2.5"/><text x="78.0" y="219.0" font-size="20" font-weight="700" text-anchor="middle">300GB</text></g><g class="drop" style="--a:6.10s"><path d="M138,170 v66 a42,12 0 0 0 84,0 v-66" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="180" cy="170" rx="42" ry="12" fill="#26354b" stroke="#7dbcff" stroke-width="2.5"/><text x="180.0" y="219.0" font-size="20" font-weight="700" text-anchor="middle">300GB</text></g><g class="drop" style="--a:6.60s"><path d="M240,170 v66 a42,12 0 0 0 84,0 v-66" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="282" cy="170" rx="42" ry="12" fill="#26354b" stroke="#7dbcff" stroke-width="2.5"/><text x="282.0" y="219.0" font-size="20" font-weight="700" text-anchor="middle">300GB</text></g><g class="drop" style="--a:7.10s"><path d="M342,170 v66 a42,12 0 0 0 84,0 v-66" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><ellipse cx="384" cy="170" rx="42" ry="12" fill="#26354b" stroke="#ff9900" stroke-width="2.5"/><text x="384.0" y="219.0" font-size="20" font-weight="700" text-anchor="middle">300GB</text></g><g class="ap" style="--a:8.40s"><text x="452.0" y="204.0" font-size="20" font-weight="700" style="fill:#ffb84d">1台分は</text><text x="452.0" y="232.0" font-size="20" font-weight="700" style="fill:#ffb84d">パリティ</text></g><g class="pop" style="--a:10.40s"><text x="22.0" y="296.0" font-size="30" font-weight="700">300 ×（4 − 1）＝ <tspan style="fill:#3ecf8e">900GB</tspan></text></g><g class="ap" style="--a:14.00s"><rect x="586.0" y="0.0" width="566.0" height="136.0" rx="16" fill="#1c1930" stroke="#d3baff" stroke-width="2.5"/><text x="608.0" y="40.0" font-size="30" font-weight="700" style="fill:#d3baff">RAID 6</text><text x="726.0" y="39.0" font-size="20" font-weight="700">パリティ2種類・2台同時故障まで復旧</text><rect x="608.0" y="60.0" width="522.0" height="54.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text x="869.0" y="96.0" font-size="28" font-weight="700" text-anchor="middle">1台の容量 ×（台数 − 2）</text></g><g class="ap" style="--a:20.00s"><rect x="586.0" y="150.0" width="566.0" height="166.0" rx="16" fill="#141f30" stroke="#7dbcff" stroke-width="2.5"/><text x="608.0" y="190.0" font-size="30" font-weight="700" style="fill:#7dbcff">RAID 4</text><text x="608.0" y="228.0" font-size="21" font-weight="700">パリティ専用</text><text x="608.0" y="258.0" font-size="21" font-weight="700">ディスク1台</text></g><g class="ap" style="--a:20.60s"><rect x="770.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="770.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="770.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="770.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="808.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="808.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="808.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="808.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="846.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="846.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="846.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="846.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="884.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="901.0" y="201.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="884.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="901.0" y="225.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="884.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="901.0" y="249.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="884.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="901.0" y="273.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><text x="845.0" y="304.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">RAID 4</text></g><g class="ap" style="--a:22.40s"><rect x="960.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="960.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="960.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="960.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="977.0" y="273.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="998.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="998.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="998.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="1015.0" y="249.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="998.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="1036.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="1036.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="1053.0" y="225.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="1036.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="1036.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="1074.0" y="184.0" width="34.0" height="21.0" rx="3" fill="#ff9900" stroke="#ff9900" stroke-width="0"/><text x="1091.0" y="201.5" font-size="18" font-weight="700" text-anchor="middle" style="fill:#2b1a02">P</text><rect x="1074.0" y="208.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="1074.0" y="232.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><rect x="1074.0" y="256.0" width="34.0" height="21.0" rx="3" fill="#245585" stroke="#4da3ff" stroke-width="0"/><text x="1035.0" y="304.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">RAID 5</text><text x="1035.0" y="174.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">全ディスクに分散</text><text x="845.0" y="174.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">1台に固定</text></g></svg><div class="why w14 r" style="--d:27.0s"><span>試験の鉄則</span>RAID 0＝全容量（冗長性なし）／RAID 1・10＝半分／<b class="o">RAID 5＝1台分を引いた容量</b>。</div>
+  </section>
+
+  <!-- 16 3つの時間 -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">FE G3 T5 ｜ Step 4 磁気ディスクの性能</div>
+    <h1 class="r h1s" style="--d:.3s">磁気ディスク：3つの時間</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 390" height="390" xmlns="http://www.w3.org/2000/svg" aria-label="ヘッドを目的のトラックへ動かすシーク時間、データが回ってくるのを待つ回転待ち時間、読み取るデータ転送時間"><g class="ap" style="--a:1.00s"><circle cx="165" cy="160" r="155" fill="#2a3b54" stroke="#9fb0c6" stroke-width="3"/><circle cx="165" cy="160" r="136.4" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="116.25" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="77.5" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="55.8" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="96.1" fill="none" stroke="#6b82a6" stroke-width="20"/><g class="pl16" style="transform-origin:165px 160px"><path d="M128.9,151.0 L19.1,123.6" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 7"/><path d="M246.5,210.9 A96.1,96.1 0 0 1 141.8,253.2" fill="none" stroke="#ff9900" stroke-width="20"/><path class="draw" pathLength="1" style="--a:14.50s;animation-duration:3.00s;animation-timing-function:linear" d="M141.8,253.2 A96.1,96.1 0 0 0 246.5,210.9" fill="none" stroke="#3ecf8e" stroke-width="20"/></g><circle cx="165" cy="160" r="26.35" fill="#9fb0c6" stroke="#0f1722" stroke-width="2"/><g class="ar16" style="transform-origin:344.8px 333.6px"><path d="M344.8,333.6 L255.3,192.9" fill="none" stroke="#dbe6f3" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" /><circle cx="255.3" cy="192.9" r="10" fill="#fff" stroke="#ff5d5d" stroke-width="4"/></g><circle cx="344.8" cy="333.6" r="15" fill="#8fa6c4" stroke="#fff" stroke-width="2.5"/><text x="310.8" y="341.6" font-size="20" font-weight="700" text-anchor="end">ヘッド</text><text x="4.0" y="20.0" font-size="20" font-weight="700" style="fill:#9fb0c6">トラック</text><path d="M46,30 L93,88" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></g><g class="ap" style="--a:1.60s"><rect x="4" y="365" width="26" height="16" fill="#ff9900"/><text x="38.0" y="380.0" font-size="20" font-weight="700">読みたいデータ</text><rect x="206" y="365" width="26" height="16" fill="#3ecf8e"/><text x="240.0" y="380.0" font-size="20" font-weight="700">読み取った分</text></g><g class="ap" style="--a:3.00s"><rect x="400.0" y="0.0" width="752.0" height="48.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><circle cx="428" cy="24" r="19" fill="#7dbcff"/><text x="428.0" y="32.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text><text x="460.0" y="32.0" font-size="23" font-weight="700">ヘッドを目的のトラックへ動かす</text><text x="1132.0" y="33.0" font-size="26" font-weight="700" text-anchor="end" style="fill:#7dbcff">シーク時間</text></g><g class="ap" style="--a:7.00s"><rect x="400.0" y="56.0" width="752.0" height="48.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2.5"/><circle cx="428" cy="80" r="19" fill="#d3baff"/><text x="428.0" y="88.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text><text x="460.0" y="88.0" font-size="23" font-weight="700">データが回ってくるのを待つ</text><text x="1132.0" y="89.0" font-size="26" font-weight="700" text-anchor="end" style="fill:#d3baff">回転待ち時間</text></g><g class="ap" style="--a:14.50s"><rect x="400.0" y="112.0" width="752.0" height="48.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="428" cy="136" r="19" fill="#3ecf8e"/><text x="428.0" y="144.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">3</text><text x="460.0" y="144.0" font-size="23" font-weight="700">通り過ぎるデータを読み取る</text><text x="1132.0" y="145.0" font-size="26" font-weight="700" text-anchor="end" style="fill:#3ecf8e">データ転送時間</text></g><g class="ap" style="--a:20.00s"><rect x="400.0" y="172.0" width="752.0" height="88.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="3"/><text x="420.0" y="205.0" font-size="24" font-weight="700" style="fill:#ffb84d">平均アクセス時間 ＝</text><text x="776.0" y="244.0" font-size="25" font-weight="700" text-anchor="middle"><tspan style="fill:#7dbcff">平均シーク時間</tspan> ＋ <tspan style="fill:#d3baff">平均回転待ち時間</tspan> ＋ <tspan style="fill:#3ecf8e">データ転送時間</tspan></text></g><g class="ap" style="--a:24.00s"><text x="404.0" y="294.0" font-size="22" font-weight="700" style="fill:#eef3f9">1回転の時間</text><text x="548.0" y="294.0" font-size="23" font-weight="700">＝ 60秒 ÷ 回転速度［回転/分］</text></g><g class="ap" style="--a:26.60s"><text x="404.0" y="336.0" font-size="22" font-weight="700" style="fill:#d3baff">平均回転待ち</text><text x="548.0" y="336.0" font-size="23" font-weight="700">＝ 1回転の時間 ÷ 2</text></g><g class="ap" style="--a:29.20s"><text x="404.0" y="378.0" font-size="22" font-weight="700" style="fill:#3ecf8e">データ転送</text><text x="548.0" y="378.0" font-size="23" font-weight="700">＝ 1回転 ×（読み出すバイト数 ÷ 1トラックの容量）</text></g></svg><div class="why w14 r ln1" style="--d:32.6s"><span>ここがポイント</span>②と③は、必ず<b class="o">「1回転に要する時間」から計算する</b>。</div>
+  </section>
+
+  <!-- 17 計算例アクセス時間 -->
+  <section class="slide" data-dur="48">
+    <div class="kicker r">FE G3 T5 ｜ Step 4 磁気ディスクの性能</div>
+    <h1 class="r h1s" style="--d:.3s">計算例：平均アクセス時間</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 390" height="390" xmlns="http://www.w3.org/2000/svg" aria-label="1回転20ミリ秒、平均回転待ち10ミリ秒、データ転送4ミリ秒。シーク15ミリ秒と合わせて29ミリ秒"><g class="ap" style="--a:1.00s"><circle cx="165" cy="160" r="155" fill="#2a3b54" stroke="#9fb0c6" stroke-width="3"/><circle cx="165" cy="160" r="136.4" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="116.25" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="77.5" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="55.8" fill="none" stroke="#46597a" stroke-width="2"/><circle cx="165" cy="160" r="96.1" fill="none" stroke="#6b82a6" stroke-width="20"/><g class="pl17" style="transform-origin:165px 160px"><path d="M177.7,125.0 L216.4,18.7" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 7"/><path d="M105.8,235.7 A96.1,96.1 0 0 1 74.7,127.1" fill="none" stroke="#ff9900" stroke-width="20"/><path class="draw" pathLength="1" style="--a:27.00s;animation-duration:3.00s;animation-timing-function:linear" d="M74.7,127.1 A96.1,96.1 0 0 0 105.8,235.7" fill="none" stroke="#3ecf8e" stroke-width="20"/></g><circle cx="165" cy="160" r="26.35" fill="#9fb0c6" stroke="#0f1722" stroke-width="2"/><g class="ar17" style="transform-origin:344.8px 333.6px"><path d="M344.8,333.6 L255.3,192.9" fill="none" stroke="#dbe6f3" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" /><circle cx="255.3" cy="192.9" r="10" fill="#fff" stroke="#ff5d5d" stroke-width="4"/></g><circle cx="344.8" cy="333.6" r="15" fill="#8fa6c4" stroke="#fff" stroke-width="2.5"/></g><g class="ap" style="--a:1.60s"><rect x="4" y="365" width="26" height="16" fill="#ff9900"/><text x="38.0" y="380.0" font-size="20" font-weight="700">読みたいデータ</text><rect x="206" y="365" width="26" height="16" fill="#3ecf8e"/><text x="240.0" y="380.0" font-size="20" font-weight="700">読み取った分</text></g><g class="aph" style="--a:5.00s;--z:9.40s"><rect x="36.0" y="-4.0" width="0.0" height="0.0" rx="10" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="0"/><rect x="0.0" y="318.5" width="214.8" height="37.0" rx="18.5" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="107.4" y="344.6" font-size="21" font-weight="700" text-anchor="middle" style="fill:#7dbcff">シーク：15 ミリ秒</text></g><g class="aph" style="--a:10.00s;--z:19.40s"><rect x="36.0" y="-4.0" width="0.0" height="0.0" rx="10" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="0"/><rect x="0.0" y="318.5" width="206.4" height="37.0" rx="18.5" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="103.2" y="344.6" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffb84d">1回転：20 ミリ秒</text></g><g class="aph" style="--a:20.00s;--z:26.40s"><rect x="36.0" y="-4.0" width="0.0" height="0.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="0"/><rect x="0.0" y="318.5" width="214.8" height="37.0" rx="18.5" fill="#131d2b" stroke="#d3baff" stroke-width="2.5"/><text x="107.4" y="344.6" font-size="21" font-weight="700" text-anchor="middle" style="fill:#d3baff">半回転：10 ミリ秒</text></g><g class="aph" style="--a:27.00s;--z:60.00s"><rect x="36.0" y="-4.0" width="0.0" height="0.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="0"/><rect x="0.0" y="318.5" width="248.4" height="37.0" rx="18.5" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="124.2" y="344.6" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">5分の1回転：4 ミリ秒</text></g><g class="ap" style="--a:1.80s"><rect x="390.0" y="0.0" width="762.0" height="84.0" rx="12" fill="#16202e" stroke="#9fb0c6" stroke-width="2"/><text x="410.0" y="34.0" font-size="22" font-weight="700">回転速度 <tspan style="fill:#ffb84d">3,000 回転/分</tspan></text><text x="790.0" y="34.0" font-size="22" font-weight="700">平均シーク <tspan style="fill:#7dbcff">15 ミリ秒</tspan></text><text x="410.0" y="68.0" font-size="22" font-weight="700">1トラック <tspan style="fill:#ffb84d">10,000 バイト</tspan></text><text x="790.0" y="68.0" font-size="22" font-weight="700">読み出し <tspan style="fill:#ffb84d">2,000 バイト</tspan></text></g><g class="ap" style="--a:9.40s"><rect x="390.0" y="94.0" width="762.0" height="66.0" rx="12" fill="#131d2b" stroke="#ffb84d" stroke-width="2"/><text x="410.0" y="122.0" font-size="21" font-weight="700" style="fill:#ffb84d">Step A</text><text x="488.0" y="122.0" font-size="21" font-weight="700" style="fill:#9fb0c6">1回転に要する時間</text></g><g class="ap" style="--a:11.60s"><text x="410.0" y="149.0" font-size="25" font-weight="700">60秒 ÷ 3,000 ＝ 0.02秒 ＝ <tspan style="fill:#ffb84d">20 ミリ秒</tspan></text></g><g class="ap" style="--a:19.00s"><rect x="390.0" y="168.0" width="762.0" height="66.0" rx="12" fill="#131d2b" stroke="#d3baff" stroke-width="2"/><text x="410.0" y="196.0" font-size="21" font-weight="700" style="fill:#d3baff">Step B</text><text x="488.0" y="196.0" font-size="21" font-weight="700" style="fill:#9fb0c6">平均回転待ち時間（半回転）</text></g><g class="ap" style="--a:21.00s"><text x="410.0" y="223.0" font-size="25" font-weight="700">20 ÷ 2 ＝ <tspan style="fill:#d3baff">10 ミリ秒</tspan></text></g><g class="ap" style="--a:25.60s"><rect x="390.0" y="242.0" width="762.0" height="66.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/><text x="410.0" y="270.0" font-size="21" font-weight="700" style="fill:#3ecf8e">Step C</text><text x="488.0" y="270.0" font-size="21" font-weight="700" style="fill:#9fb0c6">データ転送時間</text></g><g class="ap" style="--a:27.00s"><text x="410.0" y="297.0" font-size="25" font-weight="700">2,000 ÷ 10,000 ＝ 1/5</text></g><g class="ap" style="--a:30.40s"><text x="720.0" y="297.0" font-size="25" font-weight="700">→  20 × 1/5 ＝ <tspan style="fill:#3ecf8e">4 ミリ秒</tspan></text></g><g class="pop" style="--a:35.00s"><rect x="390.0" y="316.0" width="762.0" height="70.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="4"/><text x="410.0" y="360.0" font-size="21" font-weight="700" style="fill:#ffb84d">Step D</text><text x="500.0" y="361.0" font-size="25" font-weight="700"><tspan style="fill:#7dbcff">15</tspan>（シーク）＋ <tspan style="fill:#d3baff">10</tspan>（回転待ち）＋ <tspan style="fill:#3ecf8e">4</tspan>（転送）＝</text><text x="1132.0" y="363.0" font-size="32" font-weight="700" text-anchor="end" style="fill:#ffb84d">29 ミリ秒</text></g></svg><div class="why w14 r ln1" style="--d:42.0s"><span>ここがポイント</span><b class="o">まず「1回転の時間」</b>。回転待ちはその半分、転送はその「読む割合」分。</div>
+  </section>
+
+  <!-- 18 平均か最大か -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE G3 T5 ｜ Step 4 磁気ディスクの性能</div>
+    <h1 class="r h1s" style="--d:.3s">落とし穴：平均か最大か</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 318" height="318" xmlns="http://www.w3.org/2000/svg" aria-label="平均なら半回転、最大なら1回転そのまま。シーク・回転待ち・転送と3つ数える"><defs><marker id="a18s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a18o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a18b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a18g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a18p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a18r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a18y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.20s"><rect x="0.0" y="0.0" width="566.0" height="146.0" rx="16" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="3"/><circle cx="78" cy="73" r="48" fill="#2a3b54" stroke="#6b82a6" stroke-width="3"/><path d="M78.0,25.0 A48,48 0 0 1 86.3,120.3" fill="none" stroke="#b78cff" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a18p)"/><circle cx="78" cy="73" r="8" fill="#9fb0c6"/><text x="156.0" y="46.0" font-size="28" font-weight="700" style="fill:#d3baff">「平均」と書いてあったら</text><text x="156.0" y="86.0" font-size="25" font-weight="700">半回転</text><text x="156.0" y="124.0" font-size="25" font-weight="700" style="fill:#d3baff">→ 1回転の時間 ÷ 2</text></g><g class="ap" style="--a:6.00s"><rect x="586.0" y="0.0" width="566.0" height="146.0" rx="16" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="3"/><circle cx="664" cy="73" r="48" fill="#2a3b54" stroke="#6b82a6" stroke-width="3"/><path d="M664.0,25.0 A48,48 0 0 1 672.3,120.3 A48,48 0 0 1 647.6,27.9" fill="none" stroke="#ff9900" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a18o)"/><circle cx="664" cy="73" r="8" fill="#9fb0c6"/><text x="742.0" y="46.0" font-size="28" font-weight="700" style="fill:#ffb84d">「最大」と書いてあったら</text><text x="742.0" y="86.0" font-size="25" font-weight="700">1回転</text><text x="742.0" y="124.0" font-size="25" font-weight="700" style="fill:#ffb84d">→ 1回転の時間そのまま</text></g><g class="pop" style="--a:11.00s"><rect x="0.0" y="162.0" width="566.0" height="64.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><circle cx="36" cy="194" r="18" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M28.8,186.8 l14.4,14.4 M43.2,186.8 l-14.4,14.4" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /><text x="70.0" y="203.0" font-size="24" font-weight="700">平均回転待ちで「2で割る」のを忘れる</text></g><g class="pop" style="--a:13.60s"><rect x="586.0" y="162.0" width="566.0" height="64.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><circle cx="622" cy="194" r="18" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M614.8,186.8 l14.4,14.4 M629.2,186.8 l-14.4,14.4" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /><text x="656.0" y="203.0" font-size="24" font-weight="700">データ転送時間を丸ごと忘れる</text></g><g class="ap" style="--a:16.60s"><text x="0.0" y="288.0" font-size="26" font-weight="700" style="fill:#3ecf8e">3つ数える</text></g><g class="pop" style="--a:17.00s"><rect x="160.0" y="244.0" width="316.0" height="72.0" rx="14" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="3"/><circle cx="196" cy="280" r="19" fill="#7dbcff"/><text x="196.0" y="288.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text><text x="334.0" y="290.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">シーク</text></g><g class="pop" style="--a:17.90s"><rect x="498.0" y="244.0" width="316.0" height="72.0" rx="14" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="3"/><circle cx="534" cy="280" r="19" fill="#d3baff"/><text x="534.0" y="288.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text><text x="672.0" y="290.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#d3baff">回転待ち</text></g><g class="pop" style="--a:18.80s"><rect x="836.0" y="244.0" width="316.0" height="72.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><circle cx="872" cy="280" r="19" fill="#3ecf8e"/><text x="872.0" y="288.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">3</text><text x="1010.0" y="290.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">転送</text></g></svg><div class="why w14 r" style="--d:21.0s"><span>試験の鉄則</span>計算を始める前に「平均」「最大」を確認。<b class="o">どれを忘れたかで誤答の選択肢が作られている</b>。</div>
+  </section>
+
+  <!-- 19 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">FE G3 ｜ T6</div>
+    <h1 class="r" style="--d:.3s;font-size:64px">T6 性能評価指標</h1>
+    <p class="r" style="--d:.9s">MIPS・命令ミックス・ベンチマーク</p>
+    <div class="dv r" style="--d:1.6s"><div>T4 入出力と割込み</div><div>T5 補助記憶装置</div><div class="on">T6 性能評価指標</div></div>
+  </section>
+
+  <!-- 20 MIPSと命令ミックス -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">FE G3 T6 ｜ Step 1・2 MIPS と命令ミックス</div>
+    <h1 class="r h1s" style="--d:.3s">MIPS と 命令ミックス</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 376" height="376" xmlns="http://www.w3.org/2000/svg" aria-label="MIPSは1秒間に何百万命令を実行できるか。平均命令実行時間は実行時間×出現頻度の合計。MIPSは1000÷平均命令実行時間ns"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="1152.0" height="96.0" rx="14" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="24.0" y="42.0" font-size="32" font-weight="700" style="fill:#7dbcff">MIPS</text><text x="130.0" y="41.0" font-size="27" font-weight="700">＝ 1秒間に何百万命令を実行できるか</text><text x="24.0" y="80.0" font-size="22" font-weight="700" style="fill:#9fb0c6">命令の種類や複雑さは考慮しない、簡易的な指標（Million Instructions Per Second）</text></g><g class="ap" style="--a:7.00s"><text x="0.0" y="132.0" font-size="23" font-weight="700" style="fill:#9fb0c6">命令ミックス：命令ごとの出現頻度の内訳を使って、平均を取る</text></g><g class="ap" style="--a:9.00s"><rect x="0.0" y="148.0" width="1152.0" height="68.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="36" cy="182" r="19" fill="#3ecf8e"/><text x="36.0" y="190.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">1</text><text x="72.0" y="191.0" font-size="25" font-weight="700" style="fill:#3ecf8e">平均命令実行時間</text><text x="394.0" y="191.0" font-size="26" font-weight="700">＝ Σ（各命令の実行時間 × 出現頻度）</text></g><g class="ap" style="--a:15.00s"><rect x="0.0" y="226.0" width="1152.0" height="68.0" rx="12" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2.5"/><circle cx="36" cy="260" r="19" fill="#d3baff"/><text x="36.0" y="268.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">2</text><text x="72.0" y="269.0" font-size="25" font-weight="700" style="fill:#d3baff">MIPS</text><text x="394.0" y="269.0" font-size="26" font-weight="700">＝ 1秒間に実行できる命令数 ÷ 100万</text></g><g class="ap" style="--a:21.00s"><rect x="0.0" y="304.0" width="1152.0" height="68.0" rx="12" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="4"/><circle cx="36" cy="338" r="19" fill="#ffb84d"/><text x="36.0" y="346.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">3</text><text x="72.0" y="347.0" font-size="25" font-weight="700" style="fill:#ffb84d">近道：MIPS</text><text x="394.0" y="347.0" font-size="26" font-weight="700">＝ 1,000 ÷ 平均命令実行時間［ns］</text></g><g class="ap" style="--a:24.00s"><text x="1130.0" y="347.0" font-size="21" font-weight="700" text-anchor="end" style="fill:#ffb84d">1秒 ＝ 10億 ns だから</text></g></svg><div class="why w14 r ln1" style="--d:28.6s"><span>ここがポイント</span>時間は命令の種類で違うので、<b class="o">出現頻度（合計100%）で重み付け</b>して平均する。</div>
+  </section>
+
+  <!-- 21 計算例命令ミックス -->
+  <section class="slide" data-dur="48">
+    <div class="kicker r">FE G3 T6 ｜ Step 2 命令ミックスの計算</div>
+    <h1 class="r h1s" style="--d:.3s">計算例：命令ミックス</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 388" height="388" xmlns="http://www.w3.org/2000/svg" aria-label="10×0.6=6、50×0.2=10、20×0.2=4で平均20ns。1秒に5000万命令で50 MIPS"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="540.0" height="40.0" rx="8" fill="#22324a" stroke="#9fb0c6" stroke-width="0"/><text x="16.0" y="28.0" font-size="20" font-weight="700" style="fill:#9fb0c6">命令の種類</text><text x="330.0" y="28.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">実行時間</text><text x="350.0" y="28.0" font-size="20" font-weight="700" style="fill:#9fb0c6">出現頻度</text></g><g class="ap" style="--a:2.00s"><text x="16.0" y="90.0" font-size="23" font-weight="700" style="fill:#7dbcff">整数演算命令</text><text x="330.0" y="90.0" font-size="24" font-weight="700" text-anchor="end">10 ns</text><path d="M0,120 H540" fill="none" stroke="#2c3d55" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" /></g><rect class="grx" style="--a:2.4s" x="350" y="65" width="180" height="34" rx="5" fill="#7dbcff"/><g class="ap" style="--a:3.40s"><text x="440.0" y="90.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#0f1722">60%</text></g><g class="aph" style="--a:8.00s;--z:11.40s"><rect x="-4.0" y="49.0" width="548.0" height="68.0" rx="10" fill="rgba(255,210,122,.10)" stroke="#ffd27a" stroke-width="3"/></g><g class="ap" style="--a:3.20s"><text x="16.0" y="166.0" font-size="23" font-weight="700" style="fill:#d3baff">浮動小数点演算命令</text><text x="330.0" y="166.0" font-size="24" font-weight="700" text-anchor="end">50 ns</text><path d="M0,196 H540" fill="none" stroke="#2c3d55" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" /></g><rect class="grx" style="--a:3.6s" x="350" y="141" width="60" height="34" rx="5" fill="#d3baff"/><g class="ap" style="--a:4.60s"><text x="420.0" y="166.0" font-size="22" font-weight="700" style="fill:#d3baff">20%</text></g><g class="aph" style="--a:12.00s;--z:15.40s"><rect x="-4.0" y="125.0" width="548.0" height="68.0" rx="10" fill="rgba(255,210,122,.10)" stroke="#ffd27a" stroke-width="3"/></g><g class="ap" style="--a:4.40s"><text x="16.0" y="242.0" font-size="23" font-weight="700" style="fill:#3ecf8e">分岐命令</text><text x="330.0" y="242.0" font-size="24" font-weight="700" text-anchor="end">20 ns</text><path d="M0,272 H540" fill="none" stroke="#2c3d55" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" /></g><rect class="grx" style="--a:4.8s" x="350" y="217" width="60" height="34" rx="5" fill="#3ecf8e"/><g class="ap" style="--a:5.80s"><text x="420.0" y="242.0" font-size="22" font-weight="700" style="fill:#3ecf8e">20%</text></g><g class="aph" style="--a:16.00s;--z:19.40s"><rect x="-4.0" y="201.0" width="548.0" height="68.0" rx="10" fill="rgba(255,210,122,.10)" stroke="#ffd27a" stroke-width="3"/></g><g class="ap" style="--a:6.00s"><text x="350.0" y="302.0" font-size="21" font-weight="700" style="fill:#9fb0c6">合計 100%</text></g><g class="pop" style="--a:39.00s"><rect x="0.0" y="318.0" width="540.0" height="66.0" rx="12" fill="rgba(255,184,77,.14)" stroke="#ffb84d" stroke-width="2.5"/><text x="20.0" y="360.0" font-size="24" font-weight="700" style="fill:#ffb84d">近道</text><text x="90.0" y="361.0" font-size="28" font-weight="700">1,000 ÷ 20 ＝ <tspan style="fill:#ffb84d">50 MIPS</tspan></text></g><g class="ap" style="--a:7.00s"><rect x="570.0" y="0.0" width="582.0" height="196.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="588.0" y="32.0" font-size="22" font-weight="700" style="fill:#ffb84d">① 平均命令実行時間</text></g><g class="ap" style="--a:9.00s"><text x="610.0" y="68.0" font-size="25" font-weight="700">10 × 0.6 ＝</text><text x="850.0" y="68.0" font-size="25" font-weight="700" text-anchor="end" style="fill:#7dbcff">6 ns</text></g><g class="ap" style="--a:13.00s"><text x="610.0" y="102.0" font-size="25" font-weight="700">50 × 0.2 ＝</text><text x="850.0" y="102.0" font-size="25" font-weight="700" text-anchor="end" style="fill:#d3baff">10 ns</text></g><g class="ap" style="--a:17.00s"><text x="610.0" y="136.0" font-size="25" font-weight="700">20 × 0.2 ＝</text><text x="850.0" y="136.0" font-size="25" font-weight="700" text-anchor="end" style="fill:#3ecf8e">4 ns</text></g><g class="ap" style="--a:21.40s"><path d="M610,146 H860" fill="none" stroke="#9fb0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" /><text x="610.0" y="180.0" font-size="24" font-weight="700">合計</text><text x="850.0" y="180.0" font-size="28" font-weight="700" text-anchor="end" style="fill:#ffb84d">20 ns</text></g><g class="ap" style="--a:25.00s"><rect x="570.0" y="206.0" width="582.0" height="86.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/><text x="588.0" y="236.0" font-size="22" font-weight="700" style="fill:#ffb84d">② 1秒間に実行できる命令数</text><text x="588.0" y="276.0" font-size="23" font-weight="700">1,000,000,000 ns ÷ 20 ns ＝ 50,000,000 命令</text></g><g class="pop" style="--a:32.00s"><rect x="570.0" y="302.0" width="582.0" height="82.0" rx="12" fill="#2b2211" stroke="#ff9900" stroke-width="4"/><text x="588.0" y="331.0" font-size="22" font-weight="700" style="fill:#ffb84d">③ MIPS に換算</text><text x="588.0" y="369.0" font-size="24" font-weight="700">50,000,000 ÷ 1,000,000 ＝</text><text x="1134.0" y="368.0" font-size="32" font-weight="700" text-anchor="end" style="fill:#ffb84d">50 MIPS</text></g></svg><div class="why w14 r ln1" style="--d:42.6s"><span>ここがポイント</span>実行時間に<b class="o">出現頻度を掛けてから足す</b>。最後に 1,000 ÷ 平均［ns］。</div>
+  </section>
+
+  <!-- 22 誤答の型とベンチマーク -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE G3 T6 ｜ Step 2・3 誤答の型とベンチマーク</div>
+    <h1 class="r h1s" style="--d:.3s">誤答の型、ベンチマーク</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="単純平均の約37.5 MIPSと、平均20nsをそのまま20 MIPSと答えるのは誤り。MIPSは単純だが実態を反映しきれない。ベンチマークは実用的だが手間がかかる"><g class="ap" style="--a:1.20s"><rect x="0.0" y="0.0" width="566.0" height="150.0" rx="14" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3"/><circle cx="38" cy="40" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M30,32 l16,16 M46,32 l-16,16" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /><text x="72.0" y="49.0" font-size="26" font-weight="700" style="fill:#ff8a8a">単純平均してしまう</text><text x="24.0" y="94.0" font-size="24" font-weight="700">(10+50+20) ÷ 3 ≒ 26.7 ns</text><text x="24.0" y="130.0" font-size="24" font-weight="700" style="fill:#ff8a8a">→ 1,000 ÷ 26.7 ≒ 37.5 MIPS</text></g><g class="ap" style="--a:6.40s"><rect x="586.0" y="0.0" width="566.0" height="150.0" rx="14" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3"/><circle cx="624" cy="40" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="4"/><path d="M616,32 l16,16 M632,32 l-16,16" fill="none" stroke="#ff8a8a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" /><text x="658.0" y="49.0" font-size="26" font-weight="700" style="fill:#ff8a8a">平均の数値をそのまま答える</text><text x="610.0" y="94.0" font-size="24" font-weight="700">平均 20 ns</text><text x="610.0" y="130.0" font-size="24" font-weight="700" style="fill:#ff8a8a">→ 20 MIPS と答えてしまう</text></g><g class="pop" style="--a:11.00s"><rect x="0.0" y="164.0" width="1152.0" height="50.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="576.0" y="198.0" font-size="25" font-weight="700" text-anchor="middle">正しくは、出現頻度で重み付けして 20 ns → <tspan style="fill:#3ecf8e">50 MIPS</tspan></text></g><g class="ap" style="--a:15.00s"><rect x="0.0" y="230.0" width="566.0" height="110.0" rx="14" fill="rgba(77,163,255,.14)" stroke="#7dbcff" stroke-width="2.5"/><text x="22.0" y="268.0" font-size="28" font-weight="700" style="fill:#7dbcff">MIPS</text><text x="22.0" y="312.0" font-size="25" font-weight="700"><tspan style="fill:#3ecf8e">単純</tspan>だが、<tspan style="fill:#ff8a8a">実態を反映しきれない</tspan></text></g><g class="ap" style="--a:19.00s"><rect x="586.0" y="230.0" width="566.0" height="110.0" rx="14" fill="rgba(183,140,255,.14)" stroke="#d3baff" stroke-width="2.5"/><text x="608.0" y="268.0" font-size="28" font-weight="700" style="fill:#d3baff">ベンチマーク</text><text x="608.0" y="312.0" font-size="25" font-weight="700"><tspan style="fill:#3ecf8e">実用的</tspan>だが、<tspan style="fill:#ff8a8a">測定に手間がかかる</tspan></text></g></svg><div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span>ベンチマーク＝<b class="o">実際のアプリケーションに近い処理</b>を実行させ、実用的な性能を測る手法。</div>
+  </section>
+
+  <!-- 23 どれ？ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE G3 T4〜T6 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 358" height="358" xmlns="http://www.w3.org/2000/svg" aria-label="8つの説明に、答えのカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a23s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a23o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a23b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a23g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a23p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a23r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a23y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="33.0" font-size="22" font-weight="700">CPU を介さず周辺装置と</text><text x="16.0" y="63.0" font-size="22" font-weight="700">主記憶が直接やり取り</text></g><g class="ap" style="--a:1.60s"><rect x="370.0" y="0.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.10s"><path class="draw" style="--a:3.10s;animation-duration:0.50s" pathLength="1" d="M330,40 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:1.15s"><rect x="0.0" y="92.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="140.0" font-size="22" font-weight="700">ゼロによる除算</text></g><g class="ap" style="--a:1.60s"><rect x="370.0" y="92.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:6.90s"><path class="draw" style="--a:6.90s;animation-duration:0.50s" pathLength="1" d="M330,132 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="184.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="232.0" font-size="22" font-weight="700">タイマによる時間経過</text></g><g class="ap" style="--a:1.60s"><rect x="370.0" y="184.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:10.70s"><path class="draw" style="--a:10.70s;animation-duration:0.50s" pathLength="1" d="M330,224 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:1.45s"><rect x="0.0" y="276.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="16.0" y="324.0" font-size="22" font-weight="700">ページフォールト</text></g><g class="ap" style="--a:1.60s"><rect x="370.0" y="276.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:14.50s"><path class="draw" style="--a:14.50s;animation-duration:0.50s" pathLength="1" d="M330,316 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:1.60s"><rect x="586.0" y="0.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="48.0" font-size="22" font-weight="700">割込み時に退避する</text></g><g class="ap" style="--a:1.60s"><rect x="956.0" y="0.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:18.30s"><path class="draw" style="--a:18.30s;animation-duration:0.50s" pathLength="1" d="M916,40 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:1.75s"><rect x="586.0" y="92.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="125.0" font-size="22" font-weight="700">ストライピング・</text><text x="602.0" y="155.0" font-size="22" font-weight="700">冗長性なし</text></g><g class="ap" style="--a:1.60s"><rect x="956.0" y="92.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.10s"><path class="draw" style="--a:22.10s;animation-duration:0.50s" pathLength="1" d="M916,132 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:1.90s"><rect x="586.0" y="184.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="217.0" font-size="22" font-weight="700">パリティを</text><text x="602.0" y="247.0" font-size="22" font-weight="700">全ディスクに分散</text></g><g class="ap" style="--a:1.60s"><rect x="956.0" y="184.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:25.90s"><path class="draw" style="--a:25.90s;animation-duration:0.50s" pathLength="1" d="M916,224 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:2.05s"><rect x="586.0" y="276.0" width="326.0" height="80.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="602.0" y="324.0" font-size="22" font-weight="700">平均回転待ち時間</text></g><g class="ap" style="--a:1.60s"><rect x="956.0" y="276.0" width="196.0" height="80.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:29.70s"><path class="draw" style="--a:29.70s;animation-duration:0.50s" pathLength="1" d="M916,316 h34" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a23s)"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:3.40s;--dx:118px;--dy:-92px"><rect x="370.0" y="0.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="468.0" y="50.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">DMA</text></g></g><g class="ap" style="--a:5.80s"><g class="ff" style="--a:7.20s;--dx:118px;--dy:-184px"><rect x="370.0" y="92.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#ff8a8a" stroke-width="3"/><text x="468.0" y="142.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">内部割込み</text></g></g><g class="ap" style="--a:9.60s"><g class="ff" style="--a:11.00s;--dx:118px;--dy:-276px"><rect x="370.0" y="184.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="468.0" y="234.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">外部割込み</text></g></g><g class="ap" style="--a:13.40s"><g class="ff" style="--a:14.80s;--dx:118px;--dy:-368px"><rect x="370.0" y="276.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#ff8a8a" stroke-width="3"/><text x="468.0" y="326.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">内部割込み</text></g></g><g class="ap" style="--a:17.20s"><g class="ff" style="--a:18.60s;--dx:-468px;--dy:-92px"><rect x="956.0" y="0.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="1054.0" y="34.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">プログラム</text><text x="1054.0" y="64.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">カウンタと PSW</text></g></g><g class="ap" style="--a:21.00s"><g class="ff" style="--a:22.40s;--dx:-468px;--dy:-184px"><rect x="956.0" y="92.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1054.0" y="142.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">RAID 0</text></g></g><g class="ap" style="--a:24.80s"><g class="ff" style="--a:26.20s;--dx:-468px;--dy:-276px"><rect x="956.0" y="184.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="1054.0" y="234.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">RAID 5</text></g></g><g class="ap" style="--a:28.60s"><g class="ff" style="--a:30.00s;--dx:-468px;--dy:-368px"><rect x="956.0" y="276.0" width="196.0" height="80.0" rx="10" fill="#14202f" stroke="#d3baff" stroke-width="3"/><text x="1054.0" y="310.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#d3baff">1回転の時間</text><text x="1054.0" y="340.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#d3baff">÷ 2</text></g></g></svg><div class="why w14 r ln1" style="--d:33.6s"><span>ここがポイント</span>割込みは<b class="o">「止めても起きるか」</b>、RAID は<b class="o">「分割・ミラー・パリティ」</b>で見分ける。</div>
+  </section>
+
+  <!-- 24 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE G3 T4〜T6 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">割込みの分類と、3つの計算の型</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#7dbcff"><i>1</i><span>現在はシリアルが主流。DMA は CPU を介さず転送</span></div><div class="sm r" style="--d:3.2s;--c:#ff8a8a"><i>2</i><span>内部割込み＝原因がプログラム自身（ページフォールト・SVC も）、外部割込み＝それ以外</span></div><div class="sm r" style="--d:5.4s;--c:#ffb84d"><i>3</i><span>退避するのはプログラムカウンタと PSW</span></div><div class="sm r" style="--d:7.6s;--c:#3ecf8e"><i>4</i><span>RAID 0 は冗長性なし、1・10 は半分、5 は（台数−1）台分。パリティは XOR</span></div><div class="sm r" style="--d:9.8s;--c:#d3baff"><i>5</i><span>アクセス時間＝シーク＋回転待ち＋転送。MIPS は出現頻度で重み付け</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s;width:330px"><small>いま：FE G3 T4〜T6</small>入出力・RAID・性能評価</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次：T7〜T10</b>アドレス指定・誤り制御・容量計算・省電力</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_G3_コンピュータ構成要素.md T4〜T6</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE G3 T4–T6）の部品 ---------- */
+  var LB='#7dbcff', LG='#ffb84d', mc=0;
+  /* 部品 g を、画面上で (dx,dy) ずれた所から t 秒後に元の位置へ動かす */
+  function mv(svg,g,dx,dy,t,d){ var c='mv'+(mc++); g.setAttribute('class',c);
+    dyn.push('@keyframes '+c+'{from{transform:translate('+f1(dx)+'px,'+f1(dy)+'px)}to{transform:none}}','.slide.active #'+svg.id+' .'+c+'{animation:'+c+' '+(d||1.8)+'s ease-in '+t+'s both}'); return g; }
+  function poly(o,par,L,f,st,w){ return mk('polygon',{points:o.pts(L),fill:f,stroke:st||f,'stroke-width':w||.7,'stroke-linejoin':'round'},par); }
+  function arrow(par,P,col,w){ var n=P.length,a=P[n-2],b=P[n-1],r=Math.atan2(b[1]-a[1],b[0]-a[0]),q=function(d,e){ return f1(b[0]-d*Math.cos(r)+e*Math.sin(r))+','+f1(b[1]-d*Math.sin(r)-e*Math.cos(r)); };
+    var l=pl(par,P.slice(0,n-1).concat([[b[0]-9*Math.cos(r),b[1]-9*Math.sin(r)]]),col,w||3.5,'drw'); l.setAttribute('pathLength','1');
+    mk('polygon',{points:q(0,0)+' '+q(17,9)+' '+q(17,-9),fill:col},par); }
+
+  /* ---------- スライド4：DMA なし／あり ---------- */
+  function build4(svg){
+    var o=new Iso(0,0,1,1), g, i, c;
+    g=lv(svg,'fl',.6); o.box(g,{x:-24,y:-24,z:-14,w:424,d:424,h:14,col:plateCol(SUB,.1),edge:'#4a607f'});
+    /* CPU */
+    g=lv(svg,'cp',1); o.box(g,{x:0,y:0,z:0,w:104,d:104,h:50,col:solidCol('#8a6fc4'),edge:'#ecdfff',ew:3});
+    poly(o,g,[[20,20,50],[84,20,50],[84,84,50],[20,84,50]],'#3b2d5e','#ecdfff',2); c=o.p(52,52,50); text(g,add(c,0,8),'CPU',{fs:22,bold:true,anchor:'middle'});
+    /* 経路：DMA なし */
+    g=lv(svg,'r1',5,RD); arrow(g,sp(o,[[52,268,3],[52,108,3]]),RD,6); 
+    /* 主記憶：基板とチップ */
+    g=lv(svg,'mm',1); o.box(g,{x:270,y:0,z:0,w:104,d:104,h:14,col:solidCol('#2f7a5e'),edge:'#c9f5df',ew:2.5});
+    for(i=0;i<3;i++) o.box(g,{x:280+i*32,y:12,z:14,w:20,d:80,h:30,col:solidCol('#4f9a7c'),edge:'#c9f5df',ew:1.5});
+    arrow(lv(svg,'r2',7,RD),sp(o,[[108,52,3],[250,52,3]]),RD,6);
+    /* 周辺装置：ディスクの箱 */
+    g=lv(svg,'pd',1); o.box(g,{x:0,y:270,z:0,w:104,d:104,h:50,col:solidCol('#8fa6c4'),edge:'#ffffff',ew:2.5});
+    c=o.p(52,322,50); mk('ellipse',{cx:f1(c[0]),cy:f1(c[1]),rx:50,ry:28,fill:'#dbe6f3',stroke:'#5b6f8c','stroke-width':2},g); mk('ellipse',{cx:f1(c[0]),cy:f1(c[1]),rx:11,ry:6,fill:'#5b6f8c'},g);
+    g=lv(svg,'nm',1.4); c=o.p(52,322,50); pill(g,add(c,-34,-54),'周辺装置',{fs:22,stroke:SUB,fill:'#dbe6f3'}); c=o.p(322,52,50); pill(g,add(c,34,-54),'主記憶',{fs:22,stroke:GR,fill:GR});
+    /* 経路：DMA あり */
+    var A=o.p(106,340,3), B=o.p(340,106,3); g=lv(svg,'g1',18,GR); arrow(g,[A,B],GR,8);
+    c=o.p(223,223,3); pill(lv(svg,'gl',19,GR),add(c,0,42),'DMAあり：直接',{fs:23,stroke:GR,fill:GR,hl:true});
+    c=o.p(52,188,3); pill(lv(svg,'rl',5.6,RD),add(c,62,16),'DMAなし',{fs:21,stroke:RD,fill:'#ff8a8a'}); 
+    /* CPU の状態 */
+    c=o.p(52,52,50); g=lv(svg,'b1',8.4,RD); var h=mk('g',{'class':'gone'},g); h.style.setProperty('--z','17s'); pill(h,add(c,0,-62),'CPU が介入：負荷が高い',{fs:23,stroke:RD,fill:'#ff8a8a',hl:true});
+    pill(lv(svg,'b2',21.4,GR),add(c,0,-62),'CPU は他の処理に専念できる',{fs:23,stroke:GR,fill:GR,hl:true});
+    /* 動くデータ */
+    var P=sp(o,[[52,268,3],[52,104,3],[52,52,56],[104,52,3],[266,52,3]]);
+    [0,1,2].forEach(function(k){ dot(svg,lv(svg,'dr'+k,8),P,{dur:3,del:8+k,r:9,col:'#ff8a8a',n:2,ease:'linear'}); });
+    [0,1,2].forEach(function(k){ dot(svg,lv(svg,'dg'+k,20),[A,B],{dur:1.8,del:20+k*.6,r:9,col:GR,ease:'linear'}); });
+  }
+
+  /* ---------- スライド11：RAID 0・1・5・10 ---------- */
+  function cyl(par,c,rx,ry,h,col,edge){ var x0=c[0]-rx, x1=c[0]+rx, y=c[1], s=shades(col), g=mk('g',{},par);
+    mk('path',{d:'M'+f1(x0)+','+f1(y-h)+' V'+f1(y)+' A'+rx+','+ry+' 0 0 0 '+f1(x1)+','+f1(y)+' V'+f1(y-h)+' z',fill:s.left,stroke:edge||'#0f1722','stroke-width':1.5},g);
+    mk('ellipse',{cx:f1(c[0]),cy:f1(y-h),rx:rx,ry:ry,fill:s.top,stroke:edge||'#0f1722','stroke-width':1.5},g); return g; }
+  function build11(svg){
+    var ST=72, H=33, DA='#3f86d6', CO='#2fae78', PA='#ff9900';
+    function grp(id,ox,oy,n,t0,rows,dt){ var o=new Iso(ox,oy,1,1), g=lv(svg,id,t0), i, r, k=0;
+      o.box(g,{x:-40,y:-36,z:-12,w:(n-1)*ST+80,d:72,h:12,col:plateCol(SUB,.16),edge:'#7f93ad',ew:2});
+      for(i=0;i<n;i++) cyl(g,o.p(i*ST,0,0),38,21,6,'#7f93ad','#dbe6f3');
+      /* 奥のディスクから順に、段の下から積む（手前が奥を隠すように、描く順はディスクごと） */
+      var L=[]; for(i=0;i<n;i++) for(r=0;r<rows.length;r++) L.push([i,r]);
+      L.forEach(function(q){ var i=q[0], r=q[1], s=rows[r][i], c=o.p(i*ST,0,6+r*H), at=t0+1.4+(r*dt[0]+dt[1](i));
+        var col=s==='P'?PA:(s.charAt(0)==='*'?CO:DA), G=lv(svg,id+'b'+i+r,at), b=mk('g',{},G); if(s.charAt(0)==='*') s=s.slice(1);
+        G.style.animationDuration='.3s'; cyl(b,c,38,21,H,col,'#0f1722'); text(b,[c[0],c[1]-H/2+21+4],s,{fs:21,bold:true,anchor:'middle',fill:s==='P'?'#2b1a02':'#ffffff'}); mv(svg,b,0,-70,at,.6); });
+      return o; }
+    function head(id,t,x,a,c,b,l){ var G=lv(svg,id,t,c); text(G,[x,24],a,{fs:26,bold:true,anchor:'middle',fill:c}); text(G,[x,50],b,{fs:20,bold:true,anchor:'middle'});
+      l.forEach(function(s,i){ text(lv(svg,id+'f'+i,t+6.4+i*.6),[x,362+i*27],s[0],{fs:20,bold:true,anchor:'middle',fill:s[1]}); }); }
+    var W=[194,194,257,319], X=[2,257,512,830], C=X.map(function(x,i){ return x+W[i]/2; }), ox=X.map(function(x){ return x+66; });
+    grp('r0',ox[0],214,2,1.4,[['D1','D2'],['D3','D4'],['D5','D6']],[1.4,function(i){return i*.7;}]);
+    head('h0',1.2,C[0],'RAID 0',LB,'ストライピング',[['分割して分散','#eef3f9'],['冗長性なし','#ff8a8a']]);
+    grp('r1',ox[1],214,2,12,[['D1','*D1'],['D2','*D2'],['D3','*D3']],[1.4,function(){return 0;}]);
+    head('h1',11.8,C[1],'RAID 1',GR,'ミラーリング',[['同じデータを2台に','#eef3f9'],['実効容量は半分',LG]]);
+    grp('r5',ox[2],202,3,22,[['D1','D2','P'],['D3','P','D4'],['P','D5','D6']],[1.6,function(i){return i*.4;}]);
+    head('h5',21.8,C[2],'RAID 5',LG,'パリティ P を分散配置',[['1台分がパリティ','#eef3f9'],['速度と冗長性のバランス',GR]]);
+    grp('r10',ox[3],188,4,33,[['D1','*D1','D2','*D2'],['D3','*D3','D4','*D4'],['D5','*D5','D6','*D6']],[1.6,function(i){return i>1?.7:0;}]);
+    head('h10',32.8,C[3],'RAID 10',PU,'ミラーのペアをストライピング',[['速度も冗長性も高い',GR],['実効容量は半分・コスト高',LG]]);
+    svg.setAttribute('viewBox','0 0 1152 394');
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build4(E('g4')); fitView([E('g4')],6); build11(E('g11'));
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
