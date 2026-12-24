@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>プロジェクトマネジメント（後半）：EVM（PV・EV・AC・SV・CV・SPI・CPI・EAC）・ガントチャート・ファストトラッキングとクラッシング・パレート図・信頼度成長曲線・進捗率の加重平均・ブルックスの法則と連絡経路の数（FE M1 T5・T6・T8〜T10）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（FE M1 T5〜T10 EVM・短縮・品質・進捗率・連絡経路）の部品 =====
+     色：PV＝青、EV＝緑、AC＝オレンジ、答え＝緑、誤り・超過・遅れ＝赤 */
+  .fsv .mn,.iso .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  .fsv .mn{white-space:pre}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .6s var(--a) forwards}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt .terms li b{color:var(--c)} .split .txt .terms li{border-left-color:var(--c)}
+  .fsv .sup{font-size:.62em}
+  /* ---- 計算パネル（calc panel） ----
+     .cpb＝地、.cph＝見出しの帯、.cur＝いま計算している行の帯（--a で出て --z で次の行へ移る）、
+     .use＝その行が使う数の枠（図の側にも同じ --a／--z で付ける）、行は .ap、答えの箱は .cpa（.pop で出す） */
+  .fsv .cpb{fill:#0b121c;stroke:#4a607f;stroke-width:2}
+  .fsv .cph{fill:#26354b}
+  .fsv .cur{fill:rgba(255,153,0,.17);opacity:0}
+  .fsv .use{fill:none;stroke:#fff;stroke-width:3;opacity:0}
+  .slide.active .fsv .cur,.slide.active .fsv .use{animation:show .3s var(--a) forwards,hide .3s var(--z) forwards}
+  .fsv .cpa{fill:rgba(62,207,142,.14);stroke:#3ecf8e;stroke-width:3.5}
+  /* カードや桁が飛んで入る（--dx,--dy ＝出発点までのずれ） */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  /* 棒が左から伸びる／下から伸びる／左へ縮む（--k＝縮んだあとの割合の逆数） */
+  .fsv .grx,.fsv .gry,.fsv .shr{transform-box:fill-box}
+  .fsv .grx{transform-origin:0 50%} .fsv .gry{transform-origin:50% 100%} .fsv .shr{transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw 1.2s ease-in-out var(--a) both}
+  .slide.active .fsv .gry{animation:gry .9s ease-out var(--a) both}
+  .slide.active .fsv .shr{animation:shr 1.8s ease-in-out var(--a) both}
+  @keyframes gry{from{transform:scaleY(0)}to{transform:none}}
+  @keyframes shr{from{transform:scaleX(var(--k))}to{transform:none}}
+  /* 8. 「今日」の線が左から動いてくる */
+  .slide.active .fsv .tod{animation:ff 3s ease-in-out var(--a) both}
+  /* 15. 比較表 */
+  table.t30{table-layout:fixed}
+  table.t30 td,table.t30 th{padding:6px 16px;vertical-align:middle;height:60px;font-size:23px;font-weight:700}
+  table.t30 th{height:52px;border-top:5px solid var(--c);color:var(--c);font-size:25px}
+  table.t30 th:first-child{border-top-color:transparent}
+  table.t30 td:first-child{width:240px;font-size:22px;color:var(--sub)}
+  /* 区切り・まとめ */
+  .dv{display:flex;gap:12px;margin-top:44px}
+  .dv div{border:2px solid var(--line);border-radius:10px;padding:8px 22px;font-size:22px;font-weight:700;color:var(--sub)}
+  .dv div.on{border-color:var(--accent);color:var(--accent);background:rgba(255,153,0,.1)}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M1</div>
+    <h1 class="r" style="--d:.3s;font-size:47px;white-space:nowrap">EVM・短縮技法・品質管理図・進捗率・連絡経路</h1>
+    <p class="r" style="--d:.9s">進み具合を数字にして判断する</p>
+    <div class="chips" style="max-width:1080px;margin-top:32px"><div class="r" style="--d:1.4s">SV＝EV − PV・CV＝EV − AC</div><div class="r" style="--d:1.8s">差はプラスが良い・比率は1より大きいと良い</div><div class="r" style="--d:2.1s">EAC＝BAC ÷ CPI</div><div class="r" style="--d:2.4s">並行＝ファストトラッキング・投入＝クラッシング</div><div class="r" style="--d:2.8s">どこから＝パレート図・いつ終わる＝信頼度成長曲線</div><div class="r" style="--d:3.1s">進捗率は工数で重み付け</div><div class="r" style="--d:3.5s">連絡経路＝n(n−1)/2</div></div>
+    <p class="src r" style="--d:4.4s">対応：FE_M1_プロジェクトマネジメント.md T5・T6・T8〜T10</p>
+  </section>
+
+  <!-- 2 EVMとは -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M1 T5 ｜ Step 1 EVM とは</div>
+    <h1 class="r h1s" style="--d:.3s">EVM：進捗を金額に換算する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 366" height="366" xmlns="http://www.w3.org/2000/svg" aria-label="金額のものさしの上に、PV 出来高計画値、EV 出来高実績値、AC 実コストの3本の棒が伸びる"><defs><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a2y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="3.0" width="140.0" height="38.0" rx="19" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="70.0" y="29.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">予定通りか</text><text x="150.0" y="30.0" font-size="22" font-weight="700">と</text><rect x="182.0" y="3.0" width="118.0" height="38.0" rx="19" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="241.0" y="29.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">予算内か</text></g><g class="ap" style="--a:2.40s"><text x="306.0" y="30.0" font-size="22" font-weight="700">を、金額という同じものさしで見る（日程だけでは足りない）</text></g><g class="ap" style="--a:6.00s"><rect x="0.0" y="58.0" width="1152.0" height="86.0" rx="12" fill="#131d2b" stroke="#7dbcff" stroke-width="1.5"/><text x="20.0" y="113.0" font-size="38" font-weight="700" style="fill:#7dbcff">PV</text><text x="90.0" y="110.0" font-size="24" font-weight="700">出来高計画値</text></g><g class="ap" style="--a:6.80s"><text x="262.0" y="89.0" font-size="23" font-weight="700">計画時点で「ここまで終わっている予定」の価値</text></g><rect class="grx" style="--a:8.00s" x="262.0" y="100.0" width="640.0" height="32.0" rx="6" fill="#7dbcff"/><g class="ap" style="--a:14.00s"><rect x="0.0" y="152.0" width="1152.0" height="86.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="1.5"/><text x="20.0" y="207.0" font-size="38" font-weight="700" style="fill:#3ecf8e">EV</text><text x="90.0" y="204.0" font-size="24" font-weight="700">出来高実績値</text></g><g class="ap" style="--a:14.80s"><text x="262.0" y="183.0" font-size="23" font-weight="700">実際に「ここまで終わった」作業の価値</text></g><rect class="grx" style="--a:16.00s" x="262.0" y="194.0" width="480.0" height="32.0" rx="6" fill="#3ecf8e"/><g class="ap" style="--a:22.00s"><rect x="0.0" y="246.0" width="1152.0" height="86.0" rx="12" fill="#131d2b" stroke="#ffb84d" stroke-width="1.5"/><text x="20.0" y="301.0" font-size="38" font-weight="700" style="fill:#ffb84d">AC</text><text x="90.0" y="298.0" font-size="24" font-weight="700">実コスト</text></g><g class="ap" style="--a:22.80s"><text x="262.0" y="277.0" font-size="23" font-weight="700">その作業に実際にかかった費用</text></g><rect class="grx" style="--a:24.00s" x="262.0" y="288.0" width="600.0" height="32.0" rx="6" fill="#ffb84d"/><g class="ap" style="--a:3.60s"><path class="draw" style="--a:3.60s;animation-duration:1.00s" pathLength="1" d="M262,352 H1130" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a2s)"/></g><path class="ap" style="--a:3.8s" d="M422,346 v12" stroke="#9fb0c6" stroke-width="2"/><path class="ap" style="--a:3.8s" d="M582,346 v12" stroke="#9fb0c6" stroke-width="2"/><path class="ap" style="--a:3.8s" d="M742,346 v12" stroke="#9fb0c6" stroke-width="2"/><path class="ap" style="--a:3.8s" d="M902,346 v12" stroke="#9fb0c6" stroke-width="2"/><path class="ap" style="--a:3.8s" d="M1062,346 v12" stroke="#9fb0c6" stroke-width="2"/><g class="ap" style="--a:3.60s"><text x="0.0" y="360.0" font-size="22" font-weight="700" style="fill:#9fb0c6">ものさし：金額（価値）</text></g><g class="ap" style="--a:24.00s"><text x="1136.0" y="316.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">棒の長さは例</text></g></svg><div class="why w14 r ln1" style="--d:32.0s"><span>ここがポイント</span>進捗を<b class="o">「金額（価値）」に換算</b>するので、日程とコストを同じものさしで比べられる。</div>
+  </section>
+
+  <!-- 3 SVとCV -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M1 T5 ｜ Step 2 2つの差分</div>
+    <h1 class="r h1s" style="--d:.3s">2つの差：SV と CV</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="中央のEVから左のPV、右のACへ矢印。SVはEVからPVを引く、CVはEVからACを引く"><defs><marker id="a3s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a3y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.00s"><rect x="466.0" y="14.0" width="220.0" height="112.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="4"/><text x="576.0" y="66.0" font-size="46" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">EV</text><text x="576.0" y="104.0" font-size="22" font-weight="700" text-anchor="middle">出来高実績値</text></g><g class="ap" style="--a:2.00s"><text x="576.0" y="152.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ここが基準</text></g><g class="pop" style="--a:4.00s"><rect x="0.0" y="24.0" width="220.0" height="92.0" rx="10" fill="rgba(77,163,255,.18)" stroke="#7dbcff" stroke-width="3"/><text x="110.0" y="68.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#7dbcff">PV</text><text x="110.0" y="101.0" font-size="22" font-weight="700" text-anchor="middle">出来高計画値</text></g><g class="ap" style="--a:5.00s"><path class="draw" style="--a:5.00s;animation-duration:0.80s" pathLength="1" d="M456,70 H232" fill="none" stroke="#7dbcff" stroke-width="5" marker-end="url(#a3b)"/></g><g class="ap" style="--a:5.60s"><text x="344.0" y="48.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">予定との差</text></g><g class="pop" style="--a:18.00s"><rect x="932.0" y="24.0" width="220.0" height="92.0" rx="10" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="3"/><text x="1042.0" y="68.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#ffb84d">AC</text><text x="1042.0" y="101.0" font-size="22" font-weight="700" text-anchor="middle">実コスト</text></g><g class="ap" style="--a:19.00s"><path class="draw" style="--a:19.00s;animation-duration:0.80s" pathLength="1" d="M696,70 H920" fill="none" stroke="#ffb84d" stroke-width="5" marker-end="url(#a3o)"/></g><g class="ap" style="--a:19.60s"><text x="808.0" y="48.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">実コストとの差</text></g><g class="ap" style="--a:7.00s"><rect x="0.0" y="168.0" width="560.0" height="176.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="24.0" y="204.0" font-size="24" font-weight="700" style="fill:#7dbcff">スケジュール差異</text></g><g class="pop" style="--a:8.00s"><text x="280.0" y="246.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#fff">SV ＝ EV − PV</text></g><g class="pop" style="--a:11.00s"><rect x="20.0" y="270.0" width="252.0" height="58.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="146.0" y="307.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">プラス：進んでいる</text></g><g class="pop" style="--a:13.50s"><rect x="288.0" y="270.0" width="252.0" height="58.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="414.0" y="307.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">マイナス：遅れている</text></g><g class="ap" style="--a:21.00s"><rect x="592.0" y="168.0" width="560.0" height="176.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="616.0" y="204.0" font-size="24" font-weight="700" style="fill:#ffb84d">コスト差異</text></g><g class="pop" style="--a:22.00s"><text x="872.0" y="246.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#fff">CV ＝ EV − AC</text></g><g class="pop" style="--a:25.00s"><rect x="612.0" y="270.0" width="252.0" height="58.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="738.0" y="307.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">プラス：予算内</text></g><g class="pop" style="--a:27.50s"><rect x="880.0" y="270.0" width="252.0" height="58.0" rx="10" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><text x="1006.0" y="307.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">マイナス：予算超過</text></g></svg><div class="why w14 r" style="--d:32.0s"><span>試験の鉄則</span>公式の丸暗記ではなく、<b class="o">「EV が基準、そこから何を引くか」</b>で導く。どちらも<b class="g">プラスが良い状態</b>。</div>
+  </section>
+
+  <!-- 4 数値で計算 -->
+  <section class="slide" data-dur="50">
+    <div class="kicker r">FE M1 T5 ｜ Step 3 数値で計算</div>
+    <h1 class="r h1s" style="--d:.3s">数値で計算する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="PV400万円、EV300万円、AC375万円の棒。SVはマイナス100万円で遅れ、CVはマイナス75万円で予算超過"><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="500.0" height="350.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/><text x="20.0" y="36.0" font-size="23" font-weight="700">総予算（BAC）1,000万円・4か月経過</text></g><g class="ap" style="--a:2.00s"><text x="20.0" y="117.0" font-size="32" font-weight="700" style="fill:#7dbcff">PV</text></g><g class="ap" style="--a:2.00s"><text x="88.0" y="80.0" font-size="20" font-weight="700" style="fill:#9fb0c6">計画ではここまで</text></g><rect class="grx" style="--a:2.40s" x="88.0" y="90.0" width="320.0" height="42.0" rx="6" fill="#7dbcff"/><g class="ap" style="--a:3.40s"><text x="100.0" y="120.0" font-size="24" font-weight="700" style="fill:#101a28">400万円</text></g><g class="ap" style="--a:4.40s"><text x="20.0" y="211.0" font-size="32" font-weight="700" style="fill:#3ecf8e">EV</text></g><g class="ap" style="--a:4.40s"><text x="88.0" y="174.0" font-size="20" font-weight="700" style="fill:#9fb0c6">実際に終わった分</text></g><rect class="grx" style="--a:4.80s" x="88.0" y="184.0" width="240.0" height="42.0" rx="6" fill="#3ecf8e"/><g class="ap" style="--a:5.80s"><text x="100.0" y="214.0" font-size="24" font-weight="700" style="fill:#101a28">300万円</text></g><g class="ap" style="--a:6.80s"><text x="20.0" y="305.0" font-size="32" font-weight="700" style="fill:#ffb84d">AC</text></g><g class="ap" style="--a:6.80s"><text x="88.0" y="268.0" font-size="20" font-weight="700" style="fill:#9fb0c6">実際に使った費用</text></g><rect class="grx" style="--a:7.20s" x="88.0" y="278.0" width="300.0" height="42.0" rx="6" fill="#ffb84d"/><g class="ap" style="--a:8.20s"><text x="100.0" y="308.0" font-size="24" font-weight="700" style="fill:#101a28">375万円</text></g><g class="ap" style="--a:10.60s"><path d="M328,86 V332" fill="none" stroke="#3ecf8e" stroke-width="3" stroke-dasharray="7 6"/></g><g class="ap" style="--a:13.00s"><rect x="328.0" y="90.0" width="80.0" height="42.0" rx="4" fill="rgba(255,93,93,.55)" stroke="#ff5d5d" stroke-width="3"/><text x="418.0" y="120.0" font-size="24" font-weight="700" style="fill:#ff8a8a">−100</text></g><g class="ap" style="--a:27.00s"><rect x="328.0" y="278.0" width="60.0" height="42.0" rx="4" fill="rgba(255,93,93,.55)" stroke="#ff5d5d" stroke-width="3"/><text x="398.0" y="308.0" font-size="24" font-weight="700" style="fill:#ff8a8a">−75</text></g><rect class="use" style="--a:11.00s;--z:22.00s" x="12.0" y="60.0" width="476.0" height="78.0" rx="7"/><rect class="use" style="--a:11.00s;--z:38.00s" x="12.0" y="154.0" width="476.0" height="78.0" rx="7"/><rect class="use" style="--a:25.00s;--z:38.00s" x="12.0" y="248.0" width="476.0" height="78.0" rx="7"/><g class="ap" style="--a:0.80s"><rect class="cpb" x="524" y="0" width="628" height="350" rx="12"/><path class="cph" d="M525,39 v-27 a11,11 0 0 1 11,-11 h604 a11,11 0 0 1 11,11 v27 z"/><text x="542.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算</text></g><rect class="cur" style="--a:10.00s;--z:24.00s" x="534" y="48" width="608" height="142" rx="8"/><g class="ap" style="--a:10.40s"><text class="mn" xml:space="preserve" x="552.0 569.4 586.8 604.2 621.6 639.0 656.4 673.8 691.2 708.6 726.0 743.4" y="86.0" font-size="30" style="fill:#dbe6f3">SV = EV − PV</text></g><g class="ap" style="--a:13.00s"><text class="mn" xml:space="preserve" x="639.0 656.4 673.8 691.2 708.6 726.0 743.4 760.8 778.2" y="130.0" font-size="30" style="fill:#fff">300 − 400</text></g><g class="ap" style="--a:13.00s"><text class="mn" xml:space="preserve" x="604.2" y="130.0" font-size="30" style="fill:#fff">=</text></g><g class="pop" style="--a:16.00s"><rect x="828.0" y="64.0" width="300.0" height="72.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3.5"/><text x="978.0" y="113.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#fff">＝ −100万円</text></g><g class="ap" style="--a:18.50s"><text x="552.0" y="172.0" font-size="24" font-weight="700" style="fill:#ff8a8a">→ 遅れている</text></g><g class="ap" style="--a:19.50s"><text x="1128.0" y="171.0" font-size="20" font-weight="700" text-anchor="end">予定より100万円分、終わっていない</text></g><rect class="cur" style="--a:24.00s;--z:37.00s" x="534" y="200" width="608" height="142" rx="8"/><g class="ap" style="--a:24.40s"><text class="mn" xml:space="preserve" x="552.0 569.4 586.8 604.2 621.6 639.0 656.4 673.8 691.2 708.6 726.0 743.4" y="238.0" font-size="30" style="fill:#dbe6f3">CV = EV − AC</text></g><g class="ap" style="--a:27.00s"><text class="mn" xml:space="preserve" x="639.0 656.4 673.8 691.2 708.6 726.0 743.4 760.8 778.2" y="282.0" font-size="30" style="fill:#fff">300 − 375</text></g><g class="ap" style="--a:27.00s"><text class="mn" xml:space="preserve" x="604.2" y="282.0" font-size="30" style="fill:#fff">=</text></g><g class="pop" style="--a:30.00s"><rect x="828.0" y="216.0" width="300.0" height="72.0" rx="12" fill="#3a1f27" stroke="#ff5d5d" stroke-width="3.5"/><text x="978.0" y="265.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#fff">＝ −75万円</text></g><g class="ap" style="--a:32.50s"><text x="552.0" y="324.0" font-size="24" font-weight="700" style="fill:#ff8a8a">→ 予算を超過</text></g><g class="ap" style="--a:33.50s"><text x="1128.0" y="323.0" font-size="20" font-weight="700" text-anchor="end">300万円分の価値に375万円使った</text></g></svg><div class="why w14 r" style="--d:40.0s"><span>ここがポイント</span>SV も CV もマイナス ＝ <b class="r">予定より遅れていて、しかも予算を超えている</b>。</div>
+  </section>
+
+  <!-- 5 ACとPVを比べない -->
+  <section class="slide" data-dur="28">
+    <div class="kicker r">FE M1 T5 ｜ Step 3 つまずきやすい所</div>
+    <h1 class="r h1s" style="--d:.3s">AC と PV を直接比べない</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="左：AC 375万円とPV 400万円を直接比べるのは誤り。右：必ずEVを経由してPV、ACと比べる"><defs><marker id="a5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a5o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a5y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="548.0" height="344.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="24.0" y="38.0" font-size="24" font-weight="700" style="fill:#ff8a8a">やってはいけない比べ方</text></g><g class="ap" style="--a:1.60s"><text x="24.0" y="95.0" font-size="28" font-weight="700" style="fill:#ffb84d">AC</text></g><rect class="grx" style="--a:1.80s" x="84.0" y="62.0" width="375.0" height="44.0" rx="6" fill="#ffb84d"/><g class="ap" style="--a:2.80s"><text x="445.0" y="93.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#101a28">375万円</text></g><g class="ap" style="--a:2.60s"><text x="24.0" y="153.0" font-size="28" font-weight="700" style="fill:#7dbcff">PV</text></g><rect class="grx" style="--a:2.80s" x="84.0" y="120.0" width="400.0" height="44.0" rx="6" fill="#7dbcff"/><g class="ap" style="--a:3.80s"><text x="470.0" y="151.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#101a28">400万円</text></g><g class="pop" style="--a:5.00s"><rect x="24.0" y="196.0" width="500.0" height="60.0" rx="12" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="274.0" y="234.0" font-size="26" font-weight="700" text-anchor="middle">375 ＜ 400 だから「まだ予算内だ」</text></g><g class="pop" style="--a:8.00s"><circle cx="56" cy="300" r="24" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M49.5,293.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="96.0" y="309.0" font-size="26" font-weight="700" style="fill:#ff8a8a">直接比べると、判断を誤る</text></g><g class="ap" style="--a:11.00s"><rect x="604.0" y="0.0" width="548.0" height="152.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="628.0" y="38.0" font-size="22" font-weight="700" style="fill:#9fb0c6">本当は…</text><text x="628.0" y="80.0" font-size="25" font-weight="700">作業が遅れていて、お金を使う段階まで</text><text x="628.0" y="120.0" font-size="25" font-weight="700" style="fill:#ffb84d">進んでいないだけかもしれない</text></g><g class="ap" style="--a:10.60s"><path class="draw" style="--a:10.60s;animation-duration:0.40s" pathLength="1" d="M556,76 H594" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a5s)"/></g><g class="ap" style="--a:16.00s"><rect x="604.0" y="168.0" width="548.0" height="176.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="628.0" y="204.0" font-size="24" font-weight="700" style="fill:#3ecf8e">必ず EV を経由して比べる</text></g><g class="pop" style="--a:16.60s"><rect x="808.0" y="226.0" width="140.0" height="96.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="4"/><text x="878.0" y="268.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">EV</text><text x="878.0" y="304.0" font-size="22" font-weight="700" text-anchor="middle">300万円</text></g><g class="pop" style="--a:18.00s"><rect x="620.0" y="234.0" width="120.0" height="80.0" rx="10" fill="rgba(77,163,255,.18)" stroke="#7dbcff" stroke-width="2.5"/><text x="680.0" y="268.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#7dbcff">PV</text><text x="680.0" y="301.0" font-size="22" font-weight="700" text-anchor="middle">400万円</text></g><g class="ap" style="--a:18.60s"><path class="draw" style="--a:18.60s;animation-duration:0.50s" pathLength="1" d="M802,274 H746" fill="none" stroke="#7dbcff" stroke-width="4" marker-end="url(#a5b)"/></g><g class="ap" style="--a:19.00s"><text x="774.0" y="258.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">SV</text></g><g class="pop" style="--a:20.00s"><rect x="1016.0" y="234.0" width="120.0" height="80.0" rx="10" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="2.5"/><text x="1076.0" y="268.0" font-size="28" font-weight="700" text-anchor="middle" style="fill:#ffb84d">AC</text><text x="1076.0" y="301.0" font-size="22" font-weight="700" text-anchor="middle">375万円</text></g><g class="ap" style="--a:20.60s"><path class="draw" style="--a:20.60s;animation-duration:0.50s" pathLength="1" d="M954,274 H1010" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a5o)"/></g><g class="ap" style="--a:21.00s"><text x="982.0" y="258.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">CV</text></g></svg><div class="why w14 r" style="--d:23.0s"><span>ここがポイント</span>使った金額が予定を下回っていても安心できない。<b class="o">終わった作業の価値（EV）</b>と比べて初めて分かる。</div>
+  </section>
+
+  <!-- 6 SPI・CPI・EAC -->
+  <section class="slide" data-dur="50">
+    <div class="kicker r">FE M1 T5 ｜ Step 4 比率で見る指標</div>
+    <h1 class="r h1s" style="--d:.3s">比率で見る：SPI・CPI・EAC</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="左に3つの公式。右の計算でSPI 0.75、CPI 0.8、EAC 1,250万円"><g class="ap" style="--a:1.50s"><rect x="0.0" y="0.0" width="500.0" height="112.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="20.0" y="34.0" font-size="22" font-weight="700" style="fill:#7dbcff">スケジュール効率指数</text></g><g class="pop" style="--a:2.30s"><text x="20.0" y="72.0" font-size="32" font-weight="700" style="fill:#fff">SPI ＝ EV ÷ PV</text></g><g class="ap" style="--a:3.30s"><text x="20.0" y="101.0" font-size="20" font-weight="700">1より大きい：進んでいる</text></g><g class="ap" style="--a:5.00s"><rect x="0.0" y="120.0" width="500.0" height="112.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="20.0" y="154.0" font-size="22" font-weight="700" style="fill:#ffb84d">コスト効率指数</text></g><g class="pop" style="--a:5.80s"><text x="20.0" y="192.0" font-size="32" font-weight="700" style="fill:#fff">CPI ＝ EV ÷ AC</text></g><g class="ap" style="--a:6.80s"><text x="20.0" y="221.0" font-size="20" font-weight="700">1より大きい：予算内</text></g><g class="ap" style="--a:8.50s"><rect x="0.0" y="240.0" width="500.0" height="112.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/><text x="20.0" y="274.0" font-size="22" font-weight="700" style="fill:#cdb0ff">完成時総コスト見積り</text></g><g class="pop" style="--a:9.30s"><text x="20.0" y="312.0" font-size="32" font-weight="700" style="fill:#fff">EAC ＝ BAC ÷ CPI</text></g><g class="ap" style="--a:10.30s"><text x="20.0" y="341.0" font-size="20" font-weight="700">今のコスト効率のまま進んだときの総額</text></g><g class="ap" style="--a:13.00s"><rect class="cpb" x="524" y="0" width="628" height="352" rx="12"/><path class="cph" d="M525,39 v-27 a11,11 0 0 1 11,-11 h604 a11,11 0 0 1 11,11 v27 z"/><text x="542.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算</text><text x="1136.0" y="27.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">PV 400・EV 300・AC 375・BAC 1,000（万円）</text></g><rect class="cur" style="--a:14.00s;--z:22.00s" x="534" y="44" width="608" height="78" rx="8"/><rect class="use" style="--a:14.00s;--z:22.00s" x="-4.0" y="-4.0" width="508.0" height="120.0" rx="7"/><g class="ap" style="--a:14.40s"><text class="mn" xml:space="preserve" x="544.0 560.8 577.6 594.5 611.3 628.1 644.9 661.7 678.6 695.4 712.2 729.0 745.8 762.7 779.5" y="79.0" font-size="29" style="fill:#dbe6f3">SPI = 300 ÷ 400</text></g><g class="ap" style="--a:16.60s"><text class="mn" xml:space="preserve" x="840.0 856.9" y="79.0" font-size="29" style="fill:#dbe6f3">= </text></g><g class="pop" style="--a:16.80s"><text class="mn" xml:space="preserve" x="873.7 892.2 910.8 929.4" y="80.0" font-size="32" style="fill:#ff8a8a">0.75</text></g><g class="ap" style="--a:18.40s"><text x="544.0" y="111.0" font-size="21" font-weight="700" style="fill:#9fb0c6">計画の75%のペースでしか進んでいない</text></g><rect class="cur" style="--a:22.00s;--z:30.00s" x="534" y="126" width="608" height="78" rx="8"/><rect class="use" style="--a:22.00s;--z:30.00s" x="-4.0" y="116.0" width="508.0" height="120.0" rx="7"/><g class="ap" style="--a:22.40s"><text class="mn" xml:space="preserve" x="544.0 560.8 577.6 594.5 611.3 628.1 644.9 661.7 678.6 695.4 712.2 729.0 745.8 762.7 779.5" y="161.0" font-size="29" style="fill:#dbe6f3">CPI = 300 ÷ 375</text></g><g class="ap" style="--a:24.60s"><text class="mn" xml:space="preserve" x="840.0 856.9" y="161.0" font-size="29" style="fill:#dbe6f3">= </text></g><g class="pop" style="--a:24.80s"><text class="mn" xml:space="preserve" x="873.7 892.2 910.8" y="162.0" font-size="32" style="fill:#ff8a8a">0.8</text></g><g class="ap" style="--a:26.40s"><text x="544.0" y="193.0" font-size="21" font-weight="700" style="fill:#9fb0c6">1円あたり0.8円分の価値しか生めていない</text></g><rect class="cur" style="--a:30.00s;--z:38.00s" x="534" y="208" width="608" height="78" rx="8"/><rect class="use" style="--a:30.00s;--z:38.00s" x="-4.0" y="236.0" width="508.0" height="120.0" rx="7"/><g class="ap" style="--a:30.40s"><text class="mn" xml:space="preserve" x="544.0 560.8 577.6 594.5 611.3 628.1 644.9 661.7 678.6 695.4 712.2 729.0 745.8 762.7 779.5 796.3 813.1" y="243.0" font-size="29" style="fill:#dbe6f3">EAC = 1,000 ÷ 0.8</text></g><g class="ap" style="--a:32.60s"><text class="mn" xml:space="preserve" x="840.0 856.9" y="243.0" font-size="29" style="fill:#dbe6f3">= </text></g><g class="pop" style="--a:32.80s"><text class="mn" xml:space="preserve" x="873.7 892.2 910.8 929.4 947.9 966.5 1003.6" y="244.0" font-size="32" style="fill:#3ecf8e">1,250万円</text></g><g class="ap" style="--a:34.40s"><text x="544.0" y="275.0" font-size="21" font-weight="700" style="fill:#ff8a8a">予算1,000万円に対して 250万円の超過</text></g><g class="pop" style="--a:39.00s"><rect x="536.0" y="294.0" width="604.0" height="48.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="838.0" y="326.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">検算：CPI 0.8 は 1.25倍の費用 → 1,000 × 1.25 ＝ 1,250</text></g></svg><div class="why w14 r" style="--d:43.0s"><span>試験の鉄則</span><b class="o">差は 0 が基準、比率は 1 が基準</b>（規模が違っても比べられる）。SPI も CPI も <b class="g">EV が分子</b>（割られる側）。</div>
+  </section>
+
+  <!-- 7 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M1</div>
+    <h1 class="r" style="--d:.3s;font-size:54px;white-space:nowrap">T6 ガントチャートとスケジュール短縮</h1>
+    <p class="r" style="--d:.9s">進捗を一覧で見る。遅れたら、どう縮めるか</p>
+    <div class="dv r" style="--d:1.6s"><div>T5 EVM</div><div class="on">T6 スケジュール短縮</div><div>T8 品質管理図</div><div>T9・T10 進捗率と連絡経路</div></div>
+  </section>
+
+  <!-- 8 ガントチャート -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE M1 T6 ｜ Step 1 ガントチャートとは</div>
+    <h1 class="r h1s" style="--d:.3s">ガントチャート：作業を横棒で一覧にする</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="設計、製造、テストの横棒が時間軸に並び、今日の線が製造の上に来る。右はアローダイアグラムとの使い分け"><defs><marker id="a8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a8o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a8p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a8y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="664.0" height="344.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/></g><g class="ap" style="--a:1.40s"><text x="20.0" y="36.0" font-size="22" font-weight="700" style="fill:#ffb84d">縦＝作業</text></g><g class="ap" style="--a:2.00s"><text x="140.0" y="36.0" font-size="22" font-weight="700" style="fill:#7dbcff">横＝時間（日付）</text></g><g class="ap" style="--a:2.00s"><path class="draw" style="--a:2.00s;animation-duration:1.00s" pathLength="1" d="M316,29 H640" fill="none" stroke="#7dbcff" stroke-width="3" marker-end="url(#a8b)"/></g><text x="644.0" y="62.0" font-size="18" font-weight="700"></text><path class="ap" style="--a:2.4s" d="M120,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M185,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M250,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M315,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M380,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M445,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M510,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M575,86 V272" stroke="#2c3d55" stroke-width="1.5"/><path class="ap" style="--a:2.4s" d="M640,86 V272" stroke="#2c3d55" stroke-width="1.5"/><g class="ap" style="--a:2.40s"><text x="152.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">1週</text></g><g class="ap" style="--a:2.40s"><text x="217.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">2週</text></g><g class="ap" style="--a:2.40s"><text x="282.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">3週</text></g><g class="ap" style="--a:2.40s"><text x="347.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">4週</text></g><g class="ap" style="--a:2.40s"><text x="412.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">5週</text></g><g class="ap" style="--a:2.40s"><text x="477.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">6週</text></g><g class="ap" style="--a:2.40s"><text x="542.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">7週</text></g><g class="ap" style="--a:2.40s"><text x="607.5" y="76.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">8週</text></g><g class="ap" style="--a:4.00s"><text x="20.0" y="128.0" font-size="24" font-weight="700">設計</text></g><rect class="grx" style="--a:4.40s" x="120.0" y="98.0" width="195.0" height="42.0" rx="6" fill="#7dbcff"/><g class="ap" style="--a:6.00s"><text x="20.0" y="188.0" font-size="24" font-weight="700">製造</text></g><rect class="grx" style="--a:6.40s" x="315.0" y="158.0" width="195.0" height="42.0" rx="6" fill="#3ecf8e"/><g class="ap" style="--a:8.00s"><text x="20.0" y="248.0" font-size="24" font-weight="700">テスト</text></g><rect class="grx" style="--a:8.40s" x="510.0" y="218.0" width="130.0" height="42.0" rx="6" fill="#cdb0ff"/><g class="ap" style="--a:10.60s"><g class="tod" style="--a:11s;--dx:-286px;--dy:0px"><path d="M406,84 V286" stroke="#ff5d5d" stroke-width="4"/><rect x="369.0" y="286.0" width="74.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="406.0" y="311.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">今日</text></g></g><g class="ap" style="--a:14.40s"><text x="456.0" y="312.0" font-size="22" font-weight="700" style="fill:#3ecf8e">→ 製造が動いている</text></g><g class="ap" style="--a:4.00s"><text x="20.0" y="312.0" font-size="20" font-weight="700" style="fill:#9fb0c6">例</text></g><g class="ap" style="--a:17.00s"><rect x="688.0" y="0.0" width="464.0" height="166.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="708.0" y="38.0" font-size="24" font-weight="700">依存関係・クリティカルパスを</text><text x="708.0" y="72.0" font-size="24" font-weight="700">計算したい</text></g><g class="pop" style="--a:18.40s"><text x="1130.0" y="136.0" font-size="32" font-weight="700" text-anchor="end" style="fill:#ffb84d">→ アローダイアグラム</text></g><g class="ap" style="--a:21.00s"><rect x="688.0" y="178.0" width="464.0" height="166.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="708.0" y="216.0" font-size="24" font-weight="700">進捗を一覧で</text><text x="708.0" y="250.0" font-size="24" font-weight="700">視覚的に把握したい</text></g><g class="pop" style="--a:22.40s"><text x="1130.0" y="314.0" font-size="32" font-weight="700" text-anchor="end" style="fill:#3ecf8e">→ ガントチャート</text></g><g class="ap" style="--a:18.00s"><path d="M716,130 L758,112 L802,130 M716,130 L758,150 L802,130" fill="none" stroke="#ffb84d" stroke-width="3"/><circle cx="716" cy="130" r="9" fill="#131d2b" stroke="#ffb84d" stroke-width="3"/><circle cx="758" cy="112" r="9" fill="#131d2b" stroke="#ffb84d" stroke-width="3"/><circle cx="758" cy="150" r="9" fill="#131d2b" stroke="#ffb84d" stroke-width="3"/><circle cx="802" cy="130" r="9" fill="#131d2b" stroke="#ffb84d" stroke-width="3"/></g><rect class="grx" style="--a:22.00s" x="708.0" y="288.0" width="44.0" height="13.0" rx="3" fill="#7dbcff"/><rect class="grx" style="--a:22.30s" x="740.0" y="306.0" width="44.0" height="13.0" rx="3" fill="#3ecf8e"/><rect class="grx" style="--a:22.60s" x="772.0" y="324.0" width="44.0" height="13.0" rx="3" fill="#cdb0ff"/></svg><div class="why w14 r" style="--d:26.0s"><span>試験の鉄則</span><b class="o">目的の違いで使い分ける</b>。前後関係の計算はアローダイアグラム、「今どの作業が動いているか」はガントチャート。</div>
+  </section>
+
+  <!-- 9 短縮の2技法 -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE M1 T6 ｜ Step 2・3 2つの短縮技法</div>
+    <h1 class="r h1s" style="--d:.3s">ファストトラッキング と クラッシング</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="左：2つの作業の棒が重なって短縮。右：担当者が1人から3人に増えて棒が縮む"><defs><marker id="a9s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a9o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a9b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a9p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a9r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a9y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="562.0" height="350.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="22.0" y="38.0" font-size="28" font-weight="700" style="fill:#7dbcff">ファストトラッキング</text></g><g class="ap" style="--a:2.00s"><text x="22.0" y="72.0" font-size="22" font-weight="700">順番に行う作業を、一部並行して進める</text></g><g class="ap" style="--a:3.00s"><rect x="24.0" y="92.0" width="240.0" height="46.0" rx="6" fill="rgba(77,163,255,.18)" stroke="#7dbcff" stroke-width="2.5"/><text x="144.0" y="123.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">詳細設計（例）</text></g><g class="ap" style="--a:8.00s"><rect x="268.0" y="150.0" width="240.0" height="46.0" rx="6" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:4.00s"><g class="ff" style="--a:8.00s;--dx:120.0px;--dy:0.0px"><rect x="148.0" y="150.0" width="240.0" height="46.0" rx="6" fill="#17463a" stroke="#3ecf8e" stroke-width="2.5"/><text x="268.0" y="181.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">プログラミング（例）</text></g></g><g class="ap" style="--a:10.40s"><path d="M388,204 V236 M508,204 V236" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:10.40s"><path class="draw" style="--a:10.40s;animation-duration:0.60s" pathLength="1" d="M506,220 H392" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a9o)"/></g><g class="ap" style="--a:10.80s"><text x="380.0" y="228.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#ffb84d">短縮</text></g><g class="ap" style="--a:13.00s"><circle cx="42" cy="268" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M35,268 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="70.0" y="276.0" font-size="24" font-weight="700" style="fill:#3ecf8e">追加コストはほぼなし</text></g><g class="ap" style="--a:16.00s"><circle cx="42" cy="314" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M35.5,307.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="70.0" y="322.0" font-size="24" font-weight="700" style="fill:#ff8a8a">調整が増え、手戻りのリスクが上がる</text></g><g class="ap" style="--a:20.00s"><rect x="590.0" y="0.0" width="562.0" height="350.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="612.0" y="38.0" font-size="28" font-weight="700" style="fill:#ffb84d">クラッシング</text></g><g class="ap" style="--a:21.00s"><text x="612.0" y="72.0" font-size="22" font-weight="700">人員・費用を追加投入して短縮する</text></g><g class="pop" style="--a:22.00s"><path d="M622.0,138.0 a16.0,24.0 0 0 1 32.0,0 z" fill="#172233" stroke="#7dbcff" stroke-width="3" stroke-linejoin="round"/><circle cx="638.0" cy="104.0" r="10.0" fill="#172233" stroke="#7dbcff" stroke-width="3"/></g><g class="aph" style="--a:22.00s;--z:25.00s"><text x="674.0" y="128.0" font-size="24" font-weight="700" style="fill:#7dbcff">1人</text></g><g class="pop" style="--a:25.00s"><path d="M670.0,138.0 a16.0,24.0 0 0 1 32.0,0 z" fill="#172233" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><circle cx="686.0" cy="104.0" r="10.0" fill="#172233" stroke="#ffb84d" stroke-width="3"/></g><g class="pop" style="--a:25.60s"><path d="M718.0,138.0 a16.0,24.0 0 0 1 32.0,0 z" fill="#172233" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><circle cx="734.0" cy="104.0" r="10.0" fill="#172233" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:26.00s"><text x="770.0" y="128.0" font-size="24" font-weight="700" style="fill:#ffb84d">1人 → 3人（例）</text></g><g class="ap" style="--a:26.60s"><rect x="614.0" y="150.0" width="484.0" height="46.0" rx="6" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.60s"><rect class="shr" style="--a:27s;--k:2.4" x="614" y="150" width="202" height="46" rx="6" fill="#4a3410" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:22.80s"><text x="715.0" y="181.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">同じ作業</text></g><g class="ap" style="--a:29.00s"><path d="M816,204 V236 M1098,204 V236" stroke="#ffb84d" stroke-width="2.5"/></g><g class="ap" style="--a:29.00s"><path class="draw" style="--a:29.00s;animation-duration:0.60s" pathLength="1" d="M1096,220 H820" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a9o)"/></g><g class="ap" style="--a:29.40s"><text x="808.0" y="228.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#ffb84d">短縮</text></g><g class="ap" style="--a:31.50s"><circle cx="632" cy="268" r="17" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M625,268 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="660.0" y="276.0" font-size="24" font-weight="700" style="fill:#3ecf8e">手戻りのリスクは増えない</text></g><g class="ap" style="--a:34.00s"><circle cx="632" cy="314" r="17" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M625.5,307.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="660.0" y="322.0" font-size="24" font-weight="700" style="fill:#ff8a8a">確実に追加コスト（人件費）がかかる</text></g></svg><div class="why w14 r" style="--d:37.5s"><span>ここがポイント</span><b class="o">トレードオフの種類が違う</b>：「タダで早められるが博打要素がある」か、「確実だが金がかかる」か。</div>
+  </section>
+
+  <!-- 10 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M1</div>
+    <h1 class="r" style="--d:.3s;font-size:54px;white-space:nowrap">T8 品質管理図</h1>
+    <p class="r" style="--d:.9s">品質を「感覚」ではなく「図」で判断する</p>
+    <div class="dv r" style="--d:1.6s"><div>T5 EVM</div><div>T6 スケジュール短縮</div><div class="on">T8 品質管理図</div><div>T9・T10 進捗率と連絡経路</div></div>
+  </section>
+
+  <!-- 11 なぜ図か -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">FE M1 T8 ｜ Step 1 なぜ図で管理するのか</div>
+    <h1 class="r h1s" style="--d:.3s">なぜ品質は「図」で管理するのか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 354" height="354" xmlns="http://www.w3.org/2000/svg" aria-label="感覚による2つの失敗と、2つの問いに答えるパレート図、信頼度成長曲線"><defs><marker id="a11s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a11o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a11g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a11p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a11r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a11y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="560.0" height="142.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="22.0" y="38.0" font-size="25" font-weight="700">「まだバグが出そうな気がする」</text></g><g class="ap" style="--a:2.40s"><text x="22.0" y="76.0" font-size="23" font-weight="700" style="fill:#9fb0c6">感覚でテストを延々と続ける</text></g><g class="pop" style="--a:4.00s"><circle cx="40" cy="112" r="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M33.5,105.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="66.0" y="120.0" font-size="24" font-weight="700" style="fill:#ff8a8a">日程とコストだけが膨らむ</text></g><g class="ap" style="--a:7.00s"><rect x="592.0" y="0.0" width="560.0" height="142.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="614.0" y="38.0" font-size="25" font-weight="700">「もう出ないだろう」</text></g><g class="ap" style="--a:8.40s"><text x="614.0" y="76.0" font-size="23" font-weight="700" style="fill:#9fb0c6">感覚でテストを打ち切る</text></g><g class="pop" style="--a:10.00s"><circle cx="632" cy="112" r="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M625.5,105.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="658.0" y="120.0" font-size="24" font-weight="700" style="fill:#ff8a8a">本番稼働後に障害が噴出する</text></g><g class="pop" style="--a:12.50s"><rect x="150.0" y="160.0" width="852.0" height="52.0" rx="26" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="576.0" y="194.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">原因は、判断の根拠が「感覚」だけ → 不具合の件数を図にする</text></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.40s" pathLength="1" d="M300,218 V240" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a11o)"/></g><g class="ap" style="--a:20.00s"><path class="draw" style="--a:20.00s;animation-duration:0.40s" pathLength="1" d="M852,218 V240" fill="none" stroke="#ffb84d" stroke-width="4" marker-end="url(#a11o)"/></g><g class="ap" style="--a:15.40s"><rect x="0.0" y="246.0" width="560.0" height="106.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="136.0" y="284.0" font-size="24" font-weight="700">どの不具合から潰すべきか</text></g><g class="pop" style="--a:17.00s"><text x="136.0" y="330.0" font-size="32" font-weight="700" style="fill:#7dbcff">→ パレート図</text></g><path class="ap" style="--a:15.4s" d="M24,262 V334 H116" fill="none" stroke="#9fb0c6" stroke-width="3"/><rect class="gry" style="--a:16.00s" x="31.0" y="270.0" width="16.0" height="62.0" rx="2" fill="#7dbcff"/><rect class="gry" style="--a:16.20s" x="52.0" y="290.0" width="16.0" height="42.0" rx="2" fill="#7dbcff"/><rect class="gry" style="--a:16.40s" x="73.0" y="312.0" width="16.0" height="20.0" rx="2" fill="#7dbcff"/><rect class="gry" style="--a:16.60s" x="94.0" y="322.0" width="16.0" height="10.0" rx="2" fill="#7dbcff"/><g class="ap" style="--a:20.40s"><rect x="592.0" y="246.0" width="560.0" height="106.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="728.0" y="284.0" font-size="24" font-weight="700">テストをいつ終わりにしてよいか</text></g><g class="pop" style="--a:22.00s"><text x="728.0" y="330.0" font-size="32" font-weight="700" style="fill:#3ecf8e">→ 信頼度成長曲線</text></g><path class="ap" style="--a:20.4s" d="M616,262 V334 H708" fill="none" stroke="#9fb0c6" stroke-width="3"/><g class="ap" style="--a:21.00s"><path class="draw" style="--a:21.00s;animation-duration:1.20s" pathLength="1" d="M618,332 C650,330 648,276 674,272 S692,268 706,268" fill="none" stroke="#3ecf8e" stroke-width="4"/></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>品質には「何点」と直接測る目盛りがない。だから<b class="o">手に入る数字（不具合の件数）を図にして</b>根拠に変える。</div>
+  </section>
+
+  <!-- 12 パレート図 -->
+  <section class="slide" data-dur="46">
+    <div class="kicker r">FE M1 T8 ｜ Step 2 パレート図</div>
+    <h1 class="r h1s" style="--d:.3s">パレート図：どこから手を付けるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="件数の多い順の棒と累積比率の折れ線。上位2項目で累積約7割"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a12y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><path class="ap" style="--a:.8s" d="M56,46 V296 H664 V46" fill="none" stroke="#9fb0c6" stroke-width="3"/><g class="ap" style="--a:1.00s"><text x="0.0" y="22.0" font-size="20" font-weight="700" style="fill:#9fb0c6">件数（多い順）</text></g><g class="ap" style="--a:11.00s"><text x="716.0" y="22.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#ffb84d">累積比率</text></g><g class="ap" style="--a:11.00s"><text x="672.0" y="54.0" font-size="20" font-weight="700" style="fill:#ffb84d">100%</text></g><g class="ap" style="--a:1.00s"><text x="170.0" y="22.0" font-size="20" font-weight="700" style="fill:#9fb0c6">値は例</text></g><rect class="gry" style="--a:2.00s" x="64.0" y="196.0" width="88.0" height="100.0" rx="4" fill="#7dbcff"/><g class="ap" style="--a:2.00s"><text x="108.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle">入力漏れ</text></g><g class="ap" style="--a:2.70s"><text x="108.0" y="222.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#101a28">80件</text></g><rect class="gry" style="--a:3.20s" x="164.0" y="221.0" width="88.0" height="75.0" rx="4" fill="#7dbcff"/><g class="ap" style="--a:3.20s"><text x="208.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle">設計漏れ</text></g><g class="ap" style="--a:3.90s"><text x="208.0" y="247.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#101a28">60件</text></g><rect class="gry" style="--a:4.40s" x="264.0" y="271.0" width="88.0" height="25.0" rx="4" fill="#5f7390"/><g class="ap" style="--a:4.40s"><text x="308.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle">仕様誤り</text></g><g class="ap" style="--a:5.10s"><text x="308.0" y="263.0" font-size="20" font-weight="700" text-anchor="middle">20件</text></g><rect class="gry" style="--a:5.60s" x="364.0" y="276.0" width="88.0" height="20.0" rx="4" fill="#5f7390"/><g class="ap" style="--a:5.60s"><text x="408.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle">環境差異</text></g><g class="ap" style="--a:6.30s"><text x="408.0" y="268.0" font-size="20" font-weight="700" text-anchor="middle">16件</text></g><rect class="gry" style="--a:6.80s" x="464.0" y="278.5" width="88.0" height="17.5" rx="4" fill="#5f7390"/><g class="ap" style="--a:6.80s"><text x="508.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle">操作誤り</text></g><g class="ap" style="--a:7.50s"><text x="508.0" y="270.5" font-size="20" font-weight="700" text-anchor="middle">14件</text></g><rect class="gry" style="--a:8.00s" x="564.0" y="283.5" width="88.0" height="12.5" rx="4" fill="#5f7390"/><g class="ap" style="--a:8.00s"><text x="608.0" y="322.0" font-size="20" font-weight="700" text-anchor="middle">その他</text></g><g class="ap" style="--a:8.70s"><text x="608.0" y="275.5" font-size="20" font-weight="700" text-anchor="middle">10件</text></g><g class="ap" style="--a:11.00s"><path class="draw" style="--a:11.00s;animation-duration:4.00s" pathLength="1" d="M108.0,196.0 L208.0,121.0 L308.0,96.0 L408.0,76.0 L508.0,58.5 L608.0,46.0" fill="none" stroke="#ffb84d" stroke-width="4"/></g><g class="pop" style="--a:11.20s"><circle cx="108.0" cy="196.0" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:11.40s"><text x="108.0" y="182.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">40%</text></g><g class="pop" style="--a:11.95s"><circle cx="208.0" cy="121.0" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:12.15s"><text x="208.0" y="107.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">70%</text></g><g class="pop" style="--a:12.70s"><circle cx="308.0" cy="96.0" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:12.90s"><text x="308.0" y="82.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">80%</text></g><g class="pop" style="--a:13.45s"><circle cx="408.0" cy="76.0" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:13.65s"><text x="408.0" y="62.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">88%</text></g><g class="pop" style="--a:14.20s"><circle cx="508.0" cy="58.5" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:14.40s"><text x="508.0" y="44.5" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">95%</text></g><g class="pop" style="--a:14.95s"><circle cx="608.0" cy="46.0" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:18.00s"><rect x="59.0" y="75.0" width="196.0" height="255.0" rx="10" fill="none" stroke="#3ecf8e" stroke-width="4"/></g><g class="ap" style="--a:18.40s"><path class="draw" style="--a:18.40s;animation-duration:0.50s" pathLength="1" d="M374,192.0 H262" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a12g)"/></g><g class="pop" style="--a:18.40s"><rect x="364.2" y="173.0" width="267.6" height="38.0" rx="19" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="498.0" y="199.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">上位2項目で累積 約7割</text></g><g class="ap" style="--a:21.00s"><rect x="746.0" y="0.0" width="406.0" height="112.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="764.0" y="36.0" font-size="24" font-weight="700" style="fill:#7dbcff">パレートの法則（80:20）</text><text x="764.0" y="70.0" font-size="22" font-weight="700">少数の原因が、結果の大部分を</text><text x="764.0" y="98.0" font-size="22" font-weight="700">生んでいる</text></g><g class="ap" style="--a:25.50s"><rect x="746.0" y="122.0" width="406.0" height="92.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="764.0" y="160.0" font-size="23" font-weight="700">限られた要員と時間を</text><text x="764.0" y="194.0" font-size="23" font-weight="700" style="fill:#3ecf8e">どこに投入するかを決める図</text></g><g class="ap" style="--a:30.00s"><rect x="746.0" y="224.0" width="406.0" height="118.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/><text x="764.0" y="258.0" font-size="24" font-weight="700" style="fill:#cdb0ff">特性要因図</text><text x="946.0" y="258.0" font-size="22" font-weight="700">原因を洗い出す</text></g><g class="ap" style="--a:32.00s"><path class="draw" style="--a:32.00s;animation-duration:0.40s" pathLength="1" d="M822,268 V294" fill="none" stroke="#9fb0c6" stroke-width="4" marker-end="url(#a12s)"/></g><g class="ap" style="--a:32.60s"><text x="764.0" y="324.0" font-size="24" font-weight="700" style="fill:#7dbcff">パレート図</text></g><g class="ap" style="--a:32.60s"><text x="946.0" y="324.0" font-size="22" font-weight="700">順位を付ける</text></g></svg><div class="why w14 r" style="--d:37.0s"><span>ここがポイント</span>残り4項目を全部つぶすより、<b class="o">上位2項目に人を集中させた方が効果が大きい</b>。</div>
+  </section>
+
+  <!-- 13 信頼度成長曲線 -->
+  <section class="slide" data-dur="44">
+    <div class="kicker r">FE M1 T8 ｜ Step 3 信頼度成長曲線</div>
+    <h1 class="r h1s" style="--d:.3s">信頼度成長曲線：テストを終えてよいか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="S字の曲線が立ち上がり期、成長期、収束期の順に描かれる。右に読み方の3段階"><path class="ap" style="--a:.8s" d="M40,40 V290 H652" fill="none" stroke="#9fb0c6" stroke-width="3"/><g class="ap" style="--a:1.20s"><text x="20.0" y="24.0" font-size="22" font-weight="700" style="fill:#ffb84d">縦：累積不具合件数</text></g><g class="ap" style="--a:1.80s"><text x="652.0" y="348.0" font-size="22" font-weight="700" text-anchor="end" style="fill:#7dbcff">横：テスト消化件数（時間）→</text></g><g class="ap" style="--a:4.00s"><rect x="44" y="44" width="168" height="244" fill="rgba(77,163,255,.18)"/><text x="128.0" y="318.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#7dbcff">① 立ち上がり期</text></g><g class="ap" style="--a:9.00s"><rect x="216" y="44" width="206" height="244" fill="rgba(255,153,0,.17)"/><text x="319.0" y="318.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">② 成長期</text></g><g class="ap" style="--a:14.00s"><rect x="426" y="44" width="222" height="244" fill="rgba(62,207,142,.14)"/><text x="537.0" y="318.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">③ 収束期</text></g><g><g class="ap" style="--a:4.40s"><path class="draw" style="--a:4.40s;animation-duration:3.00s" pathLength="1" d="M42,287 C120,286 165,276 214,238" fill="none" stroke="#7dbcff" stroke-width="6"/></g><g class="ap" style="--a:9.40s"><path class="draw" style="--a:9.40s;animation-duration:3.00s" pathLength="1" d="M214,238 C290,178 340,92 424,76" fill="none" stroke="#ffb84d" stroke-width="6"/></g><g class="ap" style="--a:14.40s"><path class="draw" style="--a:14.40s;animation-duration:3.00s" pathLength="1" d="M424,76 C500,64 560,62 648,62" fill="none" stroke="#3ecf8e" stroke-width="6"/></g></g><g class="ap" style="--a:19.00s"><rect x="690.0" y="34.0" width="462.0" height="96.0" rx="14" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="710.0" y="72.0" font-size="26" font-weight="700" style="fill:#7dbcff">① 立ち上がらない</text><text x="710.0" y="109.0" font-size="23" font-weight="700">テストが進んでいない、または甘い</text></g><g class="ap" style="--a:24.00s"><rect x="690.0" y="140.0" width="462.0" height="96.0" rx="14" fill="#131d2b" stroke="#ffb84d" stroke-width="2.5"/><text x="710.0" y="178.0" font-size="26" font-weight="700" style="fill:#ffb84d">② 上昇が続く</text><text x="710.0" y="215.0" font-size="23" font-weight="700">まだ不具合が大量に埋まっている</text></g><g class="ap" style="--a:29.00s"><rect x="690.0" y="246.0" width="462.0" height="96.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="710.0" y="284.0" font-size="26" font-weight="700" style="fill:#3ecf8e">③ 水平に近づく</text><text x="710.0" y="321.0" font-size="23" font-weight="700">品質が安定 ＝ テスト終結の判断材料</text></g><g class="ap" style="--a:18.60s"><text x="690.0" y="22.0" font-size="22" font-weight="700" style="fill:#9fb0c6">曲線の読み方</text></g></svg><div class="why w14 r" style="--d:35.0s"><span>ここがポイント</span>理想の形は <b class="o">S字</b>。水平に近づいたら「続けても新しい不具合は出にくい」と判断でき、<b class="g">終結の根拠</b>になる。</div>
+  </section>
+
+  <!-- 14 寝たグラフ -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE M1 T8 ｜ Step 3 2本をセットで見る</div>
+    <h1 class="r h1s" style="--d:.3s">同じ「寝たグラフ」でも意味が逆</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 348" height="348" xmlns="http://www.w3.org/2000/svg" aria-label="左：消化件数は伸び、不具合だけ寝ているので品質が安定。右：消化件数も寝ているのでテストしていない"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="560.0" height="346.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><path class="ap" style="--a:1.4s" d="M28,24 V206 H410" fill="none" stroke="#9fb0c6" stroke-width="3"/><g class="ap" style="--a:2.40s"><path class="draw" style="--a:2.40s;animation-duration:2.40s" pathLength="1" d="M30,204 C110,200 120,132 210,128 S300,126 404,126" fill="none" stroke="#ffb84d" stroke-width="6"/></g><g class="ap" style="--a:4.80s"><text x="416.0" y="134.0" font-size="22" font-weight="700" style="fill:#ffb84d">累積不具合</text></g><g class="ap" style="--a:5.60s"><path class="draw" style="--a:5.60s;animation-duration:2.40s" pathLength="1" d="M30,204 L404,38" fill="none" stroke="#7dbcff" stroke-width="6"/></g><g class="ap" style="--a:8.00s"><text x="416.0" y="46.0" font-size="22" font-weight="700" style="fill:#7dbcff">消化件数</text></g><g class="ap" style="--a:9.00s"><text x="24.0" y="246.0" font-size="24" font-weight="700" style="fill:#3ecf8e">消化件数が伸びている</text></g><g class="ap" style="--a:9.00s"><text x="272.0" y="246.0" font-size="24" font-weight="700">＋ 不具合が出ない</text></g><g class="pop" style="--a:10.50s"><rect x="20.0" y="266.0" width="520.0" height="62.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3.5"/><circle cx="52" cy="297" r="18" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M45,297 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="86.0" y="306.0" font-size="27" font-weight="700" style="fill:#3ecf8e">品質が安定した（良い）</text></g><g class="ap" style="--a:13.00s"><rect x="592.0" y="0.0" width="560.0" height="346.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/></g><path class="ap" style="--a:13.4s" d="M620,24 V206 H1002" fill="none" stroke="#9fb0c6" stroke-width="3"/><g class="ap" style="--a:14.40s"><path class="draw" style="--a:14.40s;animation-duration:2.40s" pathLength="1" d="M622,204 C702,200 712,132 802,128 S892,126 996,126" fill="none" stroke="#ffb84d" stroke-width="6"/></g><g class="ap" style="--a:16.80s"><text x="1008.0" y="134.0" font-size="22" font-weight="700" style="fill:#ffb84d">累積不具合</text></g><g class="ap" style="--a:17.60s"><path class="draw" style="--a:17.60s;animation-duration:2.40s" pathLength="1" d="M622,204 L792,86 H996" fill="none" stroke="#7dbcff" stroke-width="6"/></g><g class="ap" style="--a:20.00s"><text x="1008.0" y="94.0" font-size="22" font-weight="700" style="fill:#7dbcff">消化件数</text></g><g class="ap" style="--a:21.00s"><text x="616.0" y="246.0" font-size="24" font-weight="700" style="fill:#ff8a8a">消化件数が伸びていない</text></g><g class="ap" style="--a:21.00s"><text x="888.0" y="246.0" font-size="24" font-weight="700">＋ 不具合が出ない</text></g><g class="pop" style="--a:22.50s"><rect x="612.0" y="266.0" width="520.0" height="62.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="3.5"/><circle cx="644" cy="297" r="18" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M637.5,290.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="678.0" y="306.0" font-size="27" font-weight="700" style="fill:#ff8a8a">そもそもテストしていない（危険）</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>試験の鉄則</span><b class="o">「累積不具合件数」と「テスト消化件数」を必ずセットで見る</b>。片方だけだと、正反対の状況を読み違える。</div>
+  </section>
+
+  <!-- 15 2つの図の役割 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE M1 T8 ｜ Step 4 2つの図の役割の違い</div>
+    <h1 class="r h1s" style="--d:.3s">2つの図の役割</h1>
+    <table class="t30"><tr class="r" style="--d:.8s"><th></th><th style="--c:#7dbcff">パレート図</th><th style="--c:#3ecf8e">信頼度成長曲線</th></tr><tr class="r" style="--d:2.5s"><td>何を並べた図か</td><td>原因の分類ごとの件数（多い順）</td><td>時間経過に対する累積の発見件数</td></tr><tr class="r" style="--d:6.5s"><td>横軸</td><td>不具合の原因の分類</td><td>テストの経過（消化件数・時間）</td></tr><tr class="r" style="--d:10.5s"><td>答えてくれる問い</td><td><b class="b">どこから手を付けるか</b></td><td><b class="g">いつ終わってよいか</b></td></tr><tr class="r" style="--d:14.5s"><td>マネージャの判断</td><td>要員をどこに集中させるか</td><td>テストを継続するか終結するか</td></tr><tr class="r" style="--d:18.5s"><td>理想的な形</td><td>左側の数本が突出している</td><td><b class="g">S字を描いて水平に近づく</b></td></tr></table><div class="why w14 r" style="--d:24.0s"><span>試験の鉄則</span><b class="o">「曲線が寝た＝合格」と即断する選択肢は、まず疑う</b>。そのグラフだけで判断してよいかを考える。</div>
+  </section>
+
+  <!-- 16 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">基本情報技術者試験 ｜ マネジメント系 M1</div>
+    <h1 class="r" style="--d:.3s;font-size:54px;white-space:nowrap">T9・T10 進捗率と連絡経路</h1>
+    <p class="r" style="--d:.9s">作業量で重みを付ける。人が増えると連絡が増える</p>
+    <div class="dv r" style="--d:1.6s"><div>T5 EVM</div><div>T6 スケジュール短縮</div><div>T8 品質管理図</div><div class="on">T9・T10 進捗率と連絡経路</div></div>
+  </section>
+
+  <!-- 17 工程数で数えない -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE M1 T9 ｜ Step 1 なぜ工程の数で数えないか</div>
+    <h1 class="r h1s" style="--d:.3s">工程の数で数えてはいけない</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="要件定義50、設計90、製造200、テスト60人日のブロック。終わった2工程は140人日で、製造だけの200人日より少ない"><g class="pop" style="--a:1.40s"><rect x="0.0" y="0.0" width="620.0" height="56.0" rx="12" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="2.5"/><text x="20.0" y="37.0" font-size="26" font-weight="700">「4工程のうち2つ終わったから50%」</text></g><g class="pop" style="--a:6.00s"><circle cx="660" cy="28" r="22" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M653.5,21.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="694.0" y="37.0" font-size="24" font-weight="700" style="fill:#ff8a8a">工程の頭数で数えている</text></g><g class="pop" style="--a:2.40s"><rect x="0.0" y="74.0" width="140.0" height="106.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text x="70.0" y="108.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">要件定義</text><text x="70.0" y="138.0" font-size="24" font-weight="700" text-anchor="middle">50人日</text><text x="70.0" y="168.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">完了</text></g><g class="pop" style="--a:3.10s"><rect x="150.0" y="74.0" width="252.0" height="106.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text x="276.0" y="108.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">設計</text><text x="276.0" y="138.0" font-size="24" font-weight="700" text-anchor="middle">90人日</text><text x="276.0" y="168.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">完了</text></g><g class="pop" style="--a:3.80s"><rect x="412.0" y="74.0" width="560.0" height="106.0" rx="8" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="3"/><text x="692.0" y="108.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">製造</text><text x="692.0" y="138.0" font-size="24" font-weight="700" text-anchor="middle">200人日</text><text x="692.0" y="168.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">途中</text></g><g class="pop" style="--a:4.50s"><rect x="982.0" y="74.0" width="168.0" height="106.0" rx="8" fill="rgba(159,176,198,.12)" stroke="#9fb0c6" stroke-width="3"/><text x="1066.0" y="108.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#fff">テスト</text><text x="1066.0" y="138.0" font-size="24" font-weight="700" text-anchor="middle">60人日</text><text x="1066.0" y="168.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">未着手</text></g><g class="ap" style="--a:8.50s"><path class="draw" style="--a:8.50s;animation-duration:0.60s" pathLength="1" d="M2,188 v10 H400 v-10" fill="none" stroke="#3ecf8e" stroke-width="3"/></g><g class="ap" style="--a:9.00s"><text x="201.0" y="226.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">50 ＋ 90 ＝ 140人日</text></g><g class="ap" style="--a:11.50s"><path class="draw" style="--a:11.50s;animation-duration:0.60s" pathLength="1" d="M414,188 v10 H970 v-10" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:12.00s"><text x="692.0" y="226.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">製造だけで 200人日</text></g><g class="pop" style="--a:14.00s"><text x="460.5" y="227.0" font-size="34" font-weight="700" text-anchor="middle" style="fill:#fff">＜</text></g><g class="ap" style="--a:18.00s"><rect x="0.0" y="246.0" width="1152.0" height="104.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="24.0" y="286.0" font-size="32" font-weight="700" style="fill:#3ecf8e">加重平均</text><text x="24.0" y="328.0" font-size="22" font-weight="700" style="fill:#9fb0c6">「重みを加えた平均」</text><text x="300.0" y="286.0" font-size="26" font-weight="700">工数（人日）という「重み」を掛けて足し上げる計算</text></g><g class="ap" style="--a:20.50s"><text x="300.0" y="328.0" font-size="24" font-weight="700">作業量の大きい工程ほど、全体の進捗に強く効く</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>試験の鉄則</span>工程を1つ数えることと、<b class="o">作業量を数えること</b>は別物。表の「計画工数」の列は「重みとして使え」という合図。</div>
+  </section>
+
+  <!-- 18 進捗率の計算 -->
+  <section class="slide" data-dur="54">
+    <div class="kicker r">FE M1 T9 ｜ Step 2 計算の手順</div>
+    <h1 class="r h1s" style="--d:.3s">進捗率の計算：重みを掛けて足す</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 356" height="356" xmlns="http://www.w3.org/2000/svg" aria-label="4工程の計画工数と進捗率の表。掛けて足すと110人日、200で割って55%、残作業45%"><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="490.0" height="264.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:0.80s"><text x="20.0" y="28.0" font-size="20" font-weight="700" style="fill:#9fb0c6">工程</text><text x="300.0" y="28.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">計画工数</text><text x="466.0" y="28.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">進捗率</text></g><g class="ap" style="--a:8.00s"><rect class="cpb" x="512" y="0" width="640" height="354" rx="12"/><path class="cph" d="M513,39 v-27 a11,11 0 0 1 11,-11 h616 a11,11 0 0 1 11,11 v27 z"/><text x="530.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">Step A</text><text x="1136.0" y="27.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">計画工数 × 進捗率 ＝ 終わった分</text></g><path class="ap" style="--a:1.6s" d="M10,40 H480" stroke="#2c3d55" stroke-width="1.5"/><g class="ap" style="--a:1.60s"><text x="20.0" y="71.0" font-size="24" font-weight="700">要件定義</text></g><g class="ap" style="--a:1.80s"><text x="300.0" y="71.0" font-size="24" font-weight="700" text-anchor="end">20人日</text></g><g class="ap" style="--a:2.00s"><text x="466.0" y="71.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#3ecf8e">100%</text></g><rect class="use" style="--a:10.00s;--z:14.00s" x="6.0" y="42.0" width="478.0" height="40.0" rx="7"/><rect class="cur" style="--a:10.00s;--z:14.00s" x="522" y="42" width="620" height="40" rx="8"/><g class="ap" style="--a:10.50s"><text class="mn" xml:space="preserve" x="540.0 555.1 570.2 585.2 615.4 645.6 660.6 675.7 690.8 705.9 721.0 736.0 751.1 766.2" y="71.0" font-size="26" style="fill:#dbe6f3"> 20人日 × 100% =</text></g><g class="pop" style="--a:12.00s"><text class="mn" xml:space="preserve" x="1035.5 1050.6 1065.7 1095.8" y="71.0" font-size="26" style="fill:#3ecf8e">20人日</text></g><path class="ap" style="--a:2.8s" d="M10,84 H480" stroke="#2c3d55" stroke-width="1.5"/><g class="ap" style="--a:2.80s"><text x="20.0" y="115.0" font-size="24" font-weight="700">設計</text></g><g class="ap" style="--a:3.00s"><text x="300.0" y="115.0" font-size="24" font-weight="700" text-anchor="end">40人日</text></g><g class="ap" style="--a:3.20s"><text x="466.0" y="115.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#3ecf8e">100%</text></g><rect class="use" style="--a:14.00s;--z:18.00s" x="6.0" y="86.0" width="478.0" height="40.0" rx="7"/><rect class="cur" style="--a:14.00s;--z:18.00s" x="522" y="86" width="620" height="40" rx="8"/><g class="ap" style="--a:14.50s"><text class="mn" xml:space="preserve" x="540.0 555.1 570.2 585.2 615.4 645.6 660.6 675.7 690.8 705.9 721.0 736.0 751.1 766.2" y="115.0" font-size="26" style="fill:#dbe6f3"> 40人日 × 100% =</text></g><g class="pop" style="--a:16.00s"><text class="mn" xml:space="preserve" x="1035.5 1050.6 1065.7 1095.8" y="115.0" font-size="26" style="fill:#3ecf8e">40人日</text></g><path class="ap" style="--a:4.0s" d="M10,128 H480" stroke="#2c3d55" stroke-width="1.5"/><g class="ap" style="--a:4.00s"><text x="20.0" y="159.0" font-size="24" font-weight="700">製造</text></g><g class="ap" style="--a:4.20s"><text x="300.0" y="159.0" font-size="24" font-weight="700" text-anchor="end">100人日</text></g><g class="ap" style="--a:4.40s"><text x="466.0" y="159.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#ffb84d">50%</text></g><rect class="use" style="--a:18.00s;--z:22.00s" x="6.0" y="130.0" width="478.0" height="40.0" rx="7"/><rect class="cur" style="--a:18.00s;--z:22.00s" x="522" y="130" width="620" height="40" rx="8"/><g class="ap" style="--a:18.50s"><text class="mn" xml:space="preserve" x="540.0 555.1 570.2 585.2 615.4 645.6 660.6 675.7 690.8 705.9 721.0 736.0 751.1 766.2" y="159.0" font-size="26" style="fill:#dbe6f3">100人日 ×  50% =</text></g><g class="pop" style="--a:20.00s"><text class="mn" xml:space="preserve" x="1035.5 1050.6 1065.7 1095.8" y="159.0" font-size="26" style="fill:#3ecf8e">50人日</text></g><path class="ap" style="--a:5.2s" d="M10,172 H480" stroke="#2c3d55" stroke-width="1.5"/><g class="ap" style="--a:5.20s"><text x="20.0" y="203.0" font-size="24" font-weight="700">テスト</text></g><g class="ap" style="--a:5.40s"><text x="300.0" y="203.0" font-size="24" font-weight="700" text-anchor="end">40人日</text></g><g class="ap" style="--a:5.60s"><text x="466.0" y="203.0" font-size="24" font-weight="700" text-anchor="end" style="fill:#9fb0c6">0%</text></g><rect class="use" style="--a:22.00s;--z:26.00s" x="6.0" y="174.0" width="478.0" height="40.0" rx="7"/><rect class="cur" style="--a:22.00s;--z:26.00s" x="522" y="174" width="620" height="40" rx="8"/><g class="ap" style="--a:22.50s"><text class="mn" xml:space="preserve" x="540.0 555.1 570.2 585.2 615.4 645.6 660.6 675.7 690.8 705.9 721.0 736.0 751.1 766.2" y="203.0" font-size="26" style="fill:#dbe6f3"> 40人日 ×   0% =</text></g><g class="pop" style="--a:24.00s"><text class="mn" xml:space="preserve" x="1050.6 1065.7 1095.8" y="203.0" font-size="26" style="fill:#3ecf8e">0人日</text></g><g class="ap" style="--a:6.60s"><path d="M10,216 H480" stroke="#9fb0c6" stroke-width="2.5"/><text x="20.0" y="249.0" font-size="24" font-weight="700">合計</text><text x="300.0" y="249.0" font-size="26" font-weight="700" text-anchor="end" style="fill:#fff">200人日</text></g><path class="ap" style="--a:26s" d="M526,218 H1138" stroke="#9fb0c6" stroke-width="2.5"/><g class="ap" style="--a:26.40s"><text class="mn" xml:space="preserve" x="540.0 555.1 570.2 585.2 600.3 615.4 630.5 645.6 660.6 675.7 690.8 705.9 721.0 736.0 751.1 766.2 781.3 796.4" y="250.0" font-size="26" style="fill:#dbe6f3">20 + 40 + 50 + 0 =</text></g><g class="pop" style="--a:28.00s"><text class="mn" xml:space="preserve" x="1012.3 1028.6 1044.8 1061.0 1093.5" y="250.0" font-size="28" style="fill:#3ecf8e">110人日</text></g><rect class="use" style="--a:31.00s;--z:36.00s" x="996.0" y="221.0" width="142.0" height="40.0" rx="7"/><rect class="use" style="--a:31.00s;--z:36.00s" x="184.0" y="221.0" width="126.0" height="40.0" rx="7"/><g class="ap" style="--a:31.00s"><text x="530.0" y="308.0" font-size="20" font-weight="700" style="fill:#ffb84d">Step B</text></g><g class="ap" style="--a:31.00s"><text x="530.0" y="336.0" font-size="20" font-weight="700" style="fill:#9fb0c6">全体との比</text></g><g class="pop" style="--a:33.00s"><rect class="cpa" x="650" y="272" width="250" height="72" rx="12"/><text x="775.0" y="317.7" font-size="27" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">110 ÷ 200 ＝ 55%</text></g><g class="pop" style="--a:37.00s"><rect x="912.0" y="272.0" width="228.0" height="72.0" rx="12" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="3.5"/><text x="1026.0" y="301.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ffb84d">残作業</text><text x="1026.0" y="332.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffb84d">100% − 55% ＝ 45%</text></g><g class="pop" style="--a:42.00s"><rect x="0.0" y="276.0" width="490.0" height="78.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><text x="18.0" y="307.0" font-size="21" font-weight="700" style="fill:#3ecf8e">検算：残りを直接足す</text><text x="18.0" y="340.0" font-size="21" font-weight="700">0 ＋ 50 ＋ 40 ＝ 90人日 → 90 ÷ 200 ＝ 45%</text></g></svg><div class="why w14 r" style="--d:47.0s"><span>ここがポイント</span><b class="o">必ず「残りを直接足す」検算をする</b>。2つの経路で計算して一致すれば、ほぼ計算ミスはない。</div>
+  </section>
+
+  <!-- 19 3つの数え方 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">FE M1 T9 ｜ Step 2・3 数え方を比べる</div>
+    <h1 class="r h1s" style="--d:.3s">3つの数え方を比べる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="工程数で50%、単純平均で62.5%は誤り。工数で重み付けした55%が正しい。EVMのEVとの対応"><defs><marker id="a19s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a19o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a19g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a19p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a19r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a19y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="368.0" height="184.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="20.0" y="38.0" font-size="26" font-weight="700" style="fill:#ff8a8a">工程数で数える</text><text x="20.0" y="76.0" font-size="23" font-weight="700">4工程中 2工程完了</text></g><g class="pop" style="--a:2.60s"><text x="20.0" y="154.0" font-size="58" font-weight="700" style="fill:#9fb0c6">50%</text><circle cx="320" cy="136" r="26" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M313.5,129.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:5.00s"><rect x="392.0" y="0.0" width="368.0" height="184.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/><text x="412.0" y="38.0" font-size="26" font-weight="700" style="fill:#ff8a8a">進捗率の単純平均</text><text x="412.0" y="76.0" font-size="23" font-weight="700">(100＋100＋50＋0) ÷ 4</text></g><g class="pop" style="--a:6.60s"><text x="412.0" y="154.0" font-size="58" font-weight="700" style="fill:#9fb0c6">62.5%</text><circle cx="712" cy="136" r="26" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M705.5,129.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/></g><g class="ap" style="--a:9.00s"><rect x="784.0" y="0.0" width="368.0" height="184.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="4"/><text x="804.0" y="38.0" font-size="26" font-weight="700" style="fill:#3ecf8e">工数で重み付け</text><text x="804.0" y="76.0" font-size="23" font-weight="700">110人日 ÷ 200人日</text></g><g class="pop" style="--a:10.60s"><text x="804.0" y="154.0" font-size="58" font-weight="700" style="fill:#3ecf8e">55%</text><circle cx="1104" cy="136" r="26" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M1097,136 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="ap" style="--a:14.00s"><text x="0.0" y="222.0" font-size="24" font-weight="700" style="fill:#3ecf8e">EVM の EV の計算と同じこと</text></g><g class="ap" style="--a:21.60s"><text x="1152.0" y="222.0" font-size="22" font-weight="700" text-anchor="end">違うのは単位が「人日」か「金額」かだけ</text></g><g class="pop" style="--a:15.00s"><rect x="0.0" y="238.0" width="368.0" height="46.0" rx="10" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="2.5"/><text x="184.0" y="270.0" font-size="24" font-weight="700" text-anchor="middle">計画工数 200人日</text></g><g class="ap" style="--a:15.50s"><path class="draw" style="--a:15.50s;animation-duration:0.30s" pathLength="1" d="M184,294 V285" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#a19s)"/></g><g class="ap" style="--a:15.50s"><path class="draw" style="--a:15.50s;animation-duration:0.30s" pathLength="1" d="M184,294 V303" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#a19s)"/></g><g class="pop" style="--a:15.80s"><rect x="0.0" y="304.0" width="368.0" height="46.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="184.0" y="336.0" font-size="24" font-weight="700" text-anchor="middle">総予算 BAC</text></g><g class="pop" style="--a:17.00s"><rect x="392.0" y="238.0" width="368.0" height="46.0" rx="10" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="2.5"/><text x="576.0" y="270.0" font-size="24" font-weight="700" text-anchor="middle">終わった分 110人日</text></g><g class="ap" style="--a:17.50s"><path class="draw" style="--a:17.50s;animation-duration:0.30s" pathLength="1" d="M576,294 V285" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#a19s)"/></g><g class="ap" style="--a:17.50s"><path class="draw" style="--a:17.50s;animation-duration:0.30s" pathLength="1" d="M576,294 V303" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#a19s)"/></g><g class="pop" style="--a:17.80s"><rect x="392.0" y="304.0" width="368.0" height="46.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="576.0" y="336.0" font-size="24" font-weight="700" text-anchor="middle">EV（出来高実績値）</text></g><g class="pop" style="--a:19.00s"><rect x="784.0" y="238.0" width="368.0" height="46.0" rx="10" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="2.5"/><text x="968.0" y="270.0" font-size="24" font-weight="700" text-anchor="middle">完了率 55%</text></g><g class="ap" style="--a:19.50s"><path class="draw" style="--a:19.50s;animation-duration:0.30s" pathLength="1" d="M968,294 V285" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#a19s)"/></g><g class="ap" style="--a:19.50s"><path class="draw" style="--a:19.50s;animation-duration:0.30s" pathLength="1" d="M968,294 V303" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#a19s)"/></g><g class="pop" style="--a:19.80s"><rect x="784.0" y="304.0" width="368.0" height="46.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="968.0" y="336.0" font-size="24" font-weight="700" text-anchor="middle">EV ÷ BAC</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>試験の鉄則</span><b class="o">重みを掛けるかどうかで答えが変わる</b>。進捗率と EVM は、同じ計算を違う単位で見ているだけ。</div>
+  </section>
+
+  <!-- 20 進捗率の引っかけ -->
+  <section class="slide" data-dur="26">
+    <div class="kicker r">FE M1 T9 ｜ よく出る引っかけパターン</div>
+    <h1 class="r h1s" style="--d:.3s">進捗率の引っかけ</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 344" height="344" xmlns="http://www.w3.org/2000/svg" aria-label="3つの誤りと正しい考え方"><defs><marker id="a20s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a20o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a20b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a20g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a20p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a20r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a20y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="pop" style="--a:1.50s"><rect x="0.0" y="0.0" width="500.0" height="106.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><circle cx="36" cy="53" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M29.5,46.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="74.0" y="44.0" font-size="25" font-weight="700" style="fill:#ff8a8a">完了率を答えてしまう</text><text x="74.0" y="82.0" font-size="22" font-weight="700">55% と答える</text></g><g class="ap" style="--a:4.10s"><path class="draw" style="--a:4.10s;animation-duration:0.50s" pathLength="1" d="M510,53 H574" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a20g)"/></g><g class="ap" style="--a:4.5s"><g class="fi" style="--a:4.3s"><rect x="588.0" y="0.0" width="564.0" height="106.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="624" cy="53" r="20" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M617,53 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="662.0" y="44.0" font-size="24" font-weight="700" style="fill:#3ecf8e">設問が「残作業」なら、引いた残りを答える</text><text x="662.0" y="82.0" font-size="22" font-weight="700">100% − 55% ＝ 45%</text></g></g><g class="pop" style="--a:8.00s"><rect x="0.0" y="118.0" width="500.0" height="106.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><circle cx="36" cy="171" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M29.5,164.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="74.0" y="162.0" font-size="25" font-weight="700" style="fill:#ff8a8a">50%終わった工程を丸ごと残作業に</text><text x="74.0" y="200.0" font-size="22" font-weight="700">製造 100人日を全部、残りに入れる</text></g><g class="ap" style="--a:10.60s"><path class="draw" style="--a:10.60s;animation-duration:0.50s" pathLength="1" d="M510,171 H574" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a20g)"/></g><g class="ap" style="--a:11.0s"><g class="fi" style="--a:10.8s"><rect x="588.0" y="118.0" width="564.0" height="106.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="624" cy="171" r="20" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M617,171 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="662.0" y="162.0" font-size="24" font-weight="700" style="fill:#3ecf8e">終わった50%分は、残作業から引く</text><text x="662.0" y="200.0" font-size="22" font-weight="700">製造の残りは 100 × 50% ＝ 50人日</text></g></g><g class="pop" style="--a:14.50s"><rect x="0.0" y="236.0" width="500.0" height="106.0" rx="12" fill="rgba(255,93,93,.14)" stroke="#ff5d5d" stroke-width="2.5"/><circle cx="36" cy="289" r="20" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M29.5,282.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="74.0" y="280.0" font-size="25" font-weight="700" style="fill:#ff8a8a">計画工数の列を無視する</text><text x="74.0" y="318.0" font-size="22" font-weight="700">工程数で数える・単純平均する</text></g><g class="ap" style="--a:17.10s"><path class="draw" style="--a:17.10s;animation-duration:0.50s" pathLength="1" d="M510,289 H574" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a20g)"/></g><g class="ap" style="--a:17.5s"><g class="fi" style="--a:17.3s"><rect x="588.0" y="236.0" width="564.0" height="106.0" rx="12" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><circle cx="624" cy="289" r="20" fill="#12352a" stroke="#3ecf8e" stroke-width="2.5"/><path d="M617,289 l5,6 l10,-12" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="662.0" y="280.0" font-size="24" font-weight="700" style="fill:#3ecf8e">表に工数があれば、必ず重みとして使う</text><text x="662.0" y="318.0" font-size="22" font-weight="700">計画工数 × 進捗率 を足し上げる</text></g></g></svg><div class="why w14 r" style="--d:21.0s"><span>ここがポイント</span>最も多い失点は「残作業」と「完了率」の取り違え。<b class="o">設問の最後の一文に線を引いてから</b>計算を始める。</div>
+  </section>
+
+  <!-- 21 ブルックスの法則 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">FE M1 T10 ｜ Step 1 ブルックスの法則</div>
+    <h1 class="r h1s" style="--d:.3s">ブルックスの法則：人を足すと、さらに遅れる</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 358" height="358" xmlns="http://www.w3.org/2000/svg" aria-label="遅れているプロジェクトに要員を追加すると棒がさらに伸びる。理由は教育の時間と連絡経路"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="1152.0" height="62.0" rx="12" fill="#2b2211" stroke="#ffb84d" stroke-width="3"/><text x="576.0" y="40.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffb84d">「遅れているソフトウェア開発プロジェクトに要員を追加すると、そのプロジェクトはさらに遅れる」</text></g><g class="ap" style="--a:3.40s"><path d="M640,76 V212" fill="none" stroke="#7dbcff" stroke-width="4" stroke-dasharray="9 7"/></g><g class="pop" style="--a:3.40s"><rect x="605.0" y="211.0" width="70.0" height="30.0" rx="15" fill="#131d2b" stroke="#7dbcff" stroke-width="2.5"/><text x="640.0" y="233.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">納期</text></g><g class="ap" style="--a:4.00s"><text x="0.0" y="117.0" font-size="24" font-weight="700">今のまま</text></g><rect class="grx" style="--a:4.40s" x="216.0" y="90.0" width="424.0" height="44.0" rx="5" fill="#7f93ad"/><rect class="grx" style="--a:5.60s" x="640.0" y="90.0" width="120.0" height="44.0" rx="5" fill="#ff5d5d"/><g class="ap" style="--a:6.60s"><text x="700.0" y="120.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">遅れ</text></g><g class="ap" style="--a:9.00s"><text x="0.0" y="183.0" font-size="24" font-weight="700" style="fill:#ffb84d">要員を追加</text></g><g class="pop" style="--a:9.40s"><path d="M135.6,186.0 a14.4,21.6 0 0 1 28.8,0 z" fill="#172233" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><circle cx="150.0" cy="155.4" r="9.0" fill="#172233" stroke="#ffb84d" stroke-width="3"/></g><g class="pop" style="--a:9.80s"><path d="M169.6,186.0 a14.4,21.6 0 0 1 28.8,0 z" fill="#172233" stroke="#ffb84d" stroke-width="3" stroke-linejoin="round"/><circle cx="184.0" cy="155.4" r="9.0" fill="#172233" stroke="#ffb84d" stroke-width="3"/></g><rect class="grx" style="--a:11.00s" x="216.0" y="156.0" width="424.0" height="44.0" rx="5" fill="#7f93ad"/><rect class="grx" style="--a:12.20s" x="640.0" y="156.0" width="330.0" height="44.0" rx="5" fill="#ff5d5d"/><g class="ap" style="--a:13.40s"><text x="805.0" y="186.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#fff">さらに大きな遅れ</text></g><g class="ap" style="--a:13.40s"><text x="984.0" y="186.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（長さは例）</text></g><g class="ap" style="--a:16.00s"><rect x="0.0" y="250.0" width="560.0" height="106.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/><text x="20.0" y="280.0" font-size="24" font-weight="700" style="fill:#cdb0ff">① 教育に時間を取られる</text><text x="20.0" y="312.0" font-size="22" font-weight="700">追加要員が戦力になるまでの教育は、</text><text x="20.0" y="342.0" font-size="22" font-weight="700">最も忙しい既存メンバーの時間を使う</text></g><g class="ap" style="--a:21.00s"><rect x="592.0" y="250.0" width="560.0" height="106.0" rx="14" fill="#131d2b" stroke="#cdb0ff" stroke-width="2.5"/><text x="612.0" y="280.0" font-size="24" font-weight="700" style="fill:#cdb0ff">② 連絡・調整の経路が増える</text><text x="612.0" y="312.0" font-size="22" font-weight="700">メンバーが増えると、</text><text x="612.0" y="342.0" font-size="22" font-weight="700">人数の増え方をはるかに超えて増える</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>試験の鉄則</span><b class="o">プロジェクト終盤の「要員を追加する」は不適切</b>。増員が有効なのは、教育の時間を回収できる早い段階だけ。</div>
+  </section>
+
+  <!-- 22 連絡経路の数 -->
+  <section class="slide" data-dur="46">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">FE M1 T10 ｜ Step 2 連絡経路の数</div>
+        <h1 class="r" style="--d:.3s">連絡経路の数 <span class="nw">n(n−1)/2</span></h1>
+        <ul class="terms"><li class="r" style="--d:19.0s;--c:#7dbcff"><b>① 1人から見ると</b><em>自分以外の (n−1) 人と経路がある</em></li><li class="r" style="--d:24.0s;--c:#ffb84d"><b>② それが n 人分</b><em>n × (n−1) 本</em></li><li class="r" style="--d:29.0s;--c:#cdb0ff"><b>③ 2回ずつ数えている</b><em>AとB、BとA は同じ経路。だから 2 で割る</em></li></ul>
+        <div class="why r" style="--d:35s"><span>4人で確認</span><b class="o" style="font-size:26px">4 × 3 ÷ 2 ＝ 6本</b><br>図で数えた本数と一致する。</div>
+      </div>
+      <div class="slot r" style="--d:.4s"><svg id="g22" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="A、B、C、Dの4人の間に、AB、AC、AD、BC、BD、CDの線が1本ずつ引かれ、6本になる"></svg></div>
+    </div>
+  </section>
+
+  <!-- 23 爆発する -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M1 T10 ｜ Step 3 数字で見る</div>
+    <h1 class="r h1s" style="--d:.3s">数字で見ると爆発する</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 374" height="374" xmlns="http://www.w3.org/2000/svg" aria-label="4人6本、8人28本、12人66本、20人190本。10人1チームの45本は、5人2チームに分けると21本"><defs><marker id="a23s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a23o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a23b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a23g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a23p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a23r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a23y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><text x="24.0" y="26.0" font-size="22" font-weight="700" style="fill:#9fb0c6">人数</text><text x="120.0" y="26.0" font-size="22" font-weight="700" style="fill:#9fb0c6">連絡経路</text></g><g class="ap" style="--a:0.80s"><text x="470.0" y="26.0" font-size="22" font-weight="700" style="fill:#7dbcff">人数の倍率</text></g><g class="ap" style="--a:0.80s"><text x="610.0" y="26.0" font-size="22" font-weight="700" style="fill:#ffb84d">経路の倍率</text></g><g class="ap" style="--a:1.60s"><rect x="0.0" y="36.0" width="1152.0" height="50.0" rx="8" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/></g><g class="ap" style="--a:1.60s"><text x="24.0" y="70.0" font-size="26" font-weight="700" style="fill:#7dbcff">4人</text></g><g class="ap" style="--a:2.10s"><text class="mn" xml:space="preserve" x="120.0 133.9 147.8 161.8 175.7 189.6 203.5 217.4 231.4 245.3 259.2 273.1 287.0" y="70.0" font-size="24" style="fill:#dbe6f3"> 4 ×  3 ÷ 2 =</text></g><g class="pop" style="--a:2.80s"><text class="mn" xml:space="preserve" x="391.3 407.5" y="71.0" font-size="28" style="fill:#ffb84d">6本</text></g><rect class="grx" style="--a:3.40s" x="470.0" y="40.0" width="16.0" height="19.0" rx="3" fill="#7dbcff"/><g class="ap" style="--a:4.00s"><text x="494.0" y="56.0" font-size="20" font-weight="700" style="fill:#7dbcff">1倍</text></g><rect class="grx" style="--a:3.80s" x="470.0" y="63.0" width="16.0" height="19.0" rx="3" fill="#ffb84d"/><g class="ap" style="--a:4.60s"><text x="494.0" y="79.0" font-size="20" font-weight="700" style="fill:#ffb84d">1倍</text></g><g class="ap" style="--a:5.60s"><rect x="0.0" y="92.0" width="1152.0" height="50.0" rx="8" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/></g><g class="ap" style="--a:5.60s"><text x="24.0" y="126.0" font-size="26" font-weight="700" style="fill:#7dbcff">8人</text></g><g class="ap" style="--a:6.10s"><text class="mn" xml:space="preserve" x="120.0 133.9 147.8 161.8 175.7 189.6 203.5 217.4 231.4 245.3 259.2 273.1 287.0" y="126.0" font-size="24" style="fill:#dbe6f3"> 8 ×  7 ÷ 2 =</text></g><g class="pop" style="--a:6.80s"><text class="mn" xml:space="preserve" x="375.0 391.3 407.5" y="127.0" font-size="28" style="fill:#ffb84d">28本</text></g><rect class="grx" style="--a:7.40s" x="470.0" y="96.0" width="32.0" height="19.0" rx="3" fill="#7dbcff"/><g class="ap" style="--a:8.00s"><text x="510.0" y="112.0" font-size="20" font-weight="700" style="fill:#7dbcff">2倍</text></g><rect class="grx" style="--a:7.80s" x="470.0" y="119.0" width="74.7" height="19.0" rx="3" fill="#ffb84d"/><g class="ap" style="--a:8.60s"><text x="552.7" y="135.0" font-size="20" font-weight="700" style="fill:#ffb84d">約4.7倍</text></g><g class="ap" style="--a:9.60s"><rect x="0.0" y="148.0" width="1152.0" height="50.0" rx="8" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/></g><g class="ap" style="--a:9.60s"><text x="24.0" y="182.0" font-size="26" font-weight="700" style="fill:#7dbcff">12人</text></g><g class="ap" style="--a:10.10s"><text class="mn" xml:space="preserve" x="120.0 133.9 147.8 161.8 175.7 189.6 203.5 217.4 231.4 245.3 259.2 273.1 287.0" y="182.0" font-size="24" style="fill:#dbe6f3">12 × 11 ÷ 2 =</text></g><g class="pop" style="--a:10.80s"><text class="mn" xml:space="preserve" x="375.0 391.3 407.5" y="183.0" font-size="28" style="fill:#ffb84d">66本</text></g><rect class="grx" style="--a:11.40s" x="470.0" y="152.0" width="48.0" height="19.0" rx="3" fill="#7dbcff"/><g class="ap" style="--a:12.00s"><text x="526.0" y="168.0" font-size="20" font-weight="700" style="fill:#7dbcff">3倍</text></g><rect class="grx" style="--a:11.80s" x="470.0" y="175.0" width="176.0" height="19.0" rx="3" fill="#ffb84d"/><g class="ap" style="--a:12.60s"><text x="654.0" y="191.0" font-size="20" font-weight="700" style="fill:#ffb84d">11倍</text></g><g class="ap" style="--a:13.60s"><rect x="0.0" y="204.0" width="1152.0" height="50.0" rx="8" fill="#131d2b" stroke="#9fb0c6" stroke-width="1.5"/></g><g class="ap" style="--a:13.60s"><text x="24.0" y="238.0" font-size="26" font-weight="700" style="fill:#7dbcff">20人</text></g><g class="ap" style="--a:14.10s"><text class="mn" xml:space="preserve" x="120.0 133.9 147.8 161.8 175.7 189.6 203.5 217.4 231.4 245.3 259.2 273.1 287.0" y="238.0" font-size="24" style="fill:#dbe6f3">20 × 19 ÷ 2 =</text></g><g class="pop" style="--a:14.80s"><text class="mn" xml:space="preserve" x="358.8 375.0 391.3 407.5" y="239.0" font-size="28" style="fill:#ffb84d">190本</text></g><rect class="grx" style="--a:15.40s" x="470.0" y="208.0" width="80.0" height="19.0" rx="3" fill="#7dbcff"/><g class="ap" style="--a:16.00s"><text x="558.0" y="224.0" font-size="20" font-weight="700" style="fill:#7dbcff">5倍</text></g><rect class="grx" style="--a:15.80s" x="470.0" y="231.0" width="506.7" height="19.0" rx="3" fill="#ffb84d"/><g class="ap" style="--a:16.60s"><text x="984.7" y="247.0" font-size="20" font-weight="700" style="fill:#ffb84d">約32倍</text></g><g class="ap" style="--a:19.60s"><rect x="0.0" y="266.0" width="1152.0" height="106.0" rx="12" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:20.00s"><path d="M88.7,285.0 L64.0,277.0 M103.9,306.0 L64.0,277.0 M103.9,306.0 L88.7,285.0 M103.9,332.0 L64.0,277.0 M103.9,332.0 L88.7,285.0 M103.9,332.0 L103.9,306.0 M88.7,353.0 L64.0,277.0 M88.7,353.0 L88.7,285.0 M88.7,353.0 L103.9,306.0 M88.7,353.0 L103.9,332.0 M64.0,361.0 L64.0,277.0 M64.0,361.0 L88.7,285.0 M64.0,361.0 L103.9,306.0 M64.0,361.0 L103.9,332.0 M64.0,361.0 L88.7,353.0 M39.3,353.0 L64.0,277.0 M39.3,353.0 L88.7,285.0 M39.3,353.0 L103.9,306.0 M39.3,353.0 L103.9,332.0 M39.3,353.0 L88.7,353.0 M39.3,353.0 L64.0,361.0 M24.1,332.0 L64.0,277.0 M24.1,332.0 L88.7,285.0 M24.1,332.0 L103.9,306.0 M24.1,332.0 L103.9,332.0 M24.1,332.0 L88.7,353.0 M24.1,332.0 L64.0,361.0 M24.1,332.0 L39.3,353.0 M24.1,306.0 L64.0,277.0 M24.1,306.0 L88.7,285.0 M24.1,306.0 L103.9,306.0 M24.1,306.0 L103.9,332.0 M24.1,306.0 L88.7,353.0 M24.1,306.0 L64.0,361.0 M24.1,306.0 L39.3,353.0 M24.1,306.0 L24.1,332.0 M39.3,285.0 L64.0,277.0 M39.3,285.0 L88.7,285.0 M39.3,285.0 L103.9,306.0 M39.3,285.0 L103.9,332.0 M39.3,285.0 L88.7,353.0 M39.3,285.0 L64.0,361.0 M39.3,285.0 L39.3,353.0 M39.3,285.0 L24.1,332.0 M39.3,285.0 L24.1,306.0" stroke="#ff8a8a" stroke-width="1.4" fill="none"/><circle cx="64.0" cy="277.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="88.7" cy="285.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="103.9" cy="306.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="103.9" cy="332.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="88.7" cy="353.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="64.0" cy="361.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="39.3" cy="353.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="24.1" cy="332.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="24.1" cy="306.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/><circle cx="39.3" cy="285.0" r="5" fill="#fff" stroke="#ff8a8a" stroke-width="2"/></g><g class="ap" style="--a:20.00s"><text x="128.0" y="310.0" font-size="24" font-weight="700">10人を1チーム</text></g><g class="ap" style="--a:21.00s"><text x="128.0" y="346.0" font-size="30" font-weight="700" style="fill:#ff8a8a">45本</text></g><g class="ap" style="--a:24.00s"><path class="draw" style="--a:24.00s;animation-duration:0.60s" pathLength="1" d="M310,319 H374" fill="none" stroke="#3ecf8e" stroke-width="5" marker-end="url(#a23g)"/></g><g class="ap" style="--a:24.60s"><path d="M470.2,310.9 L436.0,286.0 M457.2,351.1 L436.0,286.0 M457.2,351.1 L470.2,310.9 M414.8,351.1 L436.0,286.0 M414.8,351.1 L470.2,310.9 M414.8,351.1 L457.2,351.1 M401.8,310.9 L436.0,286.0 M401.8,310.9 L470.2,310.9 M401.8,310.9 L457.2,351.1 M401.8,310.9 L414.8,351.1" stroke="#3ecf8e" stroke-width="1.4" fill="none"/><circle cx="436.0" cy="286.0" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="470.2" cy="310.9" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="457.2" cy="351.1" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="414.8" cy="351.1" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="401.8" cy="310.9" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><path d="M590.2,310.9 L556.0,286.0 M577.2,351.1 L556.0,286.0 M577.2,351.1 L590.2,310.9 M534.8,351.1 L556.0,286.0 M534.8,351.1 L590.2,310.9 M534.8,351.1 L577.2,351.1 M521.8,310.9 L556.0,286.0 M521.8,310.9 L590.2,310.9 M521.8,310.9 L577.2,351.1 M521.8,310.9 L534.8,351.1" stroke="#3ecf8e" stroke-width="1.4" fill="none"/><circle cx="556.0" cy="286.0" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="590.2" cy="310.9" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="577.2" cy="351.1" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="534.8" cy="351.1" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/><circle cx="521.8" cy="310.9" r="5" fill="#fff" stroke="#3ecf8e" stroke-width="2"/></g><g class="ap" style="--a:26.00s"><path class="draw" style="--a:26.00s;animation-duration:0.60s" pathLength="1" d="M470.2,310.9 L521.8,310.9" fill="none" stroke="#ffb84d" stroke-width="4"/></g><g class="pop" style="--a:26.00s"><circle cx="470.2" cy="310.9" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/><circle cx="521.8" cy="310.9" r="7" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:26.40s"><text x="624.0" y="304.0" font-size="24" font-weight="700">5人×2チーム、代表者だけがつながる</text></g><g class="pop" style="--a:28.50s"><rect class="cpa" x="624" y="318" width="340" height="46" rx="12"/><text x="794.0" y="350.4" font-size="26" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">10 ＋ 10 ＋ 1 ＝ 21本</text></g></svg><div class="why w14 r ln1" style="--d:33.0s"><span>ここがポイント</span>人数は直線的、経路は<b class="o">2乗に近い勢い</b>で増える。だからチームを小さく分ける。</div>
+  </section>
+
+  <!-- 24 何本増えるか -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M1 T10 ｜ Step 4 増加分に注意</div>
+    <h1 class="r h1s" style="--d:.3s">何本増えるか：総数ではなく差</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 352" height="352" xmlns="http://www.w3.org/2000/svg" aria-label="6人は15本、10人は45本、差は30本。検算は新4人×既存6人の24本と新メンバー同士の6本"><g class="ap" style="--a:0.80s"><rect class="cpb" x="0" y="0" width="620" height="350" rx="12"/><path class="cph" d="M1,39 v-27 a11,11 0 0 1 11,-11 h596 a11,11 0 0 1 11,11 v27 z"/><text x="18.0" y="27.0" font-size="20" font-weight="700" style="fill:#ffb84d">計算</text><text x="604.0" y="27.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例：6人 → 10人。何本増えるか</text></g><rect class="cur" style="--a:2.50s;--z:8.00s" x="10" y="52" width="600" height="64" rx="8"/><g class="ap" style="--a:2.50s"><text x="28.0" y="95.0" font-size="28" font-weight="700" style="fill:#7dbcff">6人</text></g><g class="ap" style="--a:3.10s"><text class="mn" xml:space="preserve" x="132.0 150.6 169.1 187.7 206.2 224.8 243.4 261.9 280.5 299.0 317.6 336.2" y="96.0" font-size="32" style="fill:#dbe6f3"> 6 × 5 ÷ 2 =</text></g><g class="pop" style="--a:5.10s"><text class="mn" xml:space="preserve" x="421.1 440.8 460.6" y="96.0" font-size="34" style="fill:#7dbcff">15本</text></g><rect class="cur" style="--a:8.00s;--z:13.50s" x="10" y="126" width="600" height="64" rx="8"/><g class="ap" style="--a:8.00s"><text x="28.0" y="169.0" font-size="28" font-weight="700" style="fill:#ffb84d">10人</text></g><g class="ap" style="--a:8.60s"><text class="mn" xml:space="preserve" x="132.0 150.6 169.1 187.7 206.2 224.8 243.4 261.9 280.5 299.0 317.6 336.2" y="170.0" font-size="32" style="fill:#dbe6f3">10 × 9 ÷ 2 =</text></g><g class="pop" style="--a:10.60s"><text class="mn" xml:space="preserve" x="421.1 440.8 460.6" y="170.0" font-size="34" style="fill:#ffb84d">45本</text></g><rect class="use" style="--a:14.00s;--z:20.00s" x="410.0" y="60.0" width="100.0" height="50.0" rx="7"/><rect class="use" style="--a:14.00s;--z:20.00s" x="410.0" y="134.0" width="100.0" height="50.0" rx="7"/><g class="ap" style="--a:14.00s"><text x="28.0" y="234.0" font-size="24" font-weight="700" style="fill:#3ecf8e">差を取る</text></g><g class="ap" style="--a:14.00s"><text x="28.0" y="264.0" font-size="20" font-weight="700" style="fill:#9fb0c6">（増えた分）</text></g><g class="pop" style="--a:16.00s"><rect class="cpa" x="190" y="206" width="400" height="80" rx="12"/><text x="390.0" y="259.7" font-size="38" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">45 − 15 ＝ 30本</text></g><g class="ap" style="--a:19.00s"><circle cx="46" cy="320" r="15" fill="#3a1f27" stroke="#ff5d5d" stroke-width="2.5"/><path d="M39.5,313.5 l13,13 m0,-13 l-13,13" stroke="#ff5d5d" stroke-width="3.5" stroke-linecap="round"/><text x="72.0" y="328.0" font-size="23" font-weight="700" style="fill:#ff8a8a">「45本」と総数を答えない</text></g><g class="ap" style="--a:21.00s"><rect x="640.0" y="0.0" width="512.0" height="350.0" rx="14" fill="#131d2b" stroke="#9fb0c6" stroke-width="2"/></g><g class="ap" style="--a:21.00s"><text x="660.0" y="34.0" font-size="23" font-weight="700" style="fill:#3ecf8e">検算：増えた人の視点から数え直す</text></g><g class="ap" style="--a:22.00s"><text x="656.0" y="92.0" font-size="22" font-weight="700" style="fill:#7dbcff">既存6人</text></g><g class="ap" style="--a:22.00s"><text x="656.0" y="172.0" font-size="22" font-weight="700" style="fill:#ffb84d">新4人</text></g><g class="ap" style="--a:24.00s"><path class="draw" style="--a:24.00s;animation-duration:0.80s" pathLength="1" d="M809,164 L776,84 M809,164 L842,84 M809,164 L908,84 M809,164 L974,84 M809,164 L1040,84 M809,164 L1106,84" fill="none" stroke="#8fa6c4" stroke-width="1.8"/></g><g class="ap" style="--a:24.90s"><path class="draw" style="--a:24.90s;animation-duration:0.80s" pathLength="1" d="M897,164 L776,84 M897,164 L842,84 M897,164 L908,84 M897,164 L974,84 M897,164 L1040,84 M897,164 L1106,84" fill="none" stroke="#8fa6c4" stroke-width="1.8"/></g><g class="ap" style="--a:25.80s"><path class="draw" style="--a:25.80s;animation-duration:0.80s" pathLength="1" d="M985,164 L776,84 M985,164 L842,84 M985,164 L908,84 M985,164 L974,84 M985,164 L1040,84 M985,164 L1106,84" fill="none" stroke="#8fa6c4" stroke-width="1.8"/></g><g class="ap" style="--a:26.70s"><path class="draw" style="--a:26.70s;animation-duration:0.80s" pathLength="1" d="M1073,164 L776,84 M1073,164 L842,84 M1073,164 L908,84 M1073,164 L974,84 M1073,164 L1040,84 M1073,164 L1106,84" fill="none" stroke="#8fa6c4" stroke-width="1.8"/></g><g class="ap" style="--a:31.40s"><path class="draw" style="--a:31.40s;animation-duration:0.60s" pathLength="1" d="M809,170 C809,196 897,196 897,170" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:31.80s"><path class="draw" style="--a:31.80s;animation-duration:0.60s" pathLength="1" d="M809,170 C809,216 985,216 985,170" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:32.20s"><path class="draw" style="--a:32.20s;animation-duration:0.60s" pathLength="1" d="M897,170 C897,196 985,196 985,170" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:32.20s"><path class="draw" style="--a:32.20s;animation-duration:0.60s" pathLength="1" d="M809,170 C809,236 1073,236 1073,170" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:32.60s"><path class="draw" style="--a:32.60s;animation-duration:0.60s" pathLength="1" d="M897,170 C897,216 1073,216 1073,170" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:33.00s"><path class="draw" style="--a:33.00s;animation-duration:0.60s" pathLength="1" d="M985,170 C985,196 1073,196 1073,170" fill="none" stroke="#ffb84d" stroke-width="3"/></g><g class="ap" style="--a:22.40s"><circle cx="776" cy="84" r="11" fill="#7dbcff" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="842" cy="84" r="11" fill="#7dbcff" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="908" cy="84" r="11" fill="#7dbcff" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="974" cy="84" r="11" fill="#7dbcff" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="1040" cy="84" r="11" fill="#7dbcff" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="1106" cy="84" r="11" fill="#7dbcff" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="809" cy="164" r="11" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="897" cy="164" r="11" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="985" cy="164" r="11" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:22.40s"><circle cx="1073" cy="164" r="11" fill="#ffb84d" stroke="#fff" stroke-width="2"/></g><g class="ap" style="--a:27.50s"><text x="660.0" y="254.0" font-size="22" font-weight="700">新4人 × 既存6人</text></g><g class="ap" style="--a:28.00s"><text x="1132.0" y="254.0" font-size="26" font-weight="700" text-anchor="end" style="fill:#7dbcff">24本</text></g><g class="ap" style="--a:33.00s"><text x="660.0" y="290.0" font-size="22" font-weight="700">新メンバー同士 4 × 3 ÷ 2</text></g><g class="ap" style="--a:33.40s"><text x="1132.0" y="290.0" font-size="26" font-weight="700" text-anchor="end" style="fill:#ffb84d">6本</text></g><path class="ap" style="--a:35s" d="M660,302 H1132" stroke="#9fb0c6" stroke-width="2.5"/><g class="pop" style="--a:35.40s"><text x="660.0" y="334.0" font-size="24" font-weight="700" style="fill:#3ecf8e">合計（一致）</text><text x="1132.0" y="335.0" font-size="30" font-weight="700" text-anchor="end" style="fill:#3ecf8e">30本</text></g></svg><div class="why w14 r" style="--d:36.0s"><span>試験の鉄則</span>「何本<b class="o">増えるか</b>」と聞かれたら、<b class="o">総数ではなく差</b>を答える。式を立てただけで満足しない。</div>
+  </section>
+
+  <!-- 25 どれ？ -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">FE M1 T5・T6・T8〜T10 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どれ？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 302" height="302" xmlns="http://www.w3.org/2000/svg" aria-label="8つの手がかりに、答えのカードが1枚ずつ飛んでいき対応する"><defs><marker id="a25s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a25o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a25b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a25g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a25p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a25r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a25y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="244.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="41.0" font-size="22" font-weight="700">EV − PV</text></g><g class="ap" style="--a:1.60s"><rect x="280.0" y="0.0" width="200.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:4.00s"><path class="draw" style="--a:4.00s;animation-duration:0.40s" pathLength="1" d="M248,33 H275" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:1.15s"><rect x="0.0" y="78.0" width="244.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="119.0" font-size="22" font-weight="700">EV − AC</text></g><g class="ap" style="--a:1.60s"><rect x="280.0" y="78.0" width="200.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:7.60s"><path class="draw" style="--a:7.60s;animation-duration:0.40s" pathLength="1" d="M248,111 H275" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:1.30s"><rect x="0.0" y="156.0" width="244.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="197.0" font-size="22" font-weight="700">BAC ÷ CPI</text></g><g class="ap" style="--a:1.60s"><rect x="280.0" y="156.0" width="200.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:11.20s"><path class="draw" style="--a:11.20s;animation-duration:0.40s" pathLength="1" d="M248,189 H275" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:1.45s"><rect x="0.0" y="234.0" width="244.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="14.0" y="275.0" font-size="22" font-weight="700">作業を並行させて短縮</text></g><g class="ap" style="--a:1.60s"><rect x="280.0" y="234.0" width="200.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:14.80s"><path class="draw" style="--a:14.80s;animation-duration:0.40s" pathLength="1" d="M248,267 H275" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:1.60s"><rect x="496.0" y="0.0" width="344.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="510.0" y="41.0" font-size="22" font-weight="700">人員・費用を追加して短縮</text></g><g class="ap" style="--a:1.60s"><rect x="876.0" y="0.0" width="268.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:18.40s"><path class="draw" style="--a:18.40s;animation-duration:0.40s" pathLength="1" d="M844,33 H871" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:1.75s"><rect x="496.0" y="78.0" width="344.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="510.0" y="119.0" font-size="22" font-weight="700">どこから手を付けるかを決める図</text></g><g class="ap" style="--a:1.60s"><rect x="876.0" y="78.0" width="268.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.00s"><path class="draw" style="--a:22.00s;animation-duration:0.40s" pathLength="1" d="M844,111 H871" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:1.90s"><rect x="496.0" y="156.0" width="344.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="510.0" y="197.0" font-size="21" font-weight="700">テストを終えてよいかを判断する図</text></g><g class="ap" style="--a:1.60s"><rect x="876.0" y="156.0" width="268.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:25.60s"><path class="draw" style="--a:25.60s;animation-duration:0.40s" pathLength="1" d="M844,189 H871" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:2.05s"><rect x="496.0" y="234.0" width="344.0" height="66.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="510.0" y="275.0" font-size="22" font-weight="700">要員を追加するとさらに遅れる</text></g><g class="ap" style="--a:1.60s"><rect x="876.0" y="234.0" width="268.0" height="66.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:29.20s"><path class="draw" style="--a:29.20s;animation-duration:0.40s" pathLength="1" d="M844,267 H871" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a25s)"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:3.40s;--dx:190px;--dy:-100px"><rect x="280.0" y="0.0" width="200.0" height="66.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="380.0" y="42.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">SV</text></g></g><g class="ap" style="--a:5.60s"><g class="ff" style="--a:7.00s;--dx:190px;--dy:-178px"><rect x="280.0" y="78.0" width="200.0" height="66.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="380.0" y="120.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">CV</text></g></g><g class="ap" style="--a:9.20s"><g class="ff" style="--a:10.60s;--dx:190px;--dy:-256px"><rect x="280.0" y="156.0" width="200.0" height="66.0" rx="10" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="380.0" y="198.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">EAC</text></g></g><g class="ap" style="--a:12.80s"><g class="ff" style="--a:14.20s;--dx:190px;--dy:-334px"><rect x="280.0" y="234.0" width="200.0" height="66.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="380.0" y="276.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#7dbcff">ファストトラッキング</text></g></g><g class="ap" style="--a:16.40s"><g class="ff" style="--a:17.80s;--dx:-406px;--dy:-100px"><rect x="876.0" y="0.0" width="268.0" height="66.0" rx="10" fill="#14202f" stroke="#ffb84d" stroke-width="3"/><text x="1010.0" y="42.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#ffb84d">クラッシング</text></g></g><g class="ap" style="--a:20.00s"><g class="ff" style="--a:21.40s;--dx:-406px;--dy:-178px"><rect x="876.0" y="78.0" width="268.0" height="66.0" rx="10" fill="#14202f" stroke="#7dbcff" stroke-width="3"/><text x="1010.0" y="120.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#7dbcff">パレート図</text></g></g><g class="ap" style="--a:23.60s"><g class="ff" style="--a:25.00s;--dx:-406px;--dy:-256px"><rect x="876.0" y="156.0" width="268.0" height="66.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text x="1010.0" y="198.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">信頼度成長曲線</text></g></g><g class="ap" style="--a:27.20s"><g class="ff" style="--a:28.60s;--dx:-406px;--dy:-334px"><rect x="876.0" y="234.0" width="268.0" height="66.0" rx="10" fill="#14202f" stroke="#cdb0ff" stroke-width="3"/><text x="1010.0" y="276.0" font-size="25" font-weight="700" text-anchor="middle" style="fill:#cdb0ff">ブルックスの法則</text></g></g></svg><div class="why w14 r" style="--d:33.0s"><span>ここがポイント</span>差は<b class="o">「EV から何を引くか」</b>。短縮は「並行か、投入か」。図は「どこからか、いつ終わるか」で見分ける。</div>
+  </section>
+
+  <!-- 26 式をもう一度 -->
+  <section class="slide" data-dur="16">
+    <div class="kicker r">FE M1 T5・T10 ｜ 式の確認</div>
+    <h1 class="r h1s" style="--d:.3s">式をもう一度</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 342" height="342" xmlns="http://www.w3.org/2000/svg" aria-label="SV、CV、SPI、CPI、EAC、連絡経路の数の6つの式"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="566.0" height="106.0" rx="14" fill="rgba(77,163,255,.18)" stroke="#7dbcff" stroke-width="3"/><text x="24.0" y="34.0" font-size="22" font-weight="700" style="fill:#7dbcff">スケジュール差異</text><text x="283.0" y="84.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#fff">SV ＝ EV − PV</text></g><g class="pop" style="--a:2.50s"><rect x="586.0" y="0.0" width="566.0" height="106.0" rx="14" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="3"/><text x="610.0" y="34.0" font-size="22" font-weight="700" style="fill:#ffb84d">コスト差異</text><text x="869.0" y="84.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#fff">CV ＝ EV − AC</text></g><g class="pop" style="--a:4.00s"><rect x="0.0" y="118.0" width="566.0" height="106.0" rx="14" fill="rgba(77,163,255,.18)" stroke="#7dbcff" stroke-width="3"/><text x="24.0" y="152.0" font-size="22" font-weight="700" style="fill:#7dbcff">スケジュール効率指数</text><text x="283.0" y="202.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#fff">SPI ＝ EV ÷ PV</text></g><g class="pop" style="--a:5.50s"><rect x="586.0" y="118.0" width="566.0" height="106.0" rx="14" fill="rgba(255,153,0,.17)" stroke="#ffb84d" stroke-width="3"/><text x="610.0" y="152.0" font-size="22" font-weight="700" style="fill:#ffb84d">コスト効率指数</text><text x="869.0" y="202.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#fff">CPI ＝ EV ÷ AC</text></g><g class="pop" style="--a:7.00s"><rect x="0.0" y="236.0" width="566.0" height="106.0" rx="14" fill="rgba(183,140,255,.16)" stroke="#cdb0ff" stroke-width="3"/><text x="24.0" y="270.0" font-size="22" font-weight="700" style="fill:#cdb0ff">完成時総コスト見積り</text><text x="283.0" y="320.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#fff">EAC ＝ BAC ÷ CPI</text></g><g class="pop" style="--a:8.50s"><rect x="586.0" y="236.0" width="566.0" height="106.0" rx="14" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="3"/><text x="610.0" y="270.0" font-size="22" font-weight="700" style="fill:#3ecf8e">連絡経路の数</text><text x="869.0" y="320.0" font-size="42" font-weight="700" text-anchor="middle" style="fill:#fff">n(n−1) ÷ 2</text></g></svg><div class="why w14 r" style="--d:11.0s"><span>ここがポイント</span><b class="o">差は 0、比率は 1 が基準</b>。SV・CV・SPI・CPI は、どれも EV から始まる。</div>
+  </section>
+
+  <!-- 27 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">FE M1 T5・T6・T8〜T10 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">進み具合を数字にして、判断する</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#3ecf8e"><i>1</i><span>EVM は EV を基準に、PV との差で進捗、AC との差でコストを見る</span></div><div class="sm r" style="--d:3.2s;--c:#7dbcff"><i>2</i><span>差はプラスが良く、比率は1より大きいと良い。EAC＝BAC ÷ CPI</span></div><div class="sm r" style="--d:5.4s;--c:#ffb84d"><i>3</i><span>ファストトラッキングは並行、クラッシングは資源の追加投入</span></div><div class="sm r" style="--d:7.6s;--c:#cdb0ff"><i>4</i><span>パレート図は優先順位、信頼度成長曲線は終結判断。消化件数とセットで見る</span></div><div class="sm r" style="--d:9.8s;--c:#ff8a8a"><i>5</i><span>進捗率は工数で重み付け。連絡経路は n(n−1)/2 で増える</span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s"><small>いま：M1 T5・T6・T8〜T10</small>プロジェクトマネジメント（後半）</div><div class="arr" style="--d:13.2s"></div><div class="topic r" style="--d:13.6s"><b>次</b>M2 サービスマネジメント</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：FE_M1_プロジェクトマネジメント.md T5・T6・T8〜T10</p>
+  </section>
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- この回（FE M1 T5〜T10）の部品 ---------- */
+  /* 人（足元の中心 c、大きさ k 倍、胸に文字） */
+  function man(par,c,col,k,ch){ var x=c[0], y=c[1], L=[], i, a;
+    for(i=0;i<=14;i++){ a=Math.PI*i/14; L.push(f1(x-24*k*Math.cos(a))+','+f1(y-36*k*Math.sin(a))); }
+    mk('polygon',{points:L.join(' '),fill:'#172233',stroke:col,'stroke-width':3,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-51*k),r:14*k,fill:'#172233',stroke:col,'stroke-width':3},par);
+    text(par,[x,y-6*k],ch,{fs:26,bold:true,anchor:'middle',fill:'#ffffff'}); }
+  /* ---------- スライド22：4人の連絡経路を1本ずつ引く ---------- */
+  function build22(svg){
+    var o=new Iso(0,0,1,1), g, c, S=330, BU='#7dbcff', YE='#ffb84d';
+    var P={A:[56,56],B:[S-56,56],C:[56,S-56],D:[S-56,S-56]};
+    function q(n){ return o.p(P[n][0],P[n][1],0); }
+    g=lv(svg,'pl',.5); o.box(g,{x:0,y:0,z:-14,w:S,d:S,h:14,col:plateCol('#4da3ff',.14),edge:'#5b7da5'});
+    text(lv(svg,'tt',2),[212,-20],'連絡経路',{fs:24,bold:true,anchor:'middle',fill:'#ffffff'});
+    var E=[['AB',.5],['AC',.5],['AD',.36],['BC',.27],['BD',.5],['CD',.5]];
+    E.forEach(function(e,i){ var a=q(e[0][0]), b=q(e[0][1]); g=lv(svg,'e'+i,4+i*2.4,YE); pl(g,[a,b],YE,4.5,'drw').setAttribute('pathLength','1'); });
+    'ABCD'.split('').forEach(function(n,i){ man(lv(svg,'m'+n,1+i*.5,BU),q(n),BU,1.12,n); });
+    E.forEach(function(e,i){ var a=q(e[0][0]), b=q(e[0][1]), t=4+i*2.4, m=[a[0]+(b[0]-a[0])*e[1],a[1]+(b[1]-a[1])*e[1]];
+      pill(lv(svg,'l'+i,t+.5,YE),m,e[0],{fs:19,stroke:YE,fill:YE});
+      g=lv(svg,'n'+i,t+.5,YE); if(i<5){ g=mk('g',{'class':'gone'},g); g.style.setProperty('--z',(t+2.6)+'s'); }
+      text(g,[212,26],(i+1)+' 本',{fs:46,bold:true,anchor:'middle',fill:YE}); });
+  }
+  var E=function(i){ return document.getElementById(i); };
+  build22(E('g22')); fitView([E('g22')],6);
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
