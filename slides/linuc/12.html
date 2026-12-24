@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b11">
+<link rel="icon" href="data:,">
+<title>パッケージ管理の全体像とDebian系：リポジトリ・依存関係・apt・dpkg（LinuC 1.04 基礎・T1・T2）― 動くスライドで学ぶ</title>
+<style>
+  :root{
+    --bg:#0f1722; --panel:#172233; --line:#2c3d55; --text:#eef3f9; --sub:#9fb0c6;
+    --accent:#ff9900; --green:#3ecf8e; --blue:#4da3ff; --red:#ff5d5d; --purple:#b78cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#070b11;overflow:hidden;
+    font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans",sans-serif;color:var(--text)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);
+    transform-origin:center center;overflow:hidden;border-radius:6px}
+
+  /* 進行バー */
+  #bars{position:absolute;left:24px;right:24px;top:16px;display:flex;gap:6px;z-index:5}
+  #bars .seg{flex:1;height:5px;background:#2a3850;border-radius:3px;overflow:hidden;cursor:pointer}
+  #bars .seg i{display:block;height:100%;width:0;background:var(--accent)}
+
+  /* スライド共通 */
+  .slide{position:absolute;inset:0;padding:64px 64px 84px;opacity:0;visibility:hidden;transition:opacity .5s}
+  .slide.active{opacity:1;visibility:visible}
+  /* 日本語を文節で折り返し、行末に1〜2文字だけ残る改行を防ぐ（非対応ブラウザは従来どおり） */
+  .slide{word-break:auto-phrase;text-wrap:pretty}
+  .slide h1{text-wrap:balance}   /* 見出しが2行になるときは行の長さをそろえ、1文字だけの行を作らない */
+  .kicker{color:var(--accent);font-weight:700;font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+  h1{font-size:42px;line-height:1.3;margin-bottom:26px}
+  b.g{color:var(--green)} b.b{color:var(--blue)} b.o{color:var(--accent)} b.p{color:var(--purple)} b.r{color:var(--red)}
+  .why{margin-top:20px;background:var(--panel);border-left:5px solid var(--accent);border-radius:8px;
+    padding:16px 20px;font-size:21px;line-height:1.6}
+  .why span{display:block;color:var(--accent);font-weight:700;font-size:18px;margin-bottom:4px}
+  .h1s{margin-bottom:14px!important}
+  .why.w14{margin-top:14px}
+  .nw{font-style:normal;white-space:nowrap}
+  .mono{font-family:Consolas,"Cascadia Mono","Yu Gothic UI",monospace}
+
+  /* 出現アニメーション（.active の間だけ動く＝戻ると最初から再生） */
+  .r{opacity:0}
+  .slide.active .r{animation:up .7s ease-out forwards;animation-delay:var(--d,0s)}
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  body.paused .slide *{animation-play-state:paused!important}
+  @keyframes hide{to{opacity:0}} @keyframes show{to{opacity:1}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  @keyframes pulse{50%{stroke-width:5;filter:drop-shadow(0 0 8px currentColor)}}
+  @keyframes march{to{stroke-dashoffset:-16}}
+  /* 表示してから消える（✕ 印や途中経過の札） */
+  @keyframes win{0%{opacity:0}10%,82%{opacity:1}100%{opacity:0}}
+  /* HTML の部品を --a 秒後にふっと出す */
+  .hx{opacity:0}
+  .slide.active .hx{animation:show .5s var(--a) forwards}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  @keyframes bgrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* タイトル */
+  .title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:110px}
+  .title h1{font-size:76px;margin-bottom:18px}
+  .title p{font-size:28px;color:var(--sub);line-height:1.6}
+  .chips{display:flex;gap:14px;margin-top:40px}
+  .chips div{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 24px;font-size:24px;font-weight:700}
+  .title .chips{flex-wrap:wrap;max-width:900px}
+  .title p.src{font-size:18px;margin-top:34px}
+
+  /* 図つきスライド（左：説明、右：等角図） */
+  .split{display:flex;gap:20px;height:100%}
+  .split .txt{width:430px;flex:none}
+  .split .txt h1{font-size:36px;margin-bottom:18px}
+  .split .txt .why{font-size:20px;margin-top:14px;padding:12px 16px}
+  .slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin-right:-40px}  /* 右の余白にも少し広げて図を大きく */
+  ul.terms{list-style:none}
+  ul.terms li{font-size:22px;line-height:1.4;margin-bottom:14px;padding-left:14px;border-left:4px solid var(--line)}
+  ul.terms li b{display:block;font-size:24px}
+  ul.terms li em{display:block;font-style:normal;color:var(--sub);font-size:22px}
+  ul.terms li.ng{border-left-color:var(--red)} ul.terms li.ok{border-left-color:var(--green)}
+  ul.terms li.ib{border-left-color:var(--blue)} ul.terms li.rb{border-left-color:var(--accent)}
+  ul.terms li.pu{border-left-color:var(--purple)}
+
+  /* 等角図（中身は下のスクリプトが論理座標から組み立てる）。層は data-lv、出る時刻は --t */
+  .iso{display:block;width:100%;height:100%;max-height:572px;overflow:visible}
+  .iso text{fill:var(--text);font-family:inherit}
+  .iso [data-lv]{opacity:0}
+  .slide.active .iso [data-lv]{animation:fadein .9s both;animation-delay:var(--t,0s)}
+  /* その層が出た直後だけ、強調の輪郭を2回脈打たせる */
+  .slide.active .iso [data-lv] .hl{animation:pulse 1.5s ease-in-out 2;animation-delay:calc(var(--t,0s) + .9s)}
+  .slide.active .iso .flow{stroke-dasharray:8 8;animation:march 1s linear infinite}
+  @keyframes ends{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+  @keyframes endsR{0%{opacity:0}5%,85%{opacity:1}100%{opacity:0}}
+  @keyframes dimTo{to{opacity:.28}}
+  /* 等角図の線を、その層が出る時刻（--t）に端から描く（pathLength="1"） */
+  .iso .drw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .iso .drw{animation:draw .9s ease-out both;animation-delay:var(--t,0s)}
+  /* 等角図の途中経過の札を --z 秒後に消す */
+  .slide.active .iso .gone{animation:hide .4s var(--z) forwards}
+  /* 4. 障害：AZの板が赤く沈み、上のオブジェクトが暗くなる／消える */
+  @keyframes dT{to{fill:#66404f}} @keyframes dL{to{fill:#4c303b}} @keyframes dR{to{fill:#38232b}}
+  @keyframes dO{to{stroke:#ff5d5d}} @keyframes dim{to{filter:grayscale(1) brightness(.55)}}
+  @keyframes vanish{to{opacity:0;transform:translateY(18px)}}
+
+  /* 平面の動く図。--a＝出る時刻、--z＝消える時刻 */
+  .fsv{display:block;width:1152px;overflow:visible}
+  .fsv text{fill:var(--text);font-family:inherit}
+  .fsv .pbg{fill:#131d2b;stroke:var(--line);stroke-width:1.5}
+  .fsv .ln{fill:none;stroke:#3a4e6b;stroke-width:3;stroke-dasharray:7 7}
+  .fsv .usr{fill:var(--panel);stroke:var(--sub);stroke-width:2}
+  .fsv .bx{fill:#173a35;stroke:var(--green);stroke-width:2.5}
+  .fsv .dot{fill:var(--green);stroke:#fff;stroke-width:2;opacity:0}
+  .fsv .dot.tk{fill:#fff;stroke:#0f1722;stroke-width:2.5}
+  .fsv .ap,.fsv .aph{opacity:0}
+  .slide.active .fsv .ap{animation:show .4s var(--a) forwards}
+  .slide.active .fsv .aph{animation:show .4s var(--a) forwards,hide .4s var(--z) forwards}
+  .slide.active .fsv .hd{animation:hide .3s var(--a) forwards}
+  .slide.active .fsv .glw{animation:glw 1.2s ease-in-out var(--a) 3}
+  .fsv .gr{transform:scaleX(0)}
+  .slide.active .fsv .gr{animation:grw .9s ease-out var(--a) both}
+  @keyframes glw{50%{stroke-width:7}}
+  @keyframes grw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  /* 上から落ちてきて置かれる札 */
+  .fsv .drop{opacity:0}
+  .slide.active .fsv .drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) var(--a) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-40px)}50%{opacity:1}to{opacity:1;transform:none}}
+  .slide.active .fsv .dimv{animation:dimv .8s var(--a) forwards}
+  @keyframes dimv{to{opacity:.35}}
+  /* 通り道に沿って飛んでいき、そのまま置かれる札・書類（data-path） */
+  .fsv .fly{opacity:0}
+  /* 折れ線が左から描かれていく（pathLength="1"） */
+  .fsv .draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .slide.active .fsv .draw{animation:draw 2.2s ease-in-out var(--a) both}
+  @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  /* 流れる破線（レプリケーションの向き） */
+  .fsv .mch{stroke-dasharray:10 8}
+  .slide.active .fsv .mch{animation:march 1s linear infinite}
+  /* 点滅（失うかどうかの1個） */
+  .slide.active .fsv .blk{animation:blk 1s ease-in-out var(--a) 3}
+  @keyframes blk{50%{opacity:.12}}
+
+  /* 問題文 → 何の話か */
+  .law{display:flex;align-items:center}
+  .law .q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .law .ka{flex:none;width:56px;height:4px;margin:0 14px 0 12px;background:var(--accent);position:relative;transform-origin:left center;transform:scaleX(0)}
+  .law .ka::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .law .ka{animation:bgrow .5s ease-out both;animation-delay:var(--d,0s)}
+  .law .an{flex:none;width:330px;border:3px solid var(--green);background:rgba(62,207,142,.12);border-radius:14px;padding:10px 16px;
+    font-size:24px;line-height:1.35;font-weight:700;color:var(--green);text-align:center;opacity:0}
+  .law .an small{display:block;font-size:20px;color:var(--text);font-weight:700;margin-top:4px}
+  .slide.active .law .an{animation:pop .6s cubic-bezier(.3,1.6,.6,1) both;animation-delay:var(--d,0s)}
+  .fkh{margin-top:18px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .law .an.vp{border-color:var(--blue);background:rgba(77,163,255,.12);color:var(--blue)}
+  .law .an.vo{border-color:var(--accent);background:rgba(255,153,0,.12);color:var(--accent)}
+  .law .an.cf{border-color:var(--purple);background:rgba(183,140,255,.12);color:var(--purple)}
+
+  .opt10{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-size:24px;line-height:1.45;font-weight:700}
+  .opt10 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .opt10 .tx{animation:stk .6s var(--a) forwards}
+  @keyframes stk{to{text-decoration-color:#ff5d5d}}
+  .ng10{align-self:flex-start;border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 24px;font-size:26px;font-weight:700;opacity:0}
+  .slide.active .ng10{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* 比較表 */
+  table{width:100%;border-collapse:collapse;font-size:22px}
+  td,th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+  th{font-weight:700;font-size:22px}
+  th:first-child{color:var(--sub);font-weight:400;font-size:18px;vertical-align:bottom}
+  td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;width:220px}
+  /* 4. 表の要所を順に光らせる */
+  .hlt{border-radius:4px;padding:0 2px}
+  .slide.active .hlt{animation:hl4 .6s var(--h) forwards}
+  @keyframes hl4{to{background:rgba(255,153,0,.22);color:#ffc266}}
+  /* 14. ヘルスチェック連動が判断基準 */
+  .cond14{border:3px solid var(--green);background:rgba(62,207,142,.1);border-radius:14px;padding:10px 20px;font-size:24px;line-height:1.45;font-weight:700}
+  .cond14 b{color:var(--green)}
+  .op14{display:flex;gap:16px;margin-top:12px}
+  .op14 div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 16px;font-size:24px;font-weight:700;text-align:center}
+  .op14 .tx{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:transparent}
+  .slide.active .op14 .tx{animation:stk .6s var(--a) forwards}
+  .rs14{display:flex;justify-content:center;margin-top:12px}
+  .rs14 div{border:3px solid var(--red);background:rgba(255,93,93,.14);color:#ff8a8a;border-radius:999px;padding:4px 28px;font-size:24px;font-weight:700;opacity:0}
+  .slide.active .rs14 div{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--d) both}
+
+  /* まとめ */
+  .sum14{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+  .sm{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:12px 20px;font-size:24px;font-weight:700}
+  .sm i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--c);color:#0f1722;display:flex;align-items:center;justify-content:center;flex:none}
+  .sm small{margin-left:auto;font-size:22px;color:var(--sub);font-weight:400}
+  .nexts{display:flex;flex-direction:column;gap:16px;margin-top:22px}
+  .nx{display:flex;align-items:center;gap:0}
+  .nx .base{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:22px;font-weight:700}
+  .nx .base small{display:block;font-size:18px;color:var(--sub);font-weight:400;margin-bottom:2px}
+  .nx .arr{width:90px;flex:none;height:4px;background:var(--accent);position:relative;margin:0 22px 0 14px;transform-origin:left center;transform:scaleX(0)}
+  .nx .arr::after{content:"";position:absolute;right:-4px;top:-8px;border:10px solid transparent;border-left:14px solid var(--accent);border-right:0}
+  .slide.active .nx .arr{animation:bgrow .6s ease-out both;animation-delay:var(--d,0s)}
+  .nx .topic{flex:1;border:2px solid var(--accent);border-radius:12px;padding:10px 20px;font-size:24px;font-weight:700}
+  .nx .topic b{color:var(--accent);margin-right:10px}
+  .srcline{margin-top:24px;color:var(--sub);font-size:18px}
+
+  /* ===== この回（1.04 基礎・T1・T2 パッケージ管理とDebian系）の部品 =====
+     色：Debian系・apt＝オレンジ、Red Hat系＝赤、一覧（カタログ）＝青、本体＝緑、設定ファイル＝黄、dpkg＝紫 */
+  code,.fsv .mn{font-family:Consolas,"Cascadia Mono",Menlo,"Roboto Mono",monospace;font-weight:700}
+  code{color:#ffc266;white-space:nowrap}
+  .fsv .mn{white-space:pre}
+  /* 端末：コマンドを1文字ずつ打つ */
+  .fsv .ty{clip-path:inset(-20% 100% -20% 0)}
+  .slide.active .fsv .ty{animation:ty var(--td) steps(var(--n)) var(--a) both}
+  @keyframes ty{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% 0 -20% 0)}}
+  .fsv .pop{opacity:0;transform-box:fill-box;transform-origin:center}
+  .slide.active .fsv .pop{animation:pop .6s cubic-bezier(.3,1.6,.6,1) var(--a) both}
+  .slide.active .fsv .hd2{animation:hide .8s var(--a) forwards}
+  .fsv .grx{transform:scaleX(0);transform-box:fill-box;transform-origin:0 50%}
+  .slide.active .fsv .grx{animation:grw 2.4s ease-out var(--a) both}
+  .why.ln1{padding:9px 20px} .why.ln1 span{display:inline;margin-right:16px}
+  .split .txt h1.h34{font-size:34px}
+  .split .txt .terms li b{color:var(--c)}
+  /* 5. 部品が無くて揺れる */
+  .slide.active .fsv .shk{animation:shk .5s linear var(--a) 2}
+  @keyframes shk{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  /* 8. 区切り */
+  .dv{display:flex;gap:16px;margin-top:44px}
+  .dv div{border:2px solid var(--c);border-radius:10px;padding:10px 26px;font-size:26px;font-weight:700;color:var(--c)}
+  /* 7・13・18. カードが飛んで入る */
+  .slide.active .fsv .ff{animation:ff .9s cubic-bezier(.5,0,.2,1) var(--a) both}
+  @keyframes ff{from{transform:translate(var(--dx),var(--dy))}to{transform:none}}
+  .sum14{gap:9px} .sm{font-size:22px;padding:7px 18px} .sm i{width:36px;height:36px} .nexts{margin-top:16px} .srcline{margin-top:12px}
+  /* 操作バー */
+  #ctl{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 24px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));z-index:5}
+  #ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;height:38px;min-width:46px;
+    padding:0 14px;font-size:17px;cursor:pointer;font-family:inherit}
+  #ctl button:hover{border-color:var(--accent)}
+  #count{margin-left:auto;color:var(--sub);font-size:17px}
+  #hint{color:var(--sub);font-size:15px;margin-left:12px}
+  /* 自動送り 切：時間が来たら最後の状態のまま止め、「次へ」をそっと案内する（スライドが変わると消える） */
+  body.waitnext #next{border-color:var(--accent);animation:nxpulse 1.6s ease-in-out infinite}
+  @keyframes nxpulse{50%{box-shadow:0 0 0 5px rgba(255,153,0,.3)}}
+  #ctl #nexthint{position:absolute;right:24px;bottom:44px;height:auto;min-width:0;padding:1px 12px;border-radius:999px;
+    font-size:18px;line-height:22px;font-weight:700;color:var(--accent);background:rgba(23,34,51,.72);
+    border:1px solid rgba(255,153,0,.55);opacity:0;visibility:hidden}
+  body.waitnext #ctl #nexthint{opacity:.9;visibility:visible;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bars"></div>
+
+  <!-- 1 タイトル -->
+  <section class="slide title" data-dur="8">
+    <div class="kicker r">LinuC レベル1 ｜ 1.04 基礎・T1・T2</div>
+    <h1 class="r" style="--d:.3s;font-size:60px">パッケージ管理の全体像と<br>Debian系</h1>
+    <p class="r" style="--d:.9s">探して、部品ごとそろえて、入れる</p>
+    <div class="chips">
+      <div class="r" style="--d:1.6s">パッケージ</div><div class="r" style="--d:1.9s">リポジトリ</div><div class="r" style="--d:2.2s">依存関係</div><div class="r" style="--d:2.5s">.deb と .rpm</div><div class="r" style="--d:2.8s">apt update／upgrade</div><div class="r" style="--d:3.1s">apt と apt-get</div><div class="r" style="--d:3.4s">dpkg -i -l -L -S</div>
+    </div>
+    <p class="src r" style="--d:4.4s">対応：LinuC_101_1.04_パッケージ管理.md ①・T1・T2</p>
+  </section>
+
+  <!-- 2 パッケージとは（等角図） -->
+  <section class="slide" data-dur="28">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.04 ｜ 基礎知識</div>
+        <h1 class="r h34" style="--d:.3s">パッケージ＝<br>ひとまとめにしたファイル</h1>
+        <ul class="terms"><li class="r" style="--d:2.0s;--c:#ff9900;border-left-color:#ff9900"><b>中に入っているもの</b><em>ソフトウェア本体＋設定ファイル＋インストール手順。Windowsの .exe・.msi のようなもの</em></li><li class="r" style="--d:16.0s;--c:#3ecf8e;border-left-color:#3ecf8e"><b>主に2つの形式</b><em>.deb は Debian系（Debian、Ubuntu など）、.rpm は Red Hat系（RHEL、Fedora など）</em></li></ul>
+        <div class="why r" style="--d:23.0s"><span>ここがポイント</span>系統が違えば、<b class="o">パッケージ形式もコマンドも</b>別物になる。</div>
+      </div>
+      <div class="slot"><svg id="g2" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="ソフトウェア本体、設定ファイル、インストール手順の3つが1つの箱に入り、ふたが閉まってパッケージになる。形式は .deb（Debian系）と .rpm（Red Hat系）の2つ"></svg></div>
+    </div>
+  </section>
+
+  <!-- 3 リポジトリとは（等角図） -->
+  <section class="slide" data-dur="34">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker r">1.04 ｜ 基礎知識</div>
+        <h1 class="r h34" style="--d:.3s">リポジトリ＝<br>パッケージの置き場所</h1>
+        <ul class="terms"><li class="r" style="--d:4.0s;--c:#4da3ff;border-left-color:#4da3ff"><b>アプリストアのようなもの</b><em>スマホで App Store や Google Play から検索して入れるのと同じ</em></li><li class="r" style="--d:20.0s;--c:#3ecf8e;border-left-color:#3ecf8e"><b>コマンド一発でできること</b><em>リポジトリの中から探して、ダウンロードして、インストールする</em></li></ul>
+        <div class="why r" style="--d:27.0s"><span>試験の鉄則</span>リポジトリ＝<b class="o">インターネット上のアプリストア</b>。このイメージで、以降のコマンドの役割が分かる。</div>
+      </div>
+      <div class="slot"><svg id="g3" class="iso" xmlns="http://www.w3.org/2000/svg" aria-label="左にパソコン、右にたくさんの箱が並ぶリポジトリの棚。パソコンから棚へ「探す」の点が進み、棚から箱が「ダウンロード」で届き、パソコンに「インストール」される"></svg></div>
+    </div>
+  </section>
+
+  <!-- 5 リポジトリの住所録 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.04 ｜ 基礎知識</div>
+    <h1 class="r h1s" style="--d:.3s">リポジトリの住所録はどこにあるか</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 346" height="346" xmlns="http://www.w3.org/2000/svg" aria-label="Debian系は /etc/apt/sources.list と /etc/apt/sources.list.d/、Red Hat系は /etc/yum.repos.d/ と /etc/yum.conf。sources.list の1行は、形式、URL、配布名、カテゴリの順"><g class="ap" style="--a:0.90s"><rect x="0.0" y="0.0" width="564.0" height="122.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:0.90s"><text x="18.0" y="32.0" font-size="23" font-weight="700" style="fill:#ff9900">Debian系（apt）</text></g><g class="ap" style="--a:2.10s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.1 52.7 64.2 75.8 87.3 98.9 110.4 122.0 133.5 145.1 156.6 168.2 179.7 191.2 202.8 214.4 225.9 237.5 249.0" y="68.0" font-size="21" style="fill:#dbe6f3">/etc/apt/sources.list</text><text x="546.0" y="68.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">URLを書く本体のファイル</text></g><g class="ap" style="--a:3.90s"><text class="mn" xml:space="preserve" x="18.0 29.6 41.1 52.7 64.2 75.8 87.3 98.9 110.4 122.0 133.5 145.1 156.6 168.2 179.7 191.2 202.8 214.4 225.9 237.5 249.0 260.6 272.1 283.7" y="106.0" font-size="21" style="fill:#dbe6f3">/etc/apt/sources.list.d/</text><text x="546.0" y="106.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">追加を1件1ファイルで置く</text></g><g class="ap" style="--a:6.00s"><rect x="588.0" y="0.0" width="564.0" height="122.0" rx="12" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/></g><g class="ap" style="--a:6.00s"><text x="606.0" y="32.0" font-size="23" font-weight="700" style="fill:#ff8a8a">Red Hat系（dnf／yum）</text></g><g class="ap" style="--a:7.20s"><text class="mn" xml:space="preserve" x="606.0 617.5 629.1 640.6 652.2 663.8 675.3 686.9 698.4 710.0 721.5 733.0 744.6 756.1 767.7 779.2 790.8" y="68.0" font-size="21" style="fill:#dbe6f3">/etc/yum.repos.d/</text><text x="1134.0" y="68.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">「.repoファイル」単位で置く</text></g><g class="ap" style="--a:9.00s"><text class="mn" xml:space="preserve" x="606.0 617.5 629.1 640.6 652.2 663.8 675.3 686.9 698.4 710.0 721.5 733.0 744.6" y="106.0" font-size="21" style="fill:#dbe6f3">/etc/yum.conf</text><text x="1134.0" y="106.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">全体の共通設定</text></g><g class="ap" style="--a:11.00s"><rect x="0" y="136" width="1152" height="174" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,171 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="154" r="6" fill="#ff5d5d"/><circle cx="40" cy="154" r="6" fill="#ffd27a"/><circle cx="60" cy="154" r="6" fill="#3ecf8e"/><text x="80.0" y="161.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="161.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例。1行目だけを表示</text></g><g class="ap" style="--a:11.70s"><text class="mn" xml:space="preserve" x="22.0" y="206.0" font-size="26" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="52.2 67.2 82.3 97.4 112.5 127.6 142.6 157.7 172.8 187.9 203.0 218.0 233.1 248.2 263.3 278.4 293.4 308.5 323.6 338.7 353.8 368.8 383.9 399.0 414.1" y="206.0" font-size="26" style="fill:#dbe6f3;--a:12.00s;--td:1.25s;--n:25">cat /etc/apt/sources.list</text><g class="ap" style="--a:14.40s"><text class="mn" xml:space="preserve" x="22.0 39.4 56.8 74.2 91.6 109.0 126.4 143.8 161.2 178.6 196.0 213.4 230.8 248.2 265.6 283.0 300.4 317.8 335.2 352.6 370.0 387.4 404.8 422.2 439.6 457.0 474.4 491.8 509.2 526.6 544.0 561.4 578.8 596.2 613.6 631.0 648.4 665.8 683.2 700.6 718.0 735.4 752.8 770.2 787.6 805.0 822.4 839.8 857.2 874.6 892.0 909.4 926.8 944.2 961.6 979.0 996.4 1013.8" y="248.0" font-size="30" style="fill:#dbe6f3">deb http://archive.ubuntu.com/ubuntu jammy main restricted</text></g><g class="ap" style="--a:16.00s"><path d="M19.0,258 v10 h56.2 v-10" fill="none" stroke="#3ecf8e" stroke-width="3"/><text x="47.1" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">形式</text></g><g class="ap" style="--a:18.00s"><path d="M88.6,258 v10 h560.8 v-10" fill="none" stroke="#4da3ff" stroke-width="3"/><text x="369.0" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">URL（置き場所）</text></g><g class="ap" style="--a:20.00s"><path d="M662.8,258 v10 h91.0 v-10" fill="none" stroke="#b78cff" stroke-width="3"/><text x="708.3" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#b78cff">配布名</text></g><g class="ap" style="--a:22.00s"><path d="M767.2,258 v10 h265.0 v-10" fill="none" stroke="#ff9900" stroke-width="3"/><text x="899.7" y="296.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff9900">カテゴリ</text></g><g class="ap" style="--a:25.00s"><text x="0.0" y="338.0" font-size="19" font-weight="700" style="fill:#9fb0c6">Ubuntu 24.04 以降の標準設定は</text><text class="mn" xml:space="preserve" x="272.0 282.4 292.9 303.4 313.8 324.2 334.7 345.1 355.6 366.1 376.5 386.9 397.4 407.9 418.3 428.8 439.2 449.6 460.1 470.6 481.0 491.5 501.9 512.4 522.8 533.2 543.7 554.2 564.6 575.0 585.5 596.0 606.4 616.9 627.3 637.8 648.2 658.7" y="338.0" font-size="19" style="fill:#c3d0e0">/etc/apt/sources.list.d/ubuntu.sources</text><text x="682.0" y="338.0" font-size="19" font-weight="700" style="fill:#9fb0c6">に、項目名を付けて書く（中身は上と同じ）</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>ここがポイント</span>リポジトリを追加したら、<code>apt update</code> で<b class="o">一覧を取り直して初めて</b>中のパッケージが見える。</div>
+  </section>
+
+  <!-- 6 依存関係とは -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.04 ｜ 基礎知識</div>
+    <h1 class="r h1s" style="--d:.3s">依存関係＝先に必要な部品</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="ソフトAだけ入れるとライブラリBが無くエラー。先にライブラリB、次にソフトAの順に入れると動く。プラモデルと接着剤の関係と同じ"><g class="ap" style="--a:0.90s"><rect x="0.0" y="0.0" width="564.0" height="236.0" rx="14" fill="#131d2b" stroke="#ff5d5d" stroke-width="2.5"/></g><g class="ap" style="--a:0.90s"><text x="20.0" y="36.0" font-size="24" font-weight="700" style="fill:#ff8a8a">ソフトAだけ入れる</text></g><g class="ap" style="--a:1.20s"><path d="M20,212 h260" stroke="#5a7090" stroke-width="6" stroke-linecap="round"/><text x="294.0" y="220.0" font-size="18" font-weight="700" style="fill:#9fb0c6">自分のPC</text></g><g class="ap" style="--a:9.50s"><rect x="588.0" y="0.0" width="564.0" height="236.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:9.50s"><text x="608.0" y="36.0" font-size="24" font-weight="700" style="fill:#3ecf8e">先にライブラリB、次にソフトA</text></g><g class="ap" style="--a:9.80s"><path d="M608,212 h260" stroke="#5a7090" stroke-width="6" stroke-linecap="round"/><text x="882.0" y="220.0" font-size="18" font-weight="700" style="fill:#9fb0c6">自分のPC</text></g><g class="ap" style="--a:4.60s"><path d="M40,146 h80 v-18 h60 v18 h80 v62 h-220 z" fill="none" stroke="#8496ad" stroke-width="2.5" stroke-dasharray="7 6"/><text x="150.0" y="185.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#a9b8cb">ライブラリB が無い</text></g><g class="drop" style="--a:2.40s"><g class="shk" style="--a:4.2s"><path d="M40,62 h220 v66 h-80 v-18 h-60 v18 h-80 z" fill="#3a2a12" stroke="#ff9900" stroke-width="3" stroke-linejoin="round"/><text x="150.0" y="99.0" font-size="24" font-weight="700" text-anchor="middle">ソフトA</text></g></g><g class="pop" style="--a:6.00s"><text x="320.0" y="112.0" font-size="34" font-weight="700" style="fill:#ff8a8a">✕ エラー</text><text x="320.0" y="150.0" font-size="22" font-weight="700">必要な部品が無い</text></g><g class="drop" style="--a:11.40s"><path d="M628,146 h80 v-18 h60 v18 h80 v62 h-220 z" fill="#16283f" stroke="#4da3ff" stroke-width="3" stroke-linejoin="round"/><text x="738.0" y="185.0" font-size="24" font-weight="700" text-anchor="middle">ライブラリB</text></g><g class="pop" style="--a:12.20s"><rect x="872.0" y="157.5" width="84.6" height="37.0" rx="18.5" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="914.3" y="183.6" font-size="21" font-weight="700" text-anchor="middle" style="fill:#4da3ff">① 先</text></g><g class="drop" style="--a:14.40s"><path d="M628,80 h220 v66 h-80 v-18 h-60 v18 h-80 z" fill="#3a2a12" stroke="#ff9900" stroke-width="3" stroke-linejoin="round"/><text x="738.0" y="117.0" font-size="24" font-weight="700" text-anchor="middle">ソフトA</text></g><g class="pop" style="--a:15.20s"><rect x="872.0" y="93.5" width="84.6" height="37.0" rx="18.5" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="914.3" y="119.6" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ff9900">② 後</text></g><g class="pop" style="--a:17.00s"><text x="1052.0" y="122.0" font-size="46" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">✓</text><text x="1052.0" y="160.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">動く</text></g><g class="ap" style="--a:20.00s"><rect x="0.0" y="252.0" width="1152.0" height="80.0" rx="12" fill="#201f1c" stroke="#ffd27a" stroke-width="2.5"/></g><g class="ap" style="--a:20.00s"><text x="22.0" y="300.0" font-size="20" font-weight="700" style="fill:#ffd27a">例えると</text></g><g class="ap" style="--a:20.80s"><g transform="translate(130,266)" fill="none" stroke="#dbe6f3" stroke-width="2.5" stroke-linejoin="round"><rect x="18" y="0" width="20" height="14"/><path d="M12,18 h32 v18 h-32 z M4,18 v18 M52,18 v18 M20,40 v12 M36,40 v12"/></g><text x="200.0" y="300.0" font-size="24" font-weight="700">プラモデル＝ソフトA</text></g><g class="ap" style="--a:22.00s"><g transform="translate(470,266)" fill="none" stroke="#ffd27a" stroke-width="2.5" stroke-linejoin="round"><path d="M10,18 h28 v34 h-28 z M18,18 v-10 h12 v10 M24,8 v-8 M10,30 h28"/></g><text x="524.0" y="300.0" font-size="24" font-weight="700" style="fill:#ffd27a">接着剤＝依存パッケージ</text></g><g class="ap" style="--a:23.20s"><text x="1132.0" y="300.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">先に接着剤がないと組み立てられない</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>依存関係を<b class="o">自動で解決してくれる道具</b>と、<b class="o">自分で用意する道具</b>がある。この違いが1.04最大の出題ポイント。</div>
+  </section>
+
+  <!-- 7 してくれること -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.04 T1 ｜ Step 1 してくれること</div>
+    <h1 class="r h1s" style="--d:.3s">パッケージ管理システムがしてくれること</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="探す、ダウンロード、依存関係を解決、インストール、管理する、の5つが順に進む"><path d="M107,62 H1045" stroke="#2c3d55" stroke-width="6"/><circle cx="107.0" cy="62" r="42" fill="#172233" stroke="#3a4e6b" stroke-width="3"/><g class="pop" style="--a:1.60s"><circle cx="107.0" cy="62" r="42" fill="#14202f" stroke="#4da3ff" stroke-width="4"/><g transform="translate(107.0,62)" fill="none" stroke="#4da3ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="-4" cy="-4" r="14"/><path d="M6,6 L20,20"/></g></g><g class="ap" style="--a:1.90s"><rect x="0.0" y="122.0" width="214.0" height="134.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="107.0" y="160.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#4da3ff">① 探す</text><text x="107.0" y="200.0" font-size="22" font-weight="700" text-anchor="middle">リポジトリの中</text><text x="107.0" y="232.0" font-size="22" font-weight="700" text-anchor="middle">から検索</text></g><path class="draw" style="--a:5.0s;animation-duration:.8s" pathLength="1" d="M149.0,62 H299.5" stroke="#b78cff" stroke-width="6" fill="none"/><circle cx="341.5" cy="62" r="42" fill="#172233" stroke="#3a4e6b" stroke-width="3"/><g class="pop" style="--a:5.80s"><circle cx="341.5" cy="62" r="42" fill="#14202f" stroke="#b78cff" stroke-width="4"/><g transform="translate(341.5,62)" fill="none" stroke="#b78cff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0,-20 V10 M-12,-1 L0,11 L12,-1 M-18,20 H18"/></g></g><g class="ap" style="--a:6.10s"><rect x="234.5" y="122.0" width="214.0" height="134.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text x="341.5" y="160.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#b78cff">② ダウンロード</text><text x="341.5" y="200.0" font-size="22" font-weight="700" text-anchor="middle">インターネット</text><text x="341.5" y="232.0" font-size="22" font-weight="700" text-anchor="middle">経由</text></g><path class="draw" style="--a:9.2s;animation-duration:.8s" pathLength="1" d="M383.5,62 H534.0" stroke="#ff9900" stroke-width="6" fill="none"/><circle cx="576.0" cy="62" r="42" fill="#172233" stroke="#3a4e6b" stroke-width="3"/><g class="pop" style="--a:10.00s"><circle cx="576.0" cy="62" r="42" fill="#14202f" stroke="#ff9900" stroke-width="4"/><g transform="translate(576.0,62)" fill="none" stroke="#ff9900" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-20,-10 h13 v-9 h12 v9 h13 v13 h-9 v12 h9 v4 h-38 z"/></g></g><g class="ap" style="--a:10.30s"><rect x="469.0" y="122.0" width="214.0" height="134.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text x="576.0" y="160.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff9900">③ 依存関係を解決</text><text x="576.0" y="200.0" font-size="22" font-weight="700" text-anchor="middle">必要な部品も</text><text x="576.0" y="232.0" font-size="22" font-weight="700" text-anchor="middle">一緒に入れる</text></g><path class="draw" style="--a:13.4s;animation-duration:.8s" pathLength="1" d="M618.0,62 H768.5" stroke="#3ecf8e" stroke-width="6" fill="none"/><circle cx="810.5" cy="62" r="42" fill="#172233" stroke="#3a4e6b" stroke-width="3"/><g class="pop" style="--a:14.20s"><circle cx="810.5" cy="62" r="42" fill="#14202f" stroke="#3ecf8e" stroke-width="4"/><g transform="translate(810.5,62)" fill="none" stroke="#3ecf8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-19,-8 L0,-18 L19,-8 V12 L0,21 L-19,12 Z M-19,-8 L0,2 L19,-8 M0,2 V21"/></g></g><g class="ap" style="--a:14.50s"><rect x="703.5" y="122.0" width="214.0" height="134.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="810.5" y="160.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">④ インストール</text><text x="810.5" y="200.0" font-size="22" font-weight="700" text-anchor="middle">所定の場所に</text><text x="810.5" y="232.0" font-size="22" font-weight="700" text-anchor="middle">ファイルを配置</text></g><path class="draw" style="--a:17.6s;animation-duration:.8s" pathLength="1" d="M852.5,62 H1003.0" stroke="#ffd27a" stroke-width="6" fill="none"/><circle cx="1045.0" cy="62" r="42" fill="#172233" stroke="#3a4e6b" stroke-width="3"/><g class="pop" style="--a:18.40s"><circle cx="1045.0" cy="62" r="42" fill="#14202f" stroke="#ffd27a" stroke-width="4"/><g transform="translate(1045.0,62)" fill="none" stroke="#ffd27a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-18,-14 h6 M-18,0 h6 M-18,14 h6 M-4,-14 h22 M-4,0 h22 M-4,14 h22"/></g></g><g class="ap" style="--a:18.70s"><rect x="938.0" y="122.0" width="214.0" height="134.0" rx="12" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/><text x="1045.0" y="160.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffd27a">⑤ 管理する</text><text x="1045.0" y="200.0" font-size="22" font-weight="700" text-anchor="middle">一覧表示・更新・</text><text x="1045.0" y="232.0" font-size="22" font-weight="700" text-anchor="middle">削除</text></g><circle class="dot" r="8" style="fill:#ffffff" data-path="107,62 1045,62" data-anim="5.00s linear 23.00s infinite"/><g class="ap" style="--a:23.00s"><rect x="0.0" y="276.0" width="1152.0" height="56.0" rx="10" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/><text x="576.0" y="312.0" font-size="25" font-weight="700" text-anchor="middle">「パッケージ管理ツール」が、①〜⑤をまとめて面倒を見てくれる</text></g></svg><div class="why w14 r" style="--d:25.0s"><span>ここがポイント</span>手作業でやると大変。中でも <b class="o">③ 依存関係の解決</b> を自動でするかどうかが、道具ごとの違いになる。</div>
+  </section>
+
+  <!-- 8 2系統とパッケージ形式 -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.04 T1 ｜ Step 2 パッケージ形式</div>
+    <h1 class="r h1s" style="--d:.3s">2系統とパッケージ形式</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label=".deb形式はDebianとUbuntuで、ツールはdpkgとapt／apt-get。.rpm形式はRHEL、CentOS、Rocky Linux、Fedora、Amazon Linuxで、ツールはrpmとdnf／yum"><g class="ap" style="--a:0.90s"><rect x="0.0" y="0.0" width="440.0" height="184.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="20.0 39.7 59.4 79.2" y="42.0" font-size="34" style="fill:#ff9900">.deb</text><text x="120.0" y="40.0" font-size="24" font-weight="700" style="fill:#ff9900">形式 … Debian系</text></g><g class="ap" style="--a:0.90s"><rect x="464.0" y="0.0" width="688.0" height="184.0" rx="14" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="484.0 503.7 523.4 543.2" y="42.0" font-size="34" style="fill:#ff8a8a">.rpm</text><text x="584.0" y="40.0" font-size="24" font-weight="700" style="fill:#ff8a8a">形式 … Red Hat系</text></g><g class="ap" style="--a:1.40s"><g class="ff" style="--a:3.40s;--dx:-444px;--dy:176px"><rect x="484.0" y="64.0" width="87.6" height="44.0" rx="22" fill="#172233" stroke="#ff8a8a" stroke-width="2.5"/><text x="527.8" y="95.0" font-size="24" font-weight="700" text-anchor="middle">RHEL</text></g></g><g class="ap" style="--a:1.52s"><g class="ff" style="--a:4.90s;--dx:124px;--dy:176px"><rect x="20.0" y="64.0" width="116.4" height="44.0" rx="22" fill="#172233" stroke="#ff9900" stroke-width="2.5"/><text x="78.2" y="95.0" font-size="24" font-weight="700" text-anchor="middle">Debian</text></g></g><g class="ap" style="--a:1.64s"><g class="ff" style="--a:6.40s;--dx:-648px;--dy:176px"><rect x="924.0" y="64.0" width="116.4" height="44.0" rx="22" fill="#172233" stroke="#ff8a8a" stroke-width="2.5"/><text x="982.2" y="95.0" font-size="24" font-weight="700" text-anchor="middle">Fedora</text></g></g><g class="ap" style="--a:1.76s"><g class="ff" style="--a:7.90s;--dx:256px;--dy:176px"><rect x="152.0" y="64.0" width="116.4" height="44.0" rx="22" fill="#172233" stroke="#ff9900" stroke-width="2.5"/><text x="210.2" y="95.0" font-size="24" font-weight="700" text-anchor="middle">Ubuntu</text></g></g><g class="ap" style="--a:1.88s"><g class="ff" style="--a:9.40s;--dx:-47px;--dy:176px"><rect x="588.0" y="64.0" width="116.4" height="44.0" rx="22" fill="#172233" stroke="#ff8a8a" stroke-width="2.5"/><text x="646.2" y="95.0" font-size="24" font-weight="700" text-anchor="middle">CentOS</text></g></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:10.90s;--dx:189px;--dy:116px"><rect x="484.0" y="124.0" width="202.8" height="44.0" rx="22" fill="#2b2a22" stroke="#ffd27a" stroke-width="4"/><text x="585.4" y="155.0" font-size="24" font-weight="700" text-anchor="middle" style="fill:#ffd27a">Amazon Linux</text></g></g><g class="ap" style="--a:2.12s"><g class="ff" style="--a:12.40s;--dx:172px;--dy:176px"><rect x="720.0" y="64.0" width="188.4" height="44.0" rx="22" fill="#172233" stroke="#ff8a8a" stroke-width="2.5"/><text x="814.2" y="95.0" font-size="24" font-weight="700" text-anchor="middle">Rocky Linux</text></g></g><g class="ap" style="--a:15.40s"><text x="702.8" y="154.0" font-size="22" font-weight="700" style="fill:#ffd27a">← 混同しやすい。Red Hat系</text></g><g class="ap" style="--a:15.40s"><text x="20.0" y="154.0" font-size="20" font-weight="700" style="fill:#9fb0c6">1.01の2系統がそのまま分岐点</text></g><g class="ap" style="--a:17.00s"><path d="M220,188 v20" stroke="#ff9900" stroke-width="3"/><rect x="0.0" y="210.0" width="440.0" height="122.0" rx="14" fill="#101a27" stroke="#ff9900" stroke-width="1.5"/></g><g class="pop" style="--a:17.60s"><rect x="20.0" y="224.0" width="130.0" height="94.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text x="85.0" y="256.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#b78cff">低レベル</text><text x="85.0" y="298.0" font-size="29" font-weight="700" text-anchor="middle">dpkg</text></g><g class="ap" style="--a:18.00s"><text x="170.0" y="282.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">＋</text></g><g class="pop" style="--a:18.40s"><rect x="190.0" y="224.0" width="230.0" height="94.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="305.0" y="256.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">高レベル</text><text x="305.0" y="298.0" font-size="29" font-weight="700" text-anchor="middle">apt／apt-get</text></g><g class="ap" style="--a:20.00s"><path d="M808,188 v20" stroke="#ff8a8a" stroke-width="3"/><rect x="464.0" y="210.0" width="688.0" height="122.0" rx="14" fill="#101a27" stroke="#ff8a8a" stroke-width="1.5"/></g><g class="pop" style="--a:20.60s"><rect x="484.0" y="224.0" width="230.0" height="94.0" rx="10" fill="rgba(183,140,255,.14)" stroke="#b78cff" stroke-width="2.5"/><text x="599.0" y="256.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#b78cff">低レベル</text><text x="599.0" y="298.0" font-size="29" font-weight="700" text-anchor="middle">rpm</text></g><g class="ap" style="--a:21.00s"><text x="734.0" y="282.0" font-size="26" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">＋</text></g><g class="pop" style="--a:21.40s"><rect x="754.0" y="224.0" width="378.0" height="94.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="943.0" y="256.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">高レベル</text><text x="943.0" y="298.0" font-size="29" font-weight="700" text-anchor="middle">dnf／yum</text></g></svg><div class="why w14 r" style="--d:24.0s"><span>試験の鉄則</span><b class="o">Ubuntu は Debian系</b>、<b class="o">Amazon Linux は Red Hat系</b>。この対応は超頻出。</div>
+  </section>
+
+  <!-- 8 区切り -->
+  <section class="slide title" data-dur="6">
+    <div class="kicker r">1.04 T2</div>
+    <h1 class="r" style="--d:.3s;font-size:64px">T2 Debian系パッケージ管理</h1>
+    <div class="dv"><div class="r" style="--d:1.6s;--c:#b78cff">dpkg（低レベル）</div><div class="r" style="--d:2.2s;--c:#3ecf8e">apt・apt-get（高レベル）</div></div>
+  </section>
+
+  <!-- 10 dpkg と apt の役割 -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.04 T2 ｜ Step 1 それぞれの役割</div>
+    <h1 class="r h1s" style="--d:.3s">dpkg と apt の役割</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="dpkgは手元の.debファイルを直接入れるが、部品が足りないとエラーで止まる。aptはリポジトリから本体と部品をまとめて取ってきて、依存関係も自動で解決する"><defs><marker id="a9s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a9o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a9b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a9p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a9r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a9y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><rect x="0.0" y="0.0" width="1152.0" height="160.0" rx="14" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/></g><g class="ap" style="--a:0.90s"><text class="mn" xml:space="preserve" x="22.0 45.2 68.4 91.6" y="66.0" font-size="40" style="fill:#b78cff">dpkg</text><text x="22.0" y="104.0" font-size="22" font-weight="700" style="fill:#9fb0c6">低レベル</text></g><g class="ap" style="--a:12.50s"><rect x="0.0" y="174.0" width="1152.0" height="160.0" rx="14" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:12.50s"><text class="mn" xml:space="preserve" x="22.0 45.2 68.4" y="240.0" font-size="40" style="fill:#3ecf8e">apt</text><text x="22.0" y="278.0" font-size="22" font-weight="700" style="fill:#9fb0c6">高レベル</text></g><g class="ap" style="--a:2.00s"><path d="M196,24 h64 l18,18 v68 h-82 z" fill="#1d2a3d" stroke="#b78cff" stroke-width="2.5" stroke-linejoin="round"/><text class="mn" xml:space="preserve" x="211.5 224.2 237.0 249.8" y="80.0" font-size="22" style="fill:#b78cff">.deb</text><text x="237.0" y="142.0" font-size="19" font-weight="700" text-anchor="middle">手元のファイル</text></g><g class="ap" style="--a:3.20s"><path class="draw" style="--a:3.20s;animation-duration:0.60s" pathLength="1" d="M300,68 H494" fill="none" stroke="#b78cff" stroke-width="3" marker-end="url(#a9p)"/></g><g class="ap" style="--a:3.40s"><text x="396.0" y="52.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#b78cff">直接入れる</text></g><circle class="dot" r="7" style="fill:#b78cff" data-path="300,68 490,68" data-anim="1.80s linear 4.20s 2"/><g class="ap" style="--a:2.00s"><rect x="506.0" y="14.0" width="236.0" height="132.0" rx="10" fill="#0f1722" stroke="#5a7090" stroke-width="2"/><text x="624.0" y="138.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">自分のPC</text></g><g class="pop" style="--a:5.40s"><rect x="524.0" y="26.0" width="200.0" height="40.0" rx="8" fill="#172233" stroke="#b78cff" stroke-width="2.5"/><text x="624.0" y="54.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#b78cff">ソフト本体</text></g><g class="ap" style="--a:6.60s"><rect x="524.0" y="74.0" width="200.0" height="40.0" rx="8" fill="none" stroke="#ff8a8a" stroke-width="2.5" stroke-dasharray="7 6"/><text x="624.0" y="101.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">部品が足りない</text></g><g class="pop" style="--a:8.00s"><text x="768.0" y="66.0" font-size="28" font-weight="700" style="fill:#ff8a8a">✕ エラーで止まる</text><text x="768.0" y="108.0" font-size="23" font-weight="700">依存関係は自分で用意する</text></g><g class="ap" style="--a:13.60s"><rect x="182.0" y="190.0" width="112.0" height="102.0" rx="8" fill="#0f1722" stroke="#5a7090" stroke-width="2"/><rect x="192.0" y="200.0" width="26.0" height="22.0" rx="3" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><rect x="225.0" y="200.0" width="26.0" height="22.0" rx="3" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2"/><rect x="258.0" y="200.0" width="26.0" height="22.0" rx="3" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><rect x="192.0" y="230.0" width="26.0" height="22.0" rx="3" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><rect x="225.0" y="230.0" width="26.0" height="22.0" rx="3" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><rect x="258.0" y="230.0" width="26.0" height="22.0" rx="3" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2"/><rect x="192.0" y="260.0" width="26.0" height="22.0" rx="3" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2"/><rect x="225.0" y="260.0" width="26.0" height="22.0" rx="3" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2"/><rect x="258.0" y="260.0" width="26.0" height="22.0" rx="3" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2"/><text x="238.0" y="316.0" font-size="19" font-weight="700" text-anchor="middle">リポジトリ</text></g><g class="ap" style="--a:15.00s"><path class="draw" style="--a:15.00s;animation-duration:0.60s" pathLength="1" d="M306,220 H494" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a9g)"/></g><g class="ap" style="--a:15.60s"><path class="draw" style="--a:15.60s;animation-duration:0.60s" pathLength="1" d="M306,268 H494" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a9g)"/></g><g class="ap" style="--a:15.20s"><text x="396.0" y="208.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">本体も</text></g><g class="ap" style="--a:15.80s"><text x="396.0" y="256.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">部品も</text></g><circle class="dot" r="7" style="fill:#3ecf8e" data-path="306,220 490,220" data-anim="1.80s linear 16.40s infinite"/><circle class="dot" r="7" style="fill:#3ecf8e" data-path="306,268 490,268" data-anim="1.80s linear 17.00s infinite"/><g class="ap" style="--a:13.60s"><rect x="506.0" y="188.0" width="236.0" height="132.0" rx="10" fill="#0f1722" stroke="#5a7090" stroke-width="2"/><text x="624.0" y="312.0" font-size="18" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">自分のPC</text></g><g class="pop" style="--a:18.40s"><rect x="524.0" y="248.0" width="200.0" height="40.0" rx="8" fill="#172233" stroke="#3ecf8e" stroke-width="2.5"/><text x="624.0" y="276.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">部品</text></g><g class="pop" style="--a:19.60s"><rect x="524.0" y="200.0" width="200.0" height="40.0" rx="8" fill="#172233" stroke="#3ecf8e" stroke-width="2.5"/><text x="624.0" y="228.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">ソフト本体</text></g><g class="pop" style="--a:21.00s"><text x="768.0" y="232.0" font-size="28" font-weight="700" style="fill:#3ecf8e">✓ 依存関係も自動で解決</text><text x="768.0" y="270.0" font-size="23" font-weight="700">リポジトリから探してダウンロード</text><text x="768.0" y="304.0" font-size="21" font-weight="700" style="fill:#ffd27a">普段使うのはほぼこちら</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>低レベル＝<b class="o">手元のファイルを直接操作</b>。高レベル＝<b class="o">ネット越しに探して依存関係も解決</b>。</div>
+  </section>
+
+  <!-- 11 update と upgrade -->
+  <section class="slide" data-dur="38">
+    <div class="kicker r">1.04 T2 ｜ Step 2 aptの主要コマンド</div>
+    <h1 class="r h1s" style="--d:.3s">apt update と apt upgrade</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="apt updateではリポジトリからパッケージ一覧だけが最新になり、本体は古いまま。続くapt upgradeでインストール済みの本体の版が上がる"><defs><marker id="a10s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a10o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a10b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a10g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a10p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a10r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a10y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><rect x="0.0" y="0.0" width="236.0" height="232.0" rx="14" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g><g class="ap" style="--a:0.90s"><text x="118.0" y="34.0" font-size="23" font-weight="700" text-anchor="middle">リポジトリ</text></g><g class="ap" style="--a:1.60s"><rect x="18.0" y="58.0" width="200.0" height="40.0" rx="8" fill="#172233" stroke="#ffd27a" stroke-width="2.5"/><text x="118.0" y="86.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffd27a">ソフトA　1.1</text><rect x="18.0" y="110.0" width="200.0" height="40.0" rx="8" fill="#172233" stroke="#ffd27a" stroke-width="2.5"/><text x="118.0" y="138.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffd27a">ソフトB　2.1</text><text x="118.0" y="184.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">新しい版がある</text></g><g class="ap" style="--a:0.90s"><rect x="392.0" y="0.0" width="760.0" height="232.0" rx="14" fill="#131d2b" stroke="#5a7090" stroke-width="2"/></g><g class="ap" style="--a:0.90s"><text x="412.0" y="34.0" font-size="23" font-weight="700">自分のPC</text></g><g class="ap" style="--a:0.90s"><text x="1132.0" y="34.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">ソフト名・版は例</text></g><g class="ap" style="--a:2.40s"><rect x="412.0" y="50.0" width="330.0" height="124.0" rx="10" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/><text x="428.0" y="82.0" font-size="22" font-weight="700" style="fill:#4da3ff">パッケージ一覧</text></g><g class="ap" style="--a:2.40s"><rect x="772.0" y="50.0" width="362.0" height="164.0" rx="10" fill="#14281f" stroke="#3ecf8e" stroke-width="2.5"/><text x="788.0" y="82.0" font-size="22" font-weight="700" style="fill:#3ecf8e">インストール済みの本体</text></g><g class="ap" style="--a:2.80s"><text x="428.0" y="118.0" font-size="22" font-weight="700">ソフトA</text></g><g class="ap" style="--a:2.80s"><g class="hd2" style="--a:9.40s"><text x="540.0" y="118.0" font-size="22" font-weight="700" style="fill:#9fb0c6">1.0</text></g></g><g class="pop" style="--a:9.70s"><text x="540.0" y="118.0" font-size="24" font-weight="700" style="fill:#4da3ff">1.1</text></g><g class="ap" style="--a:3.00s"><rect x="788.0" y="96.0" width="158.0" height="104.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="867.0" y="128.0" font-size="21" font-weight="700" text-anchor="middle">ソフトA</text></g><g class="ap" style="--a:3.00s"><g class="hd2" style="--a:21.00s"><rect x="818.0" y="148.0" width="98.0" height="36.0" rx="18" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="867.0" y="173.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">版 1.0</text></g></g><g class="pop" style="--a:21.30s"><rect x="814.6" y="147.0" width="104.8" height="38.0" rx="19" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="867.0" y="173.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">版 1.1</text></g><g class="ap" style="--a:2.80s"><text x="428.0" y="154.0" font-size="22" font-weight="700">ソフトB</text></g><g class="ap" style="--a:2.80s"><g class="hd2" style="--a:9.40s"><text x="540.0" y="154.0" font-size="22" font-weight="700" style="fill:#9fb0c6">2.0</text></g></g><g class="pop" style="--a:10.00s"><text x="540.0" y="154.0" font-size="24" font-weight="700" style="fill:#4da3ff">2.1</text></g><g class="ap" style="--a:3.00s"><rect x="960.0" y="96.0" width="158.0" height="104.0" rx="8" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="1039.0" y="128.0" font-size="21" font-weight="700" text-anchor="middle">ソフトB</text></g><g class="ap" style="--a:3.00s"><g class="hd2" style="--a:21.60s"><rect x="990.0" y="148.0" width="98.0" height="36.0" rx="18" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="1039.0" y="173.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">版 2.0</text></g></g><g class="pop" style="--a:21.90s"><rect x="986.6" y="147.0" width="104.8" height="38.0" rx="19" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="1039.0" y="173.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">版 2.1</text></g><g class="ap" style="--a:3.00s"><g class="hd2" style="--a:9.40s"><rect x="629.0" y="94.0" width="70.0" height="36.0" rx="18" fill="#131d2b" stroke="#9fb0c6" stroke-width="2.5"/><text x="664.0" y="119.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">古い</text></g></g><g class="pop" style="--a:10.20s"><rect x="623.0" y="93.0" width="74.0" height="38.0" rx="19" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="660.0" y="119.9" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">最新</text></g><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:0.80s" pathLength="1" d="M240,84 H404" fill="none" stroke="#4da3ff" stroke-width="4" marker-end="url(#a10b)"/></g><g class="ap" style="--a:7.20s"><text x="316.0" y="70.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#4da3ff">一覧だけ</text></g><circle class="dot" r="8" style="fill:#4da3ff" data-path="240,84 400,84" data-anim="1.80s linear 8.00s infinite"/><g class="ap" style="--a:18.60s"><path class="draw" style="--a:18.60s;animation-duration:1.00s" pathLength="1" d="M240,202 H764" fill="none" stroke="#3ecf8e" stroke-width="4" marker-end="url(#a10g)"/></g><g class="ap" style="--a:18.80s"><text x="316.0" y="188.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">本体</text></g><circle class="dot" r="8" style="fill:#3ecf8e" data-path="240,202 760,202" data-anim="2.40s linear 19.80s infinite"/><g class="ap" style="--a:12.40s"><g class="hd2" style="--a:16.60s"><rect x="848.0" y="232.0" width="210.0" height="36.0" rx="18" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="953.0" y="257.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">本体はまだ古いまま</text></g></g><g class="ap" style="--a:6.00s"><rect x="0.0" y="264.0" width="544.0" height="74.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="16.0" y="310.0" font-size="26" font-weight="700" style="fill:#4da3ff">①</text><text class="mn" xml:space="preserve" x="50.0 65.7 81.3 97.0 112.6 128.3 144.0 159.6 175.3 190.9" y="310.0" font-size="27" style="fill:#4da3ff">apt update</text><text x="530.0" y="309.0" font-size="21" font-weight="700" text-anchor="end">一覧を最新化（本体はまだ）</text></g><g class="ap" style="--a:17.40s"><rect x="608.0" y="264.0" width="544.0" height="74.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text x="624.0" y="310.0" font-size="26" font-weight="700" style="fill:#3ecf8e">②</text><text class="mn" xml:space="preserve" x="658.0 673.7 689.3 705.0 720.6 736.3 752.0 767.6 783.3 798.9 814.6" y="310.0" font-size="27" style="fill:#3ecf8e">apt upgrade</text><text x="1138.0" y="309.0" font-size="22" font-weight="700" text-anchor="end">実際にソフト本体を更新</text></g><g class="ap" style="--a:16.40s"><path class="draw" style="--a:16.40s;animation-duration:0.60s" pathLength="1" d="M552,301 H598" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#a10o)"/></g></svg><div class="why w14 r" style="--d:29.0s"><span>試験の鉄則</span>名前が似ていて狙われやすい。<b class="o">まず update（一覧）してから upgrade（本体）</b>の順番も合わせて覚える。</div>
+  </section>
+
+  <!-- 12 apt の主要コマンド -->
+  <section class="slide" data-dur="30">
+    <div class="kicker r">1.04 T2 ｜ Step 2 aptの主要コマンド</div>
+    <h1 class="r h1s" style="--d:.3s">apt の主要コマンド</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="update、upgrade、install、remove、purge、searchの6つ。removeは本体だけ削除して設定ファイルが残り、purgeは両方なくなる"><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="632.0" height="49.0" rx="10" fill="#131d2b" stroke="#4da3ff" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5" y="33.0" font-size="25" style="fill:#4da3ff;--a:1.20s;--td:0.60s;--n:10">apt update</text><g class="ap" style="--a:2.00s"><text x="204.0" y="33.0" font-size="23" font-weight="700">パッケージ一覧の更新</text></g><g class="ap" style="--a:3.60s"><rect x="0.0" y="57.0" width="632.0" height="49.0" rx="10" fill="#131d2b" stroke="#3ecf8e" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5 161.0" y="90.0" font-size="25" style="fill:#3ecf8e;--a:3.80s;--td:0.60s;--n:11">apt upgrade</text><g class="ap" style="--a:4.60s"><text x="204.0" y="90.0" font-size="23" font-weight="700">インストール済みを最新版に更新</text></g><g class="ap" style="--a:6.20s"><rect x="0.0" y="114.0" width="632.0" height="49.0" rx="10" fill="#131d2b" stroke="#ff9900" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5 161.0" y="147.0" font-size="25" style="fill:#ff9900;--a:6.40s;--td:0.60s;--n:11">apt install</text><g class="ap" style="--a:7.20s"><text x="204.0" y="147.0" font-size="23" font-weight="700">インストール（依存関係も自動解決）</text></g><g class="ap" style="--a:8.80s"><rect x="0.0" y="171.0" width="632.0" height="49.0" rx="10" fill="#131d2b" stroke="#ffd27a" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5" y="204.0" font-size="25" style="fill:#ffd27a;--a:9.00s;--td:0.60s;--n:10">apt remove</text><g class="ap" style="--a:9.80s"><text x="204.0" y="204.0" font-size="23" font-weight="700">削除（設定ファイルは残る）</text></g><g class="ap" style="--a:11.40s"><rect x="0.0" y="228.0" width="632.0" height="49.0" rx="10" fill="#131d2b" stroke="#ff8a8a" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0" y="261.0" font-size="25" style="fill:#ff8a8a;--a:11.60s;--td:0.60s;--n:9">apt purge</text><g class="ap" style="--a:12.40s"><text x="204.0" y="261.0" font-size="23" font-weight="700">設定ファイルごと完全に削除</text></g><g class="ap" style="--a:14.00s"><rect x="0.0" y="285.0" width="632.0" height="49.0" rx="10" fill="#131d2b" stroke="#b78cff" stroke-width="2"/></g><text class="mn ty" xml:space="preserve" x="16.0 30.5 45.0 59.5 74.0 88.5 103.0 117.5 132.0 146.5" y="318.0" font-size="25" style="fill:#b78cff;--a:14.20s;--td:0.60s;--n:10">apt search</text><g class="ap" style="--a:15.00s"><text x="204.0" y="318.0" font-size="23" font-weight="700">パッケージを検索</text></g><g class="ap" style="--a:17.00s"><rect x="656.0" y="0.0" width="496.0" height="163.0" rx="14" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/></g><g class="ap" style="--a:17.00s"><text class="mn" xml:space="preserve" x="674.0 688.5 703.0 717.5 732.0 746.5 761.0 775.5 790.0 804.5" y="34.0" font-size="25" style="fill:#ffd27a">apt remove</text></g><g class="ap" style="--a:19.10s"><rect x="674.0" y="50.0" width="146.0" height="98.0" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text x="747.0" y="96.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">削除</text><text x="747.0" y="130.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#8fa0b5">本体</text></g><g class="ap" style="--a:17.30s"><g class="hd2" style="--a:18.60s"><rect x="674.0" y="50.0" width="146.0" height="98.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><g transform="translate(747,82)" fill="none" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"><path d="M-20,-10 L0,-21 L20,-10 V12 L0,23 L-20,12 Z M-20,-10 L0,1 L20,-10 M0,1 V23"/></g><text x="747.0" y="134.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">本体</text></g></g><g class="ap" style="--a:17.30s"><rect x="832.0" y="50.0" width="146.0" height="98.0" rx="10" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/><g transform="translate(905,82)" fill="none" stroke="#ffd27a" stroke-width="3"><path d="M-14,-20 h20 l10,10 v30 h-30 z" stroke-linejoin="round"/><path d="M-7,-4 h15 M-7,4 h15 M-7,12 h10"/></g><text x="905.0" y="134.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffd27a">設定ファイル</text></g><g class="pop" style="--a:20.00s"><text x="1066.0" y="92.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffd27a">設定は</text><text x="1066.0" y="124.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ffd27a">残る</text></g><g class="ap" style="--a:22.00s"><rect x="656.0" y="171.0" width="496.0" height="163.0" rx="14" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/></g><g class="ap" style="--a:22.00s"><text class="mn" xml:space="preserve" x="674.0 688.5 703.0 717.5 732.0 746.5 761.0 775.5 790.0" y="205.0" font-size="25" style="fill:#ff8a8a">apt purge</text></g><g class="ap" style="--a:24.10s"><rect x="674.0" y="221.0" width="146.0" height="98.0" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text x="747.0" y="267.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">削除</text><text x="747.0" y="301.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#8fa0b5">本体</text></g><g class="ap" style="--a:22.30s"><g class="hd2" style="--a:23.60s"><rect x="674.0" y="221.0" width="146.0" height="98.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><g transform="translate(747,253)" fill="none" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"><path d="M-20,-10 L0,-21 L20,-10 V12 L0,23 L-20,12 Z M-20,-10 L0,1 L20,-10 M0,1 V23"/></g><text x="747.0" y="305.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">本体</text></g></g><g class="ap" style="--a:24.40s"><rect x="832.0" y="221.0" width="146.0" height="98.0" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text x="905.0" y="267.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">削除</text><text x="905.0" y="301.0" font-size="19" font-weight="700" text-anchor="middle" style="fill:#8fa0b5">設定ファイル</text></g><g class="ap" style="--a:22.30s"><g class="hd2" style="--a:23.90s"><rect x="832.0" y="221.0" width="146.0" height="98.0" rx="10" fill="rgba(255,210,122,.14)" stroke="#ffd27a" stroke-width="2.5"/><g transform="translate(905,253)" fill="none" stroke="#ffd27a" stroke-width="3"><path d="M-14,-20 h20 l10,10 v30 h-30 z" stroke-linejoin="round"/><path d="M-7,-4 h15 M-7,4 h15 M-7,12 h10"/></g><text x="905.0" y="305.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#ffd27a">設定ファイル</text></g></g><g class="pop" style="--a:25.00s"><text x="1066.0" y="263.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">何も</text><text x="1066.0" y="295.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">残らない</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>消し方は2つ。<code>remove</code> は<b class="o">設定ファイルが残る</b>、<code>purge</code> は<b class="o">設定ファイルごと完全に削除</b>。</div>
+  </section>
+
+  <!-- 13 apt と apt-get -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.04 T2 ｜ Step 3 aptとapt-get</div>
+    <h1 class="r h1s" style="--d:.3s">apt と apt-get はなぜ2つある？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="aptは人間が端末で使う。進捗バーや色付きで読みやすい。apt-getはスクリプトから呼ぶ。出力の書式が安定している。中身は同じ"><defs><marker id="a12s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a12o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a12p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a12y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="564.0" height="274.0" rx="14" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:1.00s"><text class="mn" xml:space="preserve" x="20.0 42.0 64.1" y="46.0" font-size="38" style="fill:#ff9900">apt</text></g><g class="ap" style="--a:1.40s"><text x="544.0" y="42.0" font-size="23" font-weight="700" text-anchor="end" style="fill:#ff9900">人間が端末で手で操作する</text></g><g class="ap" style="--a:2.00s"><rect x="20" y="64" width="330" height="104" rx="8" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><g class="ap" style="--a:2.20s"><rect x="40" y="82" width="290" height="14" rx="7" fill="#22314a"/></g><rect class="grx" style="--a:3.0s" x="40" y="82" width="290" height="14" rx="7" fill="#3ecf8e"/><g class="ap" style="--a:2.20s"><rect x="40" y="110" width="290" height="14" rx="7" fill="#22314a"/></g><rect class="grx" style="--a:3.5s" x="40" y="110" width="210" height="14" rx="7" fill="#ff9900"/><g class="ap" style="--a:2.20s"><rect x="40" y="138" width="290" height="14" rx="7" fill="#22314a"/></g><rect class="grx" style="--a:4.0s" x="40" y="138" width="250" height="14" rx="7" fill="#b78cff"/><g class="ap" style="--a:4.60s"><path class="draw" style="--a:4.60s;animation-duration:0.60s" pathLength="1" d="M360,116 H418" fill="none" stroke="#ff9900" stroke-width="4" marker-end="url(#a12o)"/></g><g class="pop" style="--a:5.20s"><g transform="translate(474,108)" fill="none" stroke="#ff9900" stroke-width="3.5" stroke-linecap="round"><circle cx="0" cy="-22" r="13"/><path d="M-24,24 C-24,-2 24,-2 24,24"/></g><text x="474.0" y="164.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#ff9900">人が読む</text></g><g class="ap" style="--a:6.00s"><text x="20.0" y="208.0" font-size="24" font-weight="700">進捗バー・色付き表示で読みやすい</text></g><g class="ap" style="--a:7.40s"><text x="20.0" y="250.0" font-size="24" font-weight="700" style="fill:#ffd27a">見た目は将来変わる可能性がある</text></g><g class="ap" style="--a:10.00s"><rect x="588.0" y="0.0" width="564.0" height="274.0" rx="14" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:10.00s"><text class="mn" xml:space="preserve" x="608.0 630.0 652.1 674.1 696.2 718.2 740.2" y="46.0" font-size="38" style="fill:#4da3ff">apt-get</text></g><g class="ap" style="--a:10.40s"><text x="1132.0" y="42.0" font-size="23" font-weight="700" text-anchor="end" style="fill:#4da3ff">スクリプトから呼ぶ</text></g><g class="ap" style="--a:11.00s"><rect x="608" y="64" width="330" height="104" rx="8" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><g class="ap" style="--a:11.60s"><rect x="628" y="80" width="220" height="8" rx="4" fill="#9fb0c6"/></g><g class="ap" style="--a:12.10s"><rect x="628" y="102" width="220" height="8" rx="4" fill="#9fb0c6"/></g><g class="ap" style="--a:12.60s"><rect x="628" y="124" width="220" height="8" rx="4" fill="#9fb0c6"/></g><g class="ap" style="--a:13.10s"><rect x="628" y="146" width="220" height="8" rx="4" fill="#9fb0c6"/></g><g class="ap" style="--a:13.60s"><path class="draw" style="--a:13.60s;animation-duration:0.60s" pathLength="1" d="M948,116 H1006" fill="none" stroke="#4da3ff" stroke-width="4" marker-end="url(#a12b)"/></g><g class="pop" style="--a:14.20s"><g transform="translate(1062,108)" fill="none" stroke="#4da3ff" stroke-width="3.5" stroke-linejoin="round"><path d="M-22,-34 h30 l14,14 v46 h-44 z"/><path d="M-12,-8 l8,7 l-8,7 M0,8 h12" stroke-linecap="round"/></g><text x="1062.0" y="164.0" font-size="20" font-weight="700" text-anchor="middle" style="fill:#4da3ff">プログラムが読む</text></g><g class="ap" style="--a:15.00s"><text x="608.0" y="208.0" font-size="24" font-weight="700">昔からある「本来の」高レベルコマンド</text></g><g class="ap" style="--a:16.40s"><text x="608.0" y="250.0" font-size="24" font-weight="700" style="fill:#3ecf8e">出力の書式が安定。処理が壊れない</text></g><g class="ap" style="--a:20.00s"><rect x="0.0" y="288.0" width="1152.0" height="50.0" rx="10" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/><text x="576.0" y="322.0" font-size="25" font-weight="700" text-anchor="middle">中身は同じ：リポジトリを見に行って、依存関係を自動で解決する</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>違いは<b class="o">「その出力を誰が読むか」</b>。人が読むなら <code>apt</code>、スクリプトなら <code>apt-get</code>。</div>
+  </section>
+
+  <!-- 14 apt に集約 -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.04 T2 ｜ Step 3 aptとapt-get</div>
+    <h1 class="r h1s" style="--d:.3s">apt-get と apt-cache → apt に集約</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 340" height="340" xmlns="http://www.w3.org/2000/svg" aria-label="apt-getのinstall、remove、update、upgradeと、apt-cacheのsearch、showの6つが、それぞれaptの6つに対応する"><defs><marker id="a13s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a13o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a13b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a13g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a13p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a13r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a13y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="480.0" height="206.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2"/></g><g class="ap" style="--a:0.80s"><text x="16.0" y="28.0" font-size="21" font-weight="700" style="fill:#4da3ff">導入・削除・更新系</text></g><g class="ap" style="--a:2.60s"><rect x="0.0" y="216.0" width="480.0" height="122.0" rx="12" fill="#221d16" stroke="#ff9900" stroke-width="3.5"/></g><g class="ap" style="--a:2.60s"><text x="16.0" y="244.0" font-size="21" font-weight="700" style="fill:#ff9900">検索・情報表示系</text></g><g class="ap" style="--a:4.40s"><rect x="672.0" y="0.0" width="480.0" height="338.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/></g><g class="ap" style="--a:4.40s"><text x="688.0" y="28.0" font-size="21" font-weight="700" style="fill:#3ecf8e">apt 1つに集約</text></g><g class="ap" style="--a:0.80s"><text x="464.0" y="28.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">従来</text></g><g class="ap" style="--a:4.40s"><text x="1136.0" y="28.0" font-size="20" font-weight="700" text-anchor="end" style="fill:#9fb0c6">新しい書き方</text></g><g class="ap" style="--a:1.00s"><rect x="16.0" y="38.0" width="448.0" height="35.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5" y="64.0" font-size="24" style="fill:#4da3ff">apt-get</text><text class="mn" xml:space="preserve" x="139.4 153.3 167.2 181.1 195.0 209.0 222.9 236.8 250.7 264.6 278.6 292.5 306.4" y="64.0" font-size="24" style="fill:#dbe6f3">install nginx</text></g><g class="ap" style="--a:5.70s"><path class="draw" style="--a:5.70s;animation-duration:0.60s" pathLength="1" d="M488,55.5 H662" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a13b)"/></g><g class="ap" style="--a:6.00s"><g class="ff" style="--a:6.0s;--dx:-672px;--dy:0px"><rect x="688.0" y="38.0" width="448.0" height="35.0" rx="7" fill="#14281f" stroke="#3ecf8e" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="700.0 713.9 727.8" y="64.0" font-size="24" style="fill:#3ecf8e">apt</text><text class="mn" xml:space="preserve" x="755.7 769.6 783.5 797.4 811.4 825.3 839.2 853.1 867.0 881.0 894.9 908.8 922.7" y="64.0" font-size="24" style="fill:#dbe6f3">install nginx</text></g></g><g class="ap" style="--a:1.35s"><rect x="16.0" y="79.0" width="448.0" height="35.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5" y="105.0" font-size="24" style="fill:#4da3ff">apt-get</text><text class="mn" xml:space="preserve" x="139.4 153.3 167.2 181.1 195.0 209.0 222.9 236.8 250.7 264.6 278.6 292.5" y="105.0" font-size="24" style="fill:#dbe6f3">remove nginx</text></g><g class="ap" style="--a:8.70s"><path class="draw" style="--a:8.70s;animation-duration:0.60s" pathLength="1" d="M488,96.5 H662" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a13b)"/></g><g class="ap" style="--a:9.00s"><g class="ff" style="--a:9.0s;--dx:-672px;--dy:0px"><rect x="688.0" y="79.0" width="448.0" height="35.0" rx="7" fill="#14281f" stroke="#3ecf8e" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="700.0 713.9 727.8" y="105.0" font-size="24" style="fill:#3ecf8e">apt</text><text class="mn" xml:space="preserve" x="755.7 769.6 783.5 797.4 811.4 825.3 839.2 853.1 867.0 881.0 894.9 908.8" y="105.0" font-size="24" style="fill:#dbe6f3">remove nginx</text></g></g><g class="ap" style="--a:1.70s"><rect x="16.0" y="120.0" width="448.0" height="35.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5" y="146.0" font-size="24" style="fill:#4da3ff">apt-get</text><text class="mn" xml:space="preserve" x="139.4 153.3 167.2 181.1 195.0 209.0" y="146.0" font-size="24" style="fill:#dbe6f3">update</text></g><g class="ap" style="--a:11.70s"><path class="draw" style="--a:11.70s;animation-duration:0.60s" pathLength="1" d="M488,137.5 H662" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a13b)"/></g><g class="ap" style="--a:12.00s"><g class="ff" style="--a:12.0s;--dx:-672px;--dy:0px"><rect x="688.0" y="120.0" width="448.0" height="35.0" rx="7" fill="#14281f" stroke="#3ecf8e" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="700.0 713.9 727.8" y="146.0" font-size="24" style="fill:#3ecf8e">apt</text><text class="mn" xml:space="preserve" x="755.7 769.6 783.5 797.4 811.4 825.3" y="146.0" font-size="24" style="fill:#dbe6f3">update</text></g></g><g class="ap" style="--a:2.05s"><rect x="16.0" y="161.0" width="448.0" height="35.0" rx="7" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5" y="187.0" font-size="24" style="fill:#4da3ff">apt-get</text><text class="mn" xml:space="preserve" x="139.4 153.3 167.2 181.1 195.0 209.0 222.9" y="187.0" font-size="24" style="fill:#dbe6f3">upgrade</text></g><g class="ap" style="--a:14.70s"><path class="draw" style="--a:14.70s;animation-duration:0.60s" pathLength="1" d="M488,178.5 H662" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a13b)"/></g><g class="ap" style="--a:15.00s"><g class="ff" style="--a:15.0s;--dx:-672px;--dy:0px"><rect x="688.0" y="161.0" width="448.0" height="35.0" rx="7" fill="#14281f" stroke="#3ecf8e" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="700.0 713.9 727.8" y="187.0" font-size="24" style="fill:#3ecf8e">apt</text><text class="mn" xml:space="preserve" x="755.7 769.6 783.5 797.4 811.4 825.3 839.2" y="187.0" font-size="24" style="fill:#dbe6f3">upgrade</text></g></g><g class="ap" style="--a:2.80s"><rect x="16.0" y="254.0" width="448.0" height="35.0" rx="7" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4 139.4" y="280.0" font-size="24" style="fill:#ff9900">apt-cache</text><text class="mn" xml:space="preserve" x="167.2 181.1 195.0 209.0 222.9 236.8 250.7 264.6 278.6 292.5 306.4 320.3" y="280.0" font-size="24" style="fill:#dbe6f3">search nginx</text></g><g class="ap" style="--a:18.70s"><path class="draw" style="--a:18.70s;animation-duration:0.60s" pathLength="1" d="M488,271.5 H662" fill="none" stroke="#ff9900" stroke-width="3" marker-end="url(#a13o)"/></g><g class="ap" style="--a:19.00s"><g class="ff" style="--a:19.0s;--dx:-672px;--dy:0px"><rect x="688.0" y="254.0" width="448.0" height="35.0" rx="7" fill="#2b2214" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="700.0 713.9 727.8" y="280.0" font-size="24" style="fill:#3ecf8e">apt</text><text class="mn" xml:space="preserve" x="755.7 769.6 783.5 797.4 811.4 825.3 839.2 853.1 867.0 881.0 894.9 908.8" y="280.0" font-size="24" style="fill:#dbe6f3">search nginx</text></g></g><g class="ap" style="--a:3.15s"><rect x="16.0" y="295.0" width="448.0" height="35.0" rx="7" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="1.5"/><text class="mn" xml:space="preserve" x="28.0 41.9 55.8 69.8 83.7 97.6 111.5 125.4 139.4" y="321.0" font-size="24" style="fill:#ff9900">apt-cache</text><text class="mn" xml:space="preserve" x="167.2 181.1 195.0 209.0 222.9 236.8 250.7 264.6 278.6 292.5" y="321.0" font-size="24" style="fill:#dbe6f3">show nginx</text></g><g class="ap" style="--a:22.10s"><path class="draw" style="--a:22.10s;animation-duration:0.60s" pathLength="1" d="M488,312.5 H662" fill="none" stroke="#ff9900" stroke-width="3" marker-end="url(#a13o)"/></g><g class="ap" style="--a:22.40s"><g class="ff" style="--a:22.4s;--dx:-672px;--dy:0px"><rect x="688.0" y="295.0" width="448.0" height="35.0" rx="7" fill="#2b2214" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="700.0 713.9 727.8" y="321.0" font-size="24" style="fill:#3ecf8e">apt</text><text class="mn" xml:space="preserve" x="755.7 769.6 783.5 797.4 811.4 825.3 839.2 853.1 867.0 881.0" y="321.0" font-size="24" style="fill:#dbe6f3">show nginx</text></g></g></svg><div class="why w14 r" style="--d:27.5s"><span>試験の鉄則</span><code>apt search</code> の従来コマンドは <b class="o">apt-cache search</b>（apt-get search ではない）。両方の書き方が出題対象。</div>
+  </section>
+
+  <!-- 15 dpkg の主要コマンド -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.04 T2 ｜ Step 4 dpkgの主要コマンド</div>
+    <h1 class="r h1s" style="--d:.3s">dpkg の主要コマンド</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 334" height="334" xmlns="http://www.w3.org/2000/svg" aria-label="-i インストール、-r 削除、-P 完全削除、-l 一覧、-L 配置したファイル一覧、-s 詳細情報、-S 逆引き"><g class="pop" style="--a:1.00s"><rect x="0.0" y="0.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="109.0 138.0" y="58.0" font-size="50" style="fill:#3ecf8e">-i</text><text x="138.0" y="100.0" font-size="24" font-weight="700" text-anchor="middle">インストール</text><text x="138.0" y="136.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">手元の .deb ファイルを</text></g><g class="pop" style="--a:4.20s"><rect x="292.0" y="0.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="401.0 430.0" y="58.0" font-size="50" style="fill:#ffd27a">-r</text><text x="430.0" y="100.0" font-size="24" font-weight="700" text-anchor="middle">削除</text><text x="430.0" y="136.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">設定ファイルは残る</text></g><g class="pop" style="--a:7.40s"><rect x="584.0" y="0.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="693.0 722.0" y="58.0" font-size="50" style="fill:#ff8a8a">-P</text><text x="722.0" y="100.0" font-size="24" font-weight="700" text-anchor="middle">完全削除（Purge）</text><text x="722.0" y="136.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">設定ファイルごと</text></g><g class="pop" style="--a:10.60s"><rect x="876.0" y="0.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="985.0 1014.0" y="58.0" font-size="50" style="fill:#4da3ff">-l</text><text x="1014.0" y="100.0" font-size="24" font-weight="700" text-anchor="middle">一覧（list）</text><text x="1014.0" y="136.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">インストール済みを表示</text></g><g class="pop" style="--a:13.80s"><rect x="0.0" y="172.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="109.0 138.0" y="230.0" font-size="50" style="fill:#4da3ff">-L</text><text x="138.0" y="272.0" font-size="21" font-weight="700" text-anchor="middle">ファイル一覧（List files）</text><text x="138.0" y="308.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">配置したファイル</text></g><g class="pop" style="--a:17.00s"><rect x="292.0" y="172.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="401.0 430.0" y="230.0" font-size="50" style="fill:#b78cff">-s</text><text x="430.0" y="272.0" font-size="24" font-weight="700" text-anchor="middle">詳細情報（status）</text><text x="430.0" y="308.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">バージョン・依存関係など</text></g><g class="pop" style="--a:20.20s"><rect x="584.0" y="172.0" width="276.0" height="160.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="693.0 722.0" y="230.0" font-size="50" style="fill:#ff9900">-S</text><text x="722.0" y="272.0" font-size="24" font-weight="700" text-anchor="middle">逆引き（Search）</text><text x="722.0" y="308.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#9fb0c6">ファイル → パッケージ</text></g><g class="ap" style="--a:24.40s"><rect x="876.0" y="172.0" width="276.0" height="160.0" rx="12" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/><text x="1014.0" y="214.0" font-size="22" font-weight="700" text-anchor="middle" style="fill:#ffd27a">大文字・小文字で別物</text><text class="mn" xml:space="preserve" x="946.6 964.0" y="262.0" font-size="30" style="fill:#4da3ff">-l</text><text x="1014.0" y="261.0" font-size="28" font-weight="700" text-anchor="middle">≠</text><text class="mn" xml:space="preserve" x="1046.6 1064.0" y="262.0" font-size="30" style="fill:#4da3ff">-L</text><text class="mn" xml:space="preserve" x="946.6 964.0" y="306.0" font-size="30" style="fill:#ff9900">-s</text><text x="1014.0" y="305.0" font-size="28" font-weight="700" text-anchor="middle">≠</text><text class="mn" xml:space="preserve" x="1046.6 1064.0" y="306.0" font-size="30" style="fill:#ff9900">-S</text></g></svg><div class="why w14 r" style="--d:28.0s"><span>試験の鉄則</span><code>dpkg -i</code> は<b class="o">手元にある .deb</b> を入れるコマンド。依存する部品が足りないと、エラーで止まる。</div>
+  </section>
+
+  <!-- 16 -L と -S -->
+  <section class="slide" data-dur="32">
+    <div class="kicker r">1.04 T2 ｜ Step 4 dpkgの主要コマンド</div>
+    <h1 class="r h1s" style="--d:.3s">-L と -S は向きが逆</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 336" height="336" xmlns="http://www.w3.org/2000/svg" aria-label="dpkg -L nginxはパッケージ名からファイル一覧へ。dpkg -S /usr/sbin/nginxはファイルからパッケージ名へ。小文字の-sと大文字の-Sは別物"><defs><marker id="a15s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a15o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a15b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a15g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a15p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a15r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a15y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.90s"><text x="130.0" y="22.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#3ecf8e">パッケージ名</text></g><g class="ap" style="--a:1.00s"><rect x="0.0" y="34.0" width="260.0" height="196.0" rx="12" fill="#14281f" stroke="#3ecf8e" stroke-width="2.5"/><g transform="translate(130,106) scale(1.7)"><g transform="translate(0,0)" fill="none" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"><path d="M-20,-10 L0,-21 L20,-10 V12 L0,23 L-20,12 Z M-20,-10 L0,1 L20,-10 M0,1 V23"/></g></g><text class="mn" xml:space="preserve" x="83.6 102.2 120.7 139.3 157.8" y="206.0" font-size="32" style="fill:#dbe6f3">nginx</text></g><g class="ap" style="--a:0.90s"><text x="1002.0" y="22.0" font-size="21" font-weight="700" text-anchor="middle" style="fill:#4da3ff">配置されたファイル（例）</text></g><g class="ap" style="--a:1.40s"><rect x="852.0" y="34.0" width="300.0" height="196.0" rx="12" fill="#16283f" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:1.80s"><rect x="866.0" y="48.0" width="272.0" height="46.0" rx="8" fill="#2b2a22" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="893.2 907.8 922.2 936.8 951.2 965.8 980.2 994.8 1009.2 1023.8 1038.2 1052.8 1067.2 1081.8 1096.2" y="79.0" font-size="25" style="fill:#ffd27a">/usr/sbin/nginx</text></g><g class="ap" style="--a:2.00s"><rect x="866.0" y="104.0" width="272.0" height="32.0" rx="8" fill="#1b2a3f" stroke="#5a7090" stroke-width="1.5"/><rect x="882" y="116" width="200" height="8" rx="4" fill="#7f93ad"/></g><g class="ap" style="--a:2.20s"><rect x="866.0" y="144.0" width="272.0" height="32.0" rx="8" fill="#1b2a3f" stroke="#5a7090" stroke-width="1.5"/><rect x="882" y="156" width="236" height="8" rx="4" fill="#7f93ad"/></g><g class="ap" style="--a:2.40s"><rect x="866.0" y="184.0" width="272.0" height="32.0" rx="8" fill="#1b2a3f" stroke="#5a7090" stroke-width="1.5"/><rect x="882" y="196" width="170" height="8" rx="4" fill="#7f93ad"/></g><text class="mn ty" xml:space="preserve" x="446.7 463.5 480.3 497.1 514.0 530.8 547.6 564.4 581.2 598.0 614.9 631.7 648.5" y="64.0" font-size="29" style="fill:#4da3ff;--a:5.00s;--td:1.00s;--n:13">dpkg -L nginx</text><g class="ap" style="--a:7.00s"><path class="draw" style="--a:7.00s;animation-duration:1.00s" pathLength="1" d="M272,84 H840" fill="none" stroke="#4da3ff" stroke-width="5" marker-end="url(#a15b)"/></g><g class="ap" style="--a:8.00s"><text x="556.0" y="116.0" font-size="22" font-weight="700" text-anchor="middle">パッケージ名 → ファイル一覧</text></g><circle class="dot" r="8" style="fill:#4da3ff" data-path="272,84 836,84" data-anim="2.40s linear 8.60s infinite"/><text class="mn ty" xml:space="preserve" x="362.6 379.4 396.2 413.0 429.9 446.7 463.5 480.3 497.1 514.0 530.8 547.6 564.4 581.2 598.1 614.9 631.7 648.5 665.3 682.2 699.0 715.8 732.6" y="168.0" font-size="29" style="fill:#ff9900;--a:13.00s;--td:1.40s;--n:23">dpkg -S /usr/sbin/nginx</text><g class="ap" style="--a:15.40s"><path class="draw" style="--a:15.40s;animation-duration:1.00s" pathLength="1" d="M840,188 H272" fill="none" stroke="#ff9900" stroke-width="5" marker-end="url(#a15o)"/></g><g class="ap" style="--a:16.40s"><text x="556.0" y="220.0" font-size="22" font-weight="700" text-anchor="middle">ファイル → パッケージ名（逆引き）</text></g><circle class="dot" r="8" style="fill:#ff9900" data-path="840,188 276,188" data-anim="2.40s linear 17.00s infinite"/><g class="pop" style="--a:21.00s"><rect x="0.0" y="250.0" width="540.0" height="84.0" rx="12" fill="#131d2b" stroke="#b78cff" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="20.0 44.4" y="306.0" font-size="42" style="fill:#b78cff">-s</text><text x="92.0" y="284.0" font-size="20" font-weight="700" style="fill:#9fb0c6">小文字</text><text x="92.0" y="316.0" font-size="25" font-weight="700">status＝詳細情報</text></g><g class="pop" style="--a:23.00s"><text x="576.0" y="304.0" font-size="38" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">≠</text></g><g class="pop" style="--a:22.00s"><rect x="612.0" y="250.0" width="540.0" height="84.0" rx="12" fill="#131d2b" stroke="#ff9900" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="632.0 656.4" y="306.0" font-size="42" style="fill:#ff9900">-S</text><text x="704.0" y="284.0" font-size="20" font-weight="700" style="fill:#9fb0c6">大文字</text><text x="704.0" y="316.0" font-size="25" font-weight="700">Search＝逆引き</text></g></svg><div class="why w14 r" style="--d:26.0s"><span>ここがポイント</span>「このファイルは何が置いたもの？ 消してよい？」と迷ったら、<b class="o">逆引きの -S</b>。</div>
+  </section>
+
+  <!-- 17 実際に試す -->
+  <section class="slide" data-dur="40">
+    <div class="kicker r">1.04 T2 ｜ Step 5 実際に試す</div>
+    <h1 class="r h1s" style="--d:.3s">実際に試す</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 386" height="386" xmlns="http://www.w3.org/2000/svg" aria-label="sudo apt update、sudo apt install -y nginx、dpkg -l | grep nginxで2行、dpkg -L nginx-common | headで3つのパス、dpkg -S /usr/sbin/nginxでnginx-coreと表示される"><g class="ap" style="--a:0.80s"><rect x="0" y="0" width="1152" height="212" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,35 v-22 a12,12 0 0 1 12,-12 h1126 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="18" r="6" fill="#ff5d5d"/><circle cx="40" cy="18" r="6" fill="#ffd27a"/><circle cx="60" cy="18" r="6" fill="#3ecf8e"/><text x="80.0" y="25.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="25.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">出力は例（apt の表示は省略）</text></g><g class="ap" style="--a:1.10s"><text class="mn" xml:space="preserve" x="20.0" y="64.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8 242.7" y="64.0" font-size="24" style="fill:#dbe6f3;--a:1.40s;--td:0.75s;--n:15">sudo apt update</text><g class="ap" style="--a:3.00s"><text x="560.0" y="64.0" font-size="22" font-weight="700" style="fill:#4da3ff">← 一覧を最新化する</text></g><g class="ap" style="--a:5.10s"><text class="mn" xml:space="preserve" x="20.0" y="97.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8 242.7 256.6 270.6 284.5 298.4 312.3 326.2 340.2 354.1 368.0 381.9" y="97.0" font-size="24" style="fill:#dbe6f3;--a:5.40s;--td:1.25s;--n:25">sudo apt install -y nginx</text><g class="ap" style="--a:7.40s"><text x="560.0" y="97.0" font-size="22" font-weight="700" style="fill:#3ecf8e">← 依存関係は自動解決される</text></g><g class="ap" style="--a:9.70s"><text class="mn" xml:space="preserve" x="20.0" y="130.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8 242.7 256.6 270.6 284.5 298.4 312.3" y="130.0" font-size="24" style="fill:#dbe6f3;--a:10.00s;--td:1.00s;--n:20">dpkg -l | grep nginx</text><g class="ap" style="--a:14.00s"><text x="560.0" y="130.0" font-size="22" font-weight="700" style="fill:#ff9900">← 行頭の「ii」がパッケージの状態</text></g><g class="ap" style="--a:14.00s"><rect x="15.0" y="144.0" width="32.0" height="58.0" rx="5" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:11.80s"><text class="mn" xml:space="preserve" x="20.0 31.0 42.0 53.0 64.0 75.0 86.0 97.0 108.0 119.0 130.0 141.0 152.0 163.0 174.0 185.0 196.0 207.0 218.0 229.0 240.0 251.0 262.0 273.0 284.0 295.0 306.0 317.0 328.0 339.0 350.0 361.0 372.0 383.0 394.0 405.0 416.0 427.0 438.0 449.0 460.0 471.0 482.0 493.0 504.0 515.0 526.0 537.0 548.0 559.0 570.0 581.0 592.0 603.0 614.0 625.0 636.0 647.0 658.0 669.0 680.0 691.0 702.0 713.0 724.0 735.0 746.0 757.0 768.0 779.0 790.0 801.0 812.0 823.0 834.0 845.0 856.0 867.0 878.0 889.0 900.0 911.0 922.0 933.0" y="163.0" font-size="20" style="fill:#dbe6f3">ii  nginx        1.18.0-6ubuntu14  all    small, powerful, scalable web/proxy server</text></g><g class="ap" style="--a:12.40s"><text class="mn" xml:space="preserve" x="20.0 31.0 42.0 53.0 64.0 75.0 86.0 97.0 108.0 119.0 130.0 141.0 152.0 163.0 174.0 185.0 196.0 207.0 218.0 229.0 240.0 251.0 262.0 273.0 284.0 295.0 306.0 317.0 328.0 339.0 350.0 361.0 372.0 383.0 394.0 405.0 416.0 427.0 438.0 449.0 460.0 471.0 482.0 493.0 504.0 515.0 526.0 537.0 548.0 559.0 570.0 581.0 592.0 603.0 614.0 625.0 636.0 647.0 658.0 669.0 680.0 691.0 702.0 713.0 724.0 735.0 746.0 757.0 768.0 779.0 790.0 801.0 812.0 823.0 834.0 845.0 856.0 867.0 878.0 889.0 900.0 911.0 922.0 933.0 944.0 955.0 966.0 977.0 988.0 999.0 1010.0 1021.0 1032.0 1043.0 1054.0 1065.0 1076.0 1087.0 1098.0" y="196.0" font-size="20" style="fill:#dbe6f3">ii  nginx-common 1.18.0-6ubuntu14  all    small, powerful, scalable web/proxy server - common files</text></g><g class="ap" style="--a:17.00s"><rect x="0" y="226" width="530" height="158" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M1,261 v-22 a12,12 0 0 1 12,-12 h504 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="20" cy="244" r="6" fill="#ff5d5d"/><circle cx="40" cy="244" r="6" fill="#ffd27a"/><circle cx="60" cy="244" r="6" fill="#3ecf8e"/><text x="80.0" y="251.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="514.0" y="251.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">出力は例</text></g><g class="ap" style="--a:17.70s"><text class="mn" xml:space="preserve" x="20.0" y="288.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="47.8 61.8 75.7 89.6 103.5 117.4 131.4 145.3 159.2 173.1 187.0 201.0 214.9 228.8 242.7 256.6 270.6 284.5 298.4 312.3 326.2 340.2 354.1 368.0 381.9 395.8 409.8" y="288.0" font-size="24" style="fill:#dbe6f3;--a:18.00s;--td:1.35s;--n:27">dpkg -L nginx-common | head</text><g class="ap" style="--a:20.20s"><text class="mn" xml:space="preserve" x="20.0 32.8 45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8" y="317.0" font-size="22" style="fill:#dbe6f3">/etc/nginx</text></g><g class="ap" style="--a:20.70s"><text class="mn" xml:space="preserve" x="20.0 32.8 45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4 224.2 236.9 249.7 262.4 275.2" y="344.0" font-size="22" style="fill:#dbe6f3">/etc/nginx/nginx.conf</text></g><g class="ap" style="--a:21.20s"><text class="mn" xml:space="preserve" x="20.0 32.8 45.5 58.3 71.0 83.8 96.6 109.3 122.1 134.8 147.6 160.4 173.1 185.9 198.6 211.4" y="371.0" font-size="22" style="fill:#dbe6f3">/usr/share/nginx</text></g><g class="pop" style="--a:22.40s"><rect x="323.0" y="318.0" width="190.0" height="36.0" rx="18" fill="#131d2b" stroke="#4da3ff" stroke-width="2.5"/><text x="418.0" y="343.2" font-size="20" font-weight="700" text-anchor="middle" style="fill:#4da3ff">配置したファイル</text></g><g class="ap" style="--a:26.00s"><rect x="546" y="226" width="606" height="158" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/><path d="M547,261 v-22 a12,12 0 0 1 12,-12 h580 a12,12 0 0 1 12,12 v22 z" fill="#26354b"/><circle cx="566" cy="244" r="6" fill="#ff5d5d"/><circle cx="586" cy="244" r="6" fill="#ffd27a"/><circle cx="606" cy="244" r="6" fill="#3ecf8e"/><text x="626.0" y="251.0" font-size="18" font-weight="700" style="fill:#9fb0c6">端末</text><text x="1136.0" y="251.0" font-size="18" font-weight="700" text-anchor="end" style="fill:#9fb0c6">例（Ubuntu 22.04 の場合）</text></g><g class="ap" style="--a:26.70s"><text class="mn" xml:space="preserve" x="566.0" y="288.0" font-size="24" style="fill:#3ecf8e">$</text></g><text class="mn ty" xml:space="preserve" x="593.8 607.8 621.7 635.6 649.5 663.4 677.4 691.3 705.2 719.1 733.0 747.0 760.9 774.8 788.7 802.6 816.6 830.5 844.4 858.3 872.2 886.2 900.1" y="288.0" font-size="24" style="fill:#dbe6f3;--a:27.00s;--td:1.15s;--n:23">dpkg -S /usr/sbin/nginx</text><g class="ap" style="--a:31.00s"><rect x="562.0" y="297.0" width="142.2" height="32.0" rx="5" fill="rgba(255,153,0,.14)" stroke="#ff9900" stroke-width="2.5"/></g><g class="ap" style="--a:29.40s"><text class="mn" xml:space="preserve" x="566.0 579.9 593.8 607.8 621.7 635.6 649.5 663.4 677.4 691.3 705.2 719.1 733.0 747.0 760.9 774.8 788.7 802.6 816.6 830.5 844.4 858.3 872.2 886.2 900.1 914.0 927.9" y="320.0" font-size="24" style="fill:#dbe6f3">nginx-core: /usr/sbin/nginx</text></g><g class="ap" style="--a:32.40s"><text x="566.0" y="362.0" font-size="20" font-weight="700" style="fill:#9fb0c6">新しいUbuntuでは名前が異なることがある</text></g></svg><div class="why w14 r ln1" style="--d:34.0s"><span>ここがポイント</span>更新 → 導入 → 一覧 → <code>-L</code> と <code>-S</code> で確認。</div>
+  </section>
+
+  <!-- 18 先頭の2文字 -->
+  <section class="slide" data-dur="34">
+    <div class="kicker r">1.04 T2 ｜ Step 5 dpkg -l の読み方</div>
+    <h1 class="r h1s" style="--d:.3s">dpkg -l の先頭2文字を読む</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 326" height="326" xmlns="http://www.w3.org/2000/svg" aria-label="iiの1文字目はあるべき状態、2文字目は実際の状態。iiは正常、rcは設定ファイルだけ残っている、iUとiFは途中で失敗。apt removeでiiがrcになり、apt purgeで行が消える"><defs><marker id="a17s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a17o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a17b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a17g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a17p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a17r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a17y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:0.80s"><rect x="0.0" y="0.0" width="1152.0" height="160.0" rx="12" fill="#080d14" stroke="#4a607f" stroke-width="2"/></g><g class="ap" style="--a:4.00s"><rect x="24.0" y="16.0" width="22.2" height="46.0" rx="5" fill="rgba(77,163,255,.14)" stroke="#4da3ff" stroke-width="2.5"/></g><g class="ap" style="--a:8.00s"><rect x="48.2" y="16.0" width="22.2" height="46.0" rx="5" fill="rgba(62,207,142,.14)" stroke="#3ecf8e" stroke-width="2.5"/></g><text class="mn ty" xml:space="preserve" x="24.0 47.2 70.4 93.6 116.8 140.0 163.2 186.4 209.6 232.8 256.0 279.2 302.4 325.6 348.8 372.0 395.2 418.4 441.6 464.8 488.0 511.2 534.4 557.6 580.8 604.0 627.2 650.4 673.6 696.8 720.0 743.2" y="52.0" font-size="40" style="fill:#dbe6f3;--a:1.40s;--td:1.60s;--n:32">ii  nginx  1.18.0-6ubuntu14  ...</text><g class="ap" style="--a:8.20s"><path class="draw" style="--a:8.20s;animation-duration:0.60s" pathLength="1" d="M58,62 V92 H92" fill="none" stroke="#3ecf8e" stroke-width="3" marker-end="url(#a17g)"/></g><g class="ap" style="--a:8.60s"><text x="104.0" y="100.0" font-size="24" font-weight="700" style="fill:#3ecf8e">2文字目＝実際の状態</text><text x="400.0" y="100.0" font-size="24" font-weight="700">i＝installed（正常にインストール済み）</text></g><g class="ap" style="--a:4.20s"><path class="draw" style="--a:4.20s;animation-duration:0.60s" pathLength="1" d="M35,62 V136 H92" fill="none" stroke="#4da3ff" stroke-width="3" marker-end="url(#a17b)"/></g><g class="ap" style="--a:4.60s"><text x="104.0" y="144.0" font-size="24" font-weight="700" style="fill:#4da3ff">1文字目＝あるべき状態</text><text x="400.0" y="144.0" font-size="24" font-weight="700">i＝install（インストールしておきたい、という指定）</text></g><g class="pop" style="--a:12.00s"><rect x="0.0" y="174.0" width="290.0" height="84.0" rx="12" fill="#131d2b" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="16.0 38.0" y="229.0" font-size="38" style="fill:#3ecf8e">ii</text><text x="74.0" y="208.0" font-size="21" font-weight="700">正常にインストール</text><text x="74.0" y="240.0" font-size="21" font-weight="700">されている</text></g><g class="pop" style="--a:14.40s"><rect x="306.0" y="174.0" width="430.0" height="84.0" rx="12" fill="#131d2b" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="322.0 344.0" y="229.0" font-size="38" style="fill:#ffd27a">rc</text><text x="380.0" y="208.0" font-size="21" font-weight="700">remove＋config：削除したが、</text><text x="380.0" y="240.0" font-size="21" font-weight="700">設定ファイルだけ残っている</text></g><g class="pop" style="--a:17.00s"><rect x="752.0" y="174.0" width="400.0" height="84.0" rx="12" fill="#131d2b" stroke="#ff8a8a" stroke-width="2.5"/><text x="768.0" y="228.0" font-size="32" font-weight="700" style="fill:#ff8a8a">iU／iF</text><text x="874.0" y="208.0" font-size="21" font-weight="700">インストール処理が途中で</text><text x="874.0" y="240.0" font-size="21" font-weight="700">失敗している（要対処）</text></g><g class="ap" style="--a:20.00s"><text x="0.0" y="304.0" font-size="20" font-weight="700" style="fill:#9fb0c6">試すと</text></g><g class="ap" style="--a:20.40s"><rect x="70.0" y="274.0" width="186.0" height="48.0" rx="10" fill="#080d14" stroke="#3ecf8e" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="92.5 108.2 123.8 139.5 155.2 170.8 186.5 202.1 217.8" y="307.0" font-size="27" style="fill:#3ecf8e">ii  nginx</text></g><g class="ap" style="--a:22.00s"><path class="draw" style="--a:22.00s;animation-duration:0.80s" pathLength="1" d="M264,298 H460" fill="none" stroke="#ffd27a" stroke-width="3" marker-end="url(#a17y)"/></g><g class="ap" style="--a:22.00s"><text class="mn" xml:space="preserve" x="290.4 304.3 318.2 332.2 346.1 360.0 373.9 387.8 401.8 415.7" y="286.0" font-size="24" style="fill:#ffd27a">apt remove</text></g><g class="pop" style="--a:23.20s"><rect x="472.0" y="274.0" width="186.0" height="48.0" rx="10" fill="#080d14" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="494.5 510.2 525.9 541.5 557.2 572.8 588.5 604.1 619.8" y="307.0" font-size="27" style="fill:#ffd27a">rc  nginx</text></g><g class="ap" style="--a:25.40s"><path class="draw" style="--a:25.40s;animation-duration:0.80s" pathLength="1" d="M666,298 H852" fill="none" stroke="#ff8a8a" stroke-width="3" marker-end="url(#a17r)"/></g><g class="ap" style="--a:25.40s"><text class="mn" xml:space="preserve" x="695.4 709.3 723.2 737.1 751.0 765.0 778.9 792.8 806.7" y="286.0" font-size="24" style="fill:#ff8a8a">apt purge</text></g><g class="ap" style="--a:25.00s"><g class="hd2" style="--a:26.40s"><rect x="864.0" y="274.0" width="186.0" height="48.0" rx="10" fill="#080d14" stroke="#ffd27a" stroke-width="2.5"/><text class="mn" xml:space="preserve" x="886.5 902.2 917.9 933.5 949.2 964.8 980.5 996.1 1011.8" y="307.0" font-size="27" style="fill:#ffd27a">rc  nginx</text></g></g><g class="ap" style="--a:27.00s"><rect x="864.0" y="274.0" width="288.0" height="48.0" rx="10" fill="none" stroke="#5a7090" stroke-width="2" stroke-dasharray="7 6"/><text x="1008.0" y="306.0" font-size="23" font-weight="700" text-anchor="middle" style="fill:#ff8a8a">行そのものが消える</text></g></svg><div class="why w14 r" style="--d:28.4s"><span>ここがポイント</span><code>rc</code> は remove した証拠。<b class="o">remove と purge の違いは、先頭2文字を見れば目で確認できる</b>。</div>
+  </section>
+
+  <!-- 19 どのコマンド？ -->
+  <section class="slide" data-dur="36">
+    <div class="kicker r">1.04 T2 ｜ まとめの練習</div>
+    <h1 class="r h1s" style="--d:.3s">どのコマンド？</h1>
+    <svg class="fsv r" style="--d:.5s" viewBox="0 0 1152 332" height="332" xmlns="http://www.w3.org/2000/svg" aria-label="7つの説明に、apt update、apt upgrade、apt purge、apt-cache search、dpkg -i、dpkg -L、dpkg -S のカードが1枚ずつ飛んでいき、対応する"><defs><marker id="a18s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9fb0c6"/></marker><marker id="a18o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9900"/></marker><marker id="a18b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4da3ff"/></marker><marker id="a18g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker><marker id="a18p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b78cff"/></marker><marker id="a18r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff5d5d"/></marker><marker id="a18y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd27a"/></marker></defs><g class="ap" style="--a:1.00s"><rect x="0.0" y="0.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="29.0" font-size="23" font-weight="700">パッケージ一覧を最新化</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="0.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:3.40s"><path class="draw" style="--a:3.40s;animation-duration:0.50s" pathLength="1" d="M398,20.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.00s"><g class="ff" style="--a:4.00s;--dx:372px;--dy:144px"><rect x="470.0" y="0.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="546.7 562.4 578.0 593.7 609.3 625.0 640.7 656.3 672.0 687.6" y="30.0" font-size="27" style="fill:#4da3ff">apt update</text></g></g><g class="ap" style="--a:27.00s"><text x="804.0" y="28.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← 本体はまだ更新しない</text></g><g class="ap" style="--a:1.20s"><rect x="0.0" y="48.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="77.0" font-size="23" font-weight="700">本体を更新</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="48.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:6.60s"><path class="draw" style="--a:6.60s;animation-duration:0.50s" pathLength="1" d="M398,68.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.15s"><g class="ff" style="--a:7.20s;--dx:372px;--dy:192px"><rect x="470.0" y="48.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#3ecf8e" stroke-width="3"/><text class="mn" xml:space="preserve" x="538.9 554.5 570.2 585.9 601.5 617.2 632.8 648.5 664.1 679.8 695.5" y="78.0" font-size="27" style="fill:#3ecf8e">apt upgrade</text></g></g><g class="ap" style="--a:27.20s"><text x="804.0" y="76.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← update の後に</text></g><g class="ap" style="--a:1.40s"><rect x="0.0" y="96.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="125.0" font-size="23" font-weight="700">設定ファイルごと削除</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="96.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:9.80s"><path class="draw" style="--a:9.80s;animation-duration:0.50s" pathLength="1" d="M398,116.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.30s"><g class="ff" style="--a:10.40s;--dx:372px;--dy:-96px"><rect x="470.0" y="96.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#ff8a8a" stroke-width="3"/><text class="mn" xml:space="preserve" x="554.5 570.2 585.9 601.5 617.2 632.8 648.5 664.1 679.8" y="126.0" font-size="27" style="fill:#ff8a8a">apt purge</text></g></g><g class="ap" style="--a:27.40s"><text x="804.0" y="124.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← remove は設定が残る</text></g><g class="ap" style="--a:1.60s"><rect x="0.0" y="144.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="173.0" font-size="23" font-weight="700">従来の検索コマンド</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="144.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:13.00s"><path class="draw" style="--a:13.00s;animation-duration:0.50s" pathLength="1" d="M398,164.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.45s"><g class="ff" style="--a:13.60s;--dx:372px;--dy:144px"><rect x="470.0" y="144.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="499.7 515.4 531.0 546.7 562.4 578.0 593.7 609.3 625.0 640.7 656.3 672.0 687.6 703.3 719.0 734.6" y="174.0" font-size="27" style="fill:#ff9900">apt-cache search</text></g></g><g class="ap" style="--a:27.60s"><text x="804.0" y="172.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← apt-get search ではない</text></g><g class="ap" style="--a:1.80s"><rect x="0.0" y="192.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="221.0" font-size="23" font-weight="700">手元の .deb を入れる</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="192.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:16.20s"><path class="draw" style="--a:16.20s;animation-duration:0.50s" pathLength="1" d="M398,212.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.60s"><g class="ff" style="--a:16.80s;--dx:372px;--dy:-144px"><rect x="470.0" y="192.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#b78cff" stroke-width="3"/><text class="mn" xml:space="preserve" x="570.2 585.9 601.5 617.2 632.8 648.5 664.2" y="222.0" font-size="27" style="fill:#b78cff">dpkg -i</text></g></g><g class="ap" style="--a:27.80s"><text x="804.0" y="220.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← 自動解決しない</text></g><g class="ap" style="--a:2.00s"><rect x="0.0" y="240.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="269.0" font-size="23" font-weight="700">配置したファイル一覧</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="240.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:19.40s"><path class="draw" style="--a:19.40s;animation-duration:0.50s" pathLength="1" d="M398,260.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.75s"><g class="ff" style="--a:20.00s;--dx:372px;--dy:-48px"><rect x="470.0" y="240.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#4da3ff" stroke-width="3"/><text class="mn" xml:space="preserve" x="570.2 585.9 601.5 617.2 632.8 648.5 664.2" y="270.0" font-size="27" style="fill:#4da3ff">dpkg -L</text></g></g><g class="ap" style="--a:28.00s"><text x="804.0" y="268.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← パッケージ名 → ファイル</text></g><g class="ap" style="--a:2.20s"><rect x="0.0" y="288.0" width="390.0" height="41.0" rx="10" fill="#172233" stroke="#9fb0c6" stroke-width="1.5"/><text x="18.0" y="317.0" font-size="23" font-weight="700">ファイルから逆引き</text></g><g class="ap" style="--a:1.40s"><rect x="470.0" y="288.0" width="310.0" height="41.0" rx="10" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-dasharray="7 6"/></g><g class="ap" style="--a:22.60s"><path class="draw" style="--a:22.60s;animation-duration:0.50s" pathLength="1" d="M398,308.5 H460" fill="none" stroke="#9fb0c6" stroke-width="3" marker-end="url(#a18s)"/></g><g class="ap" style="--a:2.90s"><g class="ff" style="--a:23.20s;--dx:372px;--dy:-192px"><rect x="470.0" y="288.0" width="310.0" height="41.0" rx="10" fill="#14202f" stroke="#ff9900" stroke-width="3"/><text class="mn" xml:space="preserve" x="570.2 585.9 601.5 617.2 632.8 648.5 664.2" y="318.0" font-size="27" style="fill:#ff9900">dpkg -S</text></g></g><g class="ap" style="--a:28.20s"><text x="804.0" y="316.0" font-size="21" font-weight="700" style="fill:#9fb0c6">← 大文字の S</text></g></svg><div class="why w14 r" style="--d:29.6s"><span>ここがポイント</span>リポジトリ相手なら <code>apt</code>、手元の .deb や、インストール済みの中身を調べるなら <code>dpkg</code>。</div>
+  </section>
+
+  <!-- 20 まとめ -->
+  <section class="slide" data-dur="20">
+    <div class="kicker r">1.04 基礎・T1・T2 ｜ まとめ</div>
+    <h1 class="r h1s" style="--d:.3s">探して、部品ごとそろえて、入れる</h1>
+    <div class="sum14"><div class="sm r" style="--d:1.0s;--c:#ffd27a"><i>1</i><span>パッケージ＝本体＋設定＋手順。リポジトリ＝置き場所。依存関係＝先に必要な部品</span></div><div class="sm r" style="--d:3.2s;--c:#ff8a8a"><i>2</i><span>.deb は Debian・Ubuntu、.rpm は RHEL・Rocky・Fedora・Amazon Linux</span></div><div class="sm r" style="--d:5.4s;--c:#4da3ff"><i>3</i><span><code>apt update</code> は一覧、<code>apt upgrade</code> は本体。<code>remove</code> は設定を残す、<code>purge</code> は残さない</span></div><div class="sm r" style="--d:7.6s;--c:#ff9900"><i>4</i><span><code>apt</code> は人向け、<code>apt-get</code>・<code>apt-cache</code> はスクリプト向け（検索は <code>apt-cache</code>）</span></div><div class="sm r" style="--d:9.8s;--c:#b78cff"><i>5</i><span>dpkg：<code>-i</code> 入れる、<code>-l</code> 一覧、<code>-L</code> ファイル一覧、<code>-S</code> 逆引き。先頭の <code>ii</code>・<code>rc</code></span></div></div>
+    <div class="nexts"><div class="nx"><div class="base r" style="--d:12.6s;width:340px"><small>いま：1.04 T1・T2</small>全体像とDebian系</div><div class="arr" style="--d:13.2s;width:60px"></div><div class="topic r" style="--d:13.6s;font-size:22px"><b>次</b>T3〜T5 Red Hat系・低レベルと高レベル・ソースからのビルド</div></div></div>
+    <p class="srcline r" style="--d:14.8s">対応：LinuC_101_1.04_パッケージ管理.md ①・T1・T2</p>
+  </section>
+
+
+  <div id="ctl">
+    <button id="prev" title="前へ（←）">◀</button>
+    <button id="play" title="再生／一時停止（スペース）">⏸</button>
+    <button id="next" title="次へ（→）">▶</button>
+    <button id="restart" title="最初から（R）">最初から</button>
+    <button id="speed" title="速さを切り替え">速さ ふつう</button>
+    <button id="autoadv" type="button" aria-pressed="false" title="時間が来たら次のスライドへ自動で進む（切：最後の状態で止まり、次へを待つ）">自動送り：切</button>
+    <span id="hint">スペース：一時停止／次へ　←→：前後</span>
+    <span id="count"></span>
+    <button id="nexthint" type="button" title="次へ（→）">▶ 次へ</button>
+  </div>
+</div>
+
+<script>
+/* ===== 等角（アイソメトリック）図の組み立て =====
+   論理座標 (x,y,z) の直方体を、ひとつの投影式で画面座標に変換して描く。
+     screenX = ox + (x - y) * cos30 * s
+     screenY = oy + (x + y) * sin30 * s - z * s
+   x は画面の右下へ、y は左下へ、z は上へ伸びる。直方体は上面・左面(+y側)・右面(+x側)の3枚。
+   奥（x+y が小さい）から順に描くので、手前の物が奥の物を隠す。文字はすべて水平のまま置く。
+   層（data-lv）は、スライドが表示されてから --t 秒後に CSS で出る（一時停止・速さ切り替えにも従う）。 */
+(function(){
+  var NS='http://www.w3.org/2000/svg', C30=Math.cos(Math.PI/6), S30=0.5;
+  var BG='#0f1722', SUB='#9fb0c6', OR='#ff9900', GR='#3ecf8e', BL='#4da3ff', PU='#b78cff', RD='#ff5d5d';
+
+  function rgb(h){ var n=parseInt(h.slice(1),16); return [n>>16,n>>8&255,n&255]; }
+  function hex(c){ return '#'+c.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); return (v<16?'0':'')+v.toString(16); }).join(''); }
+  function mix(a,b,t){ var p=rgb(a), q=rgb(b); return hex(p.map(function(v,i){ return v+(q[i]-v)*t; })); }
+  /* 上面がいちばん明るく、左面・右面の順に同じ色相で暗くなる */
+  function shades(top){ return {top:top, left:mix(top,'#000000',.25), right:mix(top,'#000000',.45)}; }
+  function plateCol(hue,t){ return shades(mix('#243349',hue,t)); }   /* 色付きの板：暗い下地に色を少し混ぜる */
+  function solidCol(hue){ return shades(hue); }                       /* 機器の直方体 */
+
+  function mk(tag,at,par){ var e=document.createElementNS(NS,tag); for(var k in at) e.setAttribute(k,at[k]); if(par) par.appendChild(e); return e; }
+  function f1(v){ return v.toFixed(1); }
+
+  /* zs = 高さの強調倍率（論理座標の z をまとめて zs 倍してから投影する。板の段差と機器の高さを見やすくするため） */
+  function Iso(ox,oy,s,zs){ this.ox=ox; this.oy=oy; this.s=s||1; this.zs=zs||1; }
+  Iso.prototype.p=function(x,y,z){ return [this.ox+(x-y)*C30*this.s, this.oy+((x+y)*S30-z*this.zs)*this.s]; };
+  /* 描いた物（動く点を除く）の実際の範囲を測る。複数の図で同じ viewBox を使えるよう、範囲の計算と設定を分けてある */
+  function bounds(svg){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    [].forEach.call(svg.querySelectorAll('polygon,polyline,text,rect,line,circle[cx]'),function(e){
+      var b=e.getBBox(); if(!b.width&&!b.height) return;
+      x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height);
+    });
+    return [x0,y0,x1,y1];
+  }
+  /* 描いた物の範囲に viewBox を合わせ、余白を無駄にしない（svgs を渡すと全部の和集合に合わせる） */
+  function fitView(svgs,pad){
+    var u=[1e9,1e9,-1e9,-1e9];
+    svgs.forEach(function(s){ var b=bounds(s); u=[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])]; });
+    var vb=[u[0]-pad,u[1]-pad,u[2]-u[0]+2*pad,u[3]-u[1]+2*pad].map(function(v){ return v.toFixed(1); }).join(' ');
+    svgs.forEach(function(s){ s.setAttribute('viewBox',vb); });
+  }
+  Iso.prototype.pts=function(list){ var t=this; return list.map(function(q){ var r=t.p(q[0],q[1],q[2]); return f1(r[0])+','+f1(r[1]); }).join(' '); };
+  /* 直方体 b={x,y,z,w,d,h,col:{top,left,right},edge,hl,cls}。edge があれば上面の輪郭を描き、hl なら輪郭に .hl を付ける */
+  Iso.prototype.box=function(par,b){
+    var x=b.x,y=b.y,z=b.z,X=x+b.w,Y=y+b.d,Z=z+b.h,c=b.col,g=mk('g',{'class':b.cls||''},par),ln=b.line||'rgba(0,0,0,.35)';
+    mk('polygon',{'class':'fl',points:this.pts([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]]),fill:c.left,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    mk('polygon',{'class':'fr',points:this.pts([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]]),fill:c.right,stroke:ln,'stroke-width':1,'stroke-linejoin':'round'},g);
+    var top=this.pts([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]]);
+    mk('polygon',{'class':'ft',points:top,fill:c.top},g);
+    if(b.edge) mk('polygon',{'class':'ol'+(b.hl?' hl':''),points:top,fill:'none',stroke:b.edge,'stroke-width':b.ew||2,'stroke-linejoin':'round'},g);
+    return g;
+  };
+  function text(par,xy,str,o){
+    o=o||{}; var t=mk('text',{x:f1(xy[0]),y:f1(xy[1]),'font-size':o.fs||16},par);
+    if(o.anchor) t.setAttribute('text-anchor',o.anchor);
+    if(o.bold) t.setAttribute('font-weight','700');
+    if(o.fill) t.style.fill=o.fill;
+    if(o.cls) t.setAttribute('class',o.cls);
+    t.textContent=str; return t;
+  }
+  function leader(par,a,b,col){ return mk('line',{x1:f1(a[0]),y1:f1(a[1]),x2:f1(b[0]),y2:f1(b[1]),stroke:col||SUB,'stroke-width':1.2,'stroke-opacity':.8},par); }
+  /* 文字幅の目安（全角=1、半角=0.58、絵文字=1.25 文字分） */
+  function tw(str,fs){ var w=0; for(var i=0;i<str.length;i++){ var c=str.codePointAt(i); if(c>0xffff) i++;
+    w+= c===0xFE0F?0 : c>=0x1F000?1.25 : c>0x2000?1 : 0.58; } return w*fs; }
+  function pillRect(par,c,w,h,o){ return mk('rect',{'class':'pb'+(o.hl?' hl':''),x:f1(c[0]-w/2),y:f1(c[1]-h/2),width:f1(w),height:h,rx:h/2,fill:o.bg||BG,stroke:o.stroke,'stroke-width':2},par); }
+  /* 下地付きの札（中央 c に文字 str） */
+  function pill(par,c,str,o){ var w=tw(str,o.fs)+22, h=o.fs+12; pillRect(par,c,w,h,o); return text(par,add(c,0,o.fs*0.36),str,{fs:o.fs,bold:true,anchor:'middle',fill:o.fill}); }
+  function add(a,dx,dy){ return [a[0]+dx,a[1]+dy]; }
+  /* 層のグループ：data-lv=番号、--t=出る時刻（秒） */
+  function lv(svg,n,t,color){ var g=mk('g',{'data-lv':n},svg); g.style.setProperty('--t',t+'s'); if(color) g.style.color=color; return g; }
+  function bx(o,par,r,m){ var b={x:r.x,y:r.y,z:r.z,w:r.w,d:r.d,h:r.h}; for(var k in m) b[k]=m[k]; return o.box(par,b); }
+
+  /* 動く点：画面座標の折れ線 pts に沿って、a%〜b% の間に一定の速さで進む @keyframes を作る（CSS なので一時停止・速さに従う） */
+  var dyn=[];
+  function travel(name,pts,a,b){
+    var L=[0]; for(var i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    var tot=L[L.length-1], s='@keyframes '+name+'{';
+    function tr(p){ return '{transform:translate('+f1(p[0])+'px,'+f1(p[1])+'px)}'; }
+    if(a>0) s+='0%'+tr(pts[0]);
+    pts.forEach(function(p,i){ s+=(a+(b-a)*L[i]/tot).toFixed(2)+'%'+tr(p); });
+    if(b<100) s+='100%'+tr(pts[pts.length-1]);
+    dyn.push(s+'}');
+  }
+  function sp(o,list){ return list.map(function(q){ return o.p(q[0],q[1],q[2]); }); }
+
+  /* ---------- この回の部品 ---------- */
+  var PLC=plateCol('#9fb0c6',.12), PLE='#9fb0c6';                 /* AZ の板（無彩色） */
+  var ECC=solidCol('#8fa6c4'), ECE='#dbe6f3';                      /* EC2 */
+  var VOC=solidCol(OR), VOE='#ffd699';                             /* EBS ボリューム（オレンジ） */
+  var SNC=solidCol('#ffc46b'), SNE='#fff1d9';                      /* スナップショット */
+  var S3C=solidCol('#3d82d6'), S3E='#cfe6ff';                      /* S3（青） */
+  var EFC=solidCol('#2fae78'), EFE='#c9f5df';                      /* EFS（緑） */
+  var CFC=solidCol('#9a74e0'), CFE='#ecdfff';                      /* CloudFront のエッジ（紫） */
+  function ec2(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:56,d:56,h:46,col:ECC,edge:ECE,hl:hl}); }
+  function vol(o,par,x,y,z,hl){ return o.box(par,{x:x,y:y,z:z,w:46,d:46,h:22,col:VOC,edge:VOE,hl:hl}); }
+  function bucket(o,par,B,hl,cls){ var g=mk('g',{'class':cls||''},par), T=B.z+B.h;
+    o.box(g,{x:B.x,y:B.y,z:B.z,w:B.w,d:B.d,h:B.h,col:S3C,edge:S3E,hl:hl});
+    mk('polygon',{points:o.pts([[B.x+10,B.y+10,T],[B.x+B.w-10,B.y+10,T],[B.x+B.w-10,B.y+B.d-10,T],[B.x+10,B.y+B.d-10,T]]),fill:'#173556',stroke:'#2b5c8f','stroke-width':1.5},g);
+    return g; }
+  function frame(o,par,x0,y0,x1,y1,col){
+    mk('polygon',{points:o.pts([[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]]),fill:col,'fill-opacity':.08,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6','stroke-linejoin':'round'},par); }
+  /* a から b へ、高さ h の山なりの論理座標の列 */
+  function arc(a,b,h,n){ var L=[], s, u; n=n||14; for(s=0;s<=n;s++){ u=s/n; L.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u+h*4*u*(1-u)]); } return L; }
+  function pl(par,pts,col,w,cls,dash){
+    var e=mk('polyline',{points:pts.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' '),fill:'none',stroke:col,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},par);
+    if(cls) e.setAttribute('class',cls); if(dash) e.setAttribute('stroke-dasharray',dash); return e; }
+  /* 等角図の動く点（画面座標 pts）。o={dur,del,n,col,r,b,fade,ease} */
+  var dk=0;
+  function dot(svg,par,pts,o){
+    var k=dk++, nm='mvd'+k; travel(nm,pts,0,o.b||100);
+    mk('circle',{r:o.r||7,fill:o.col||'#fff',stroke:'#fff','stroke-width':2,'class':'dd dd'+k},par);
+    var an=o.dur+'s '+(o.ease||'ease-in-out')+' '+o.del+'s '+(o.n||'infinite');
+    dyn.push('.slide.active #'+svg.id+' .dd'+k+'{animation:'+nm+' '+an+' both,'+(o.fade||'ends')+' '+an+' both}');
+  }
+  function failCss(id,sel,s){ return ['ft:dT','fl:dL','fr:dR','ol:dO'].map(function(q){ q=q.split(':');
+    return '.slide.active #'+id+' '+sel+' .'+q[0]+'{animation:'+q[1]+' .8s '+s+'s forwards}'; }).join(''); }
+  /* 人の形（画面座標。c＝足元の中心） */
+  function person(par,c,col){ var x=c[0], y=c[1], pts=[], i, a;
+    for(i=0;i<=12;i++){ a=Math.PI*i/12; pts.push(f1(x-24*Math.cos(a))+','+f1(y-34*Math.sin(a))); }
+    mk('polygon',{points:pts.join(' '),fill:'#172233',stroke:col||SUB,'stroke-width':2.5,'stroke-linejoin':'round'},par);
+    mk('circle',{cx:f1(x),cy:f1(y-50),r:14,fill:'#172233',stroke:col||SUB,'stroke-width':2.5},par); }
+  dyn.push('.iso .dd{opacity:0}','@keyframes occ{0%{opacity:0}5%,35%{opacity:1}40%,100%{opacity:0}}');
+
+  /* ---------- 等角図の部品：画面の位置 (X,Y) を原点にした投影、面に貼る四角、荷箱、矢印 ---------- */
+  function at(X,Y){ return new Iso(X,Y,1,1); }
+  function faceL(o,par,Y,x0,x1,z0,z1,f,s){ return mk('polygon',{points:o.pts([[x0,Y,z0],[x1,Y,z0],[x1,Y,z1],[x0,Y,z1]]),fill:f,stroke:s||'none','stroke-width':2},par); }
+  function faceR(o,par,X,y0,y1,z0,z1,f,s){ return mk('polygon',{points:o.pts([[X,y0,z0],[X,y1,z0],[X,y1,z1],[X,y0,z1]]),fill:f,stroke:s||'none','stroke-width':2},par); }
+  var YL='#ffd27a', LR='#ff8a8a';
+  function crate(par,o,x,y,z,s,h,col,e){   /* テープを貼った箱。中心 (x,y)、底 z */
+    o.box(par,{x:x-s/2,y:y-s/2,z:z,w:s,d:s,h:h,col:solidCol(col),edge:e,hl:true});
+    mk('polygon',{points:o.pts([[x-s*.09,y-s/2,z+h],[x+s*.09,y-s/2,z+h],[x+s*.09,y+s/2,z+h],[x-s*.09,y+s/2,z+h]]),fill:'#fff1d9'},par);
+    faceL(o,par,y+s/2,x-s*.09,x+s*.09,z,z+h,'#e6d3b0');
+  }
+  function curve(A,B,h){ var P=[],i; for(i=0;i<=14;i++) P.push([A[0]+(B[0]-A[0])*i/14,A[1]+(B[1]-A[1])*i/14-4*h*(i/14)*(1-i/14)]); return P; }
+  function arrow(par,P,col,w){ var l=pl(par,P,col,w||4,'drw'), n=P.length, a=P[n-3], b=P[n-1], t=Math.atan2(b[1]-a[1],b[0]-a[0]); l.setAttribute('pathLength','1');
+    function q(d,e){ return f1(b[0]+Math.cos(t)*d-Math.sin(t)*e)+','+f1(b[1]+Math.sin(t)*d+Math.cos(t)*e); }
+    mk('polygon',{points:[q(9,0),q(-9,-9),q(-9,9)].join(' '),fill:col},par); }
+  /* ---------- スライド2：3つの部品 → 1つの箱 → .deb と .rpm ---------- */
+  function build2(svg){
+    var id=svg.id, o=at(0,0), g, W=136, H=78, a=-W/2, e=W/2, k;
+    var it=[['ソフトウェア本体',BL,'#cfe6ff',-236],['設定ファイル',YL,'#fff1d9',0],['インストール手順',GR,'#c9f5df',236]];
+    function item(par,i,X,Y){ var q=at(X,Y), h=[34,22,22][i]; q.box(par,{x:-30,y:-30,z:0,w:60,d:60,h:h,col:solidCol(it[i][1]),edge:it[i][2]});
+      if(i===0) faceL(q,par,30,-18,18,9,25,'#eaf4ff'); else [0,1].forEach(function(n){ faceL(q,par,30,-20,[18,6][n],13-n*7,16-n*7,'#0f1722'); }); }
+    it.forEach(function(r,i){ g=lv(svg,'i'+i,1+i*.6); item(g,i,r[3],-190); pill(g,[r[3],-278],r[0],{fs:21,stroke:r[1],fill:r[1]}); });
+    g=lv(svg,'b0',3.6); o.box(g,{x:-110,y:-110,z:-10,w:220,d:220,h:10,col:plateCol(OR,.12),edge:'#8a6a3a'});
+    mk('polygon',{points:o.pts([[a,a,H],[e,a,H],[e,e,H],[a,e,H]]),fill:'#3a2508'},g);
+    mk('polygon',{points:o.pts([[a,a,H],[e,a,H],[e,a,14],[a,a,14]]),fill:'#7a4d10'},g); mk('polygon',{points:o.pts([[a,a,H],[a,e,H],[a,e,14],[a,a,14]]),fill:'#8f5a12'},g);
+    for(k=0;k<3;k++){ g=mk('g',{'class':'fa fa'+k},svg); item(g,k,0,-150); }
+    g=lv(svg,'b1',3.6); var c=solidCol(OR);
+    mk('polygon',{points:o.pts([[a,e,0],[e,e,0],[e,e,H],[a,e,H]]),fill:c.left,stroke:'#ffd699','stroke-width':1.5},g); mk('polygon',{points:o.pts([[e,a,0],[e,e,0],[e,e,H],[e,a,H]]),fill:c.right,stroke:'#ffd699','stroke-width':1.5},g);
+    g=lv(svg,'ld',12,OR); crate(g,o,0,0,0,W,H,OR,'#ffd699');
+    g=lv(svg,'lb',13,OR); pill(g,[0,10],'パッケージ',{fs:26,stroke:OR,fill:OR,hl:true});
+    [[-1,'.deb','Debian系',OR,'#ffd699','#ff9900'],[1,'.rpm','Red Hat系',LR,'#ffd0d0','#e0565c']].forEach(function(r,i){ var X=r[0]*248,Y=130,q=at(X,Y), t=16+i*2.4;
+      g=lv(svg,'a'+i,t); arrow(g,curve([r[0]*112,-22],[r[0]*204,48],26),r[3],4);
+      g=lv(svg,'p'+i,t+.6,r[3]); q.box(g,{x:-74,y:-74,z:-8,w:148,d:148,h:8,col:plateCol(r[3],.12),edge:r[3]}); crate(g,q,0,0,0,92,52,r[5],r[4]);
+      pill(g,[X,Y+4],r[1],{fs:26,stroke:r[3],fill:r[3]}); text(g,[X,Y+108],r[2],{fs:24,bold:true,anchor:'middle',fill:r[3]}); });
+    g=lv(svg,'nt',21); text(g,[0,170],'主に2つの形式',{fs:22,bold:true,anchor:'middle'});
+    dyn.push('.iso .fa{opacity:0}');
+    it.forEach(function(r,i){ var x=r[3], n='fall'+i;
+      dyn.push('@keyframes '+n+'{0%{opacity:0;transform:translate('+x+'px,-40px)}10%{opacity:1;transform:translate('+x+'px,-40px)}55%{opacity:1;transform:translate(0,-10px)}92%{opacity:1;transform:translate(0,128px)}100%{opacity:0;transform:translate(0,140px)}}',
+        '.slide.active #'+id+' .fa'+i+'{animation:'+n+' 2.2s ease-in-out '+(5+i*2.1)+'s both}'); });
+  }
+  /* ---------- スライド3：PC と、箱が並ぶリポジトリの棚 ---------- */
+  function build3(svg){
+    var id=svg.id, g, S=at(196,70), P=at(-226,128), W=236, D=92, LH=68, i, j, x0=-W/2, y0=-D/2, wd=shades('#4a607f');
+    g=lv(svg,'s0',.6); S.box(g,{x:x0-22,y:y0-22,z:-10,w:W+44,d:D+44,h:10,col:plateCol(BL,.14),edge:'#5a86b8'});
+    g=lv(svg,'s1',1.2); S.box(g,{x:x0,y:y0,z:0,w:W,d:8,h:3*LH+8,col:shades('#34486a')}); S.box(g,{x:x0,y:y0+8,z:0,w:8,d:D-8,h:3*LH+8,col:shades('#34486a')});
+    var cs=['#ff9900','#4da3ff','#3ecf8e','#b78cff'];
+    for(j=0;j<3;j++){ S.box(g,{x:x0+8,y:y0+8,z:j*LH,w:W-8,d:D-8,h:6,col:wd});
+      for(i=0;i<4;i++) S.box(g,{x:x0+17+i*54,y:y0+30,z:j*LH+6,w:44,d:44,h:36,col:solidCol(i===1&&j===1?'#ffd27a':mix(cs[(i+j)%4],'#243349',.35)),edge:i===1&&j===1?'#fff1d9':'#8fa6c4',ew:1.2}); }
+    S.box(g,{x:x0,y:y0,z:3*LH+2,w:W,d:D,h:8,col:shades('#5d7aa3'),edge:'#cfe6ff'});
+    g=lv(svg,'s2',2); pill(g,[196,-222],'リポジトリ',{fs:25,stroke:BL,fill:BL}); text(g,[212,214],'置き場所（サーバー）',{fs:21,bold:true,anchor:'middle'});
+    g=lv(svg,'p0',1.6); P.box(g,{x:-90,y:-90,z:-10,w:180,d:180,h:10,col:plateCol(GR,.14),edge:'#5a9c80'});
+    P.box(g,{x:-64,y:-26,z:0,w:40,d:52,h:6,col:shades('#6b7f99')}); P.box(g,{x:-50,y:-8,z:6,w:10,d:16,h:26,col:shades('#6b7f99')});
+    P.box(g,{x:-52,y:-68,z:30,w:12,d:136,h:92,col:shades('#8093ad'),edge:'#dbe6f3'}); faceR(P,g,-39.5,-61,61,37,115,'#0b1420','#4da3ff');
+    pill(g,[-292,-60],'自分のPC',{fs:22,stroke:SUB,fill:'#dbe6f3'});
+    var sc=P.p(-39,34,92); g=lv(svg,'p1',5); [0,1].forEach(function(n){ faceR(P,g,-39,[50,50][n],[-10,14][n],94-n*18,100-n*18,n?'#9fb0c6':'#3ecf8e'); });
+    var A=[-190,-30], B=S.p(x0-6,y0+60,3*LH-60), U=curve(A,B,64);
+    g=lv(svg,'a1',7); arrow(g,U,BL,4); pill(g,[-74,-172],'① 探す',{fs:24,stroke:BL,fill:BL}); dot(svg,lv(svg,'d1',7.6),U,{dur:2.4,del:8.2,r:8,col:BL});
+    var h=S.p(x0+17+54+22,y0+52,LH+6), t=P.p(36,20,0), C=[112,112], E=[-128,176], V=curve(C,E,-30);
+    g=lv(svg,'a2',12); arrow(g,V,OR,4); pill(g,[0,216],'② ダウンロード',{fs:24,stroke:OR,fill:OR});
+    var m=mk('g',{'class':'mvb'},svg); crate(m,at(0,0),0,0,0,44,36,YL,'#fff1d9');
+    g=lv(svg,'in',18.6,GR); crate(g,P,36,20,0,58,44,YL,'#fff1d9'); pill(g,[-250,252],'③ インストール',{fs:24,stroke:GR,fill:GR,hl:true});
+    dyn.push('.iso .mvb{opacity:0}','@keyframes mvb{0%{opacity:0;transform:translate('+f1(h[0])+'px,'+f1(h[1])+'px)}8%{opacity:1;transform:translate('+f1(h[0])+'px,'+f1(h[1])+'px)}30%{transform:translate('+f1(C[0])+'px,'+f1(C[1])+'px)}60%{transform:translate(4px,176px)}80%{transform:translate('+f1(E[0])+'px,'+f1(E[1])+'px)}96%{opacity:1;transform:translate('+f1(t[0])+'px,'+f1(t[1])+'px)}100%{opacity:0;transform:translate('+f1(t[0])+'px,'+f1(t[1])+'px)}}',
+      '.slide.active #'+id+' .mvb{animation:mvb 5s ease-in-out 13.8s both}');
+  }
+  var g2=document.getElementById('g2'), g3=document.getElementById('g3');
+  build2(g2); build3(g3);
+  /* 動いている途中の部品（.fa・.mvb）は範囲の計算から外す */
+  [g2,g3].forEach(function(s){ var mv=[].slice.call(s.querySelectorAll('.fa,.mvb')).map(function(e){ var r=[e,e.parentNode,e.nextSibling]; e.remove(); return r; }); fitView([s],6);
+    mv.reverse().forEach(function(r){ r[1].insertBefore(r[0],r[2]); }); });
+
+  /* 平面の図の動く点：data-path（画面座標の折れ線）に沿って進む。data-anim＝長さ・速度曲線・開始・回数、data-b＝到着する割合(%)
+     data-col="色@割合" があれば、その割合（アニメーション全体に対する%）で点の色が変わる */
+  [].forEach.call(document.querySelectorAll('[data-path]'),function(e,k){
+    var pts=e.getAttribute('data-path').trim().split(/\s+/).map(function(s){ return s.split(',').map(Number); });
+    var nm='fp'+k, b=+(e.getAttribute('data-b')||100), an=e.getAttribute('data-anim'), fd=e.getAttribute('data-fade')||'ends';
+    e.id='fpd'+k; travel(nm,pts,0,b);
+    var rule='.slide.active #'+e.id+'{animation:'+nm+' '+an+' both,'+fd+' '+an+' both';
+    var col=e.getAttribute('data-col');
+    if(col){ var c=col.split('@'), p=+c[1];
+      dyn.push('@keyframes fc'+k+'{0%,'+(p-1).toFixed(1)+'%{fill:#fff}'+p.toFixed(1)+'%,100%{fill:'+c[0]+'}}');
+      rule+=',fc'+k+' '+an+' both'; }
+    dyn.push(rule+'}');
+  });
+
+  var st=document.createElement('style'); st.textContent=dyn.join('\n'); document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  var stage=document.getElementById('stage'), slides=[].slice.call(document.querySelectorAll('.slide')),
+      bars=document.getElementById('bars'),
+      playBtn=document.getElementById('play'), speedBtn=document.getElementById('speed'), count=document.getElementById('count');
+  var i=0, elapsed=0, playing=true, last=performance.now();
+  var speeds=[{n:'ふつう',v:1},{n:'ゆっくり',v:0.7},{n:'はやい',v:1.4}], sp=0;
+  /* 自動送り（既定は切）。切のときは時間が来ても進まず、最後の状態のまま「次へ」を待つ。設定は同じサイトのスライドで共有する */
+  var auto=false, waiting=false, autoBtn=document.getElementById('autoadv');
+  try{ auto=localStorage.getItem('slides.autoAdvance')==='1' }catch(err){}
+
+  slides.forEach(function(_,k){
+    var s=document.createElement('div'); s.className='seg'; s.innerHTML='<i></i>';
+    s.onclick=function(){show(k)}; bars.appendChild(s);
+  });
+  var fills=[].slice.call(bars.querySelectorAll('i'));
+
+  /* 表示領域（visualViewport＝実際に見えている範囲）と、ノッチなどの安全域を除いた中に収める。
+     ピンチで拡大している間は合わせ直さない（拡大の邪魔をしない）。visualViewport が無ければ innerWidth/innerHeight */
+  function fit(){
+    var vv=window.visualViewport, w=innerWidth, h=innerHeight, ox=0, oy=0;
+    if(vv){ if(vv.scale>1.01) return; w=vv.width; h=vv.height; ox=vv.offsetLeft; oy=vv.offsetTop; }
+    var pr=document.getElementById('saProbe');
+    if(!pr){ pr=document.createElement('div'); pr.id='saProbe';
+      pr.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.appendChild(pr); }
+    var cs=getComputedStyle(pr), T=parseFloat(cs.paddingTop)||0, R=parseFloat(cs.paddingRight)||0,
+        B=parseFloat(cs.paddingBottom)||0, L=parseFloat(cs.paddingLeft)||0;
+    w-=L+R; h-=T+B;
+    var s=Math.min(w/1280, h/720);
+    stage.style.left=(ox+L+w/2)+'px'; stage.style.top=(oy+T+h/2)+'px';
+    stage.style.transform='translate(-50%,-50%) scale('+s+')';
+  }
+  function dur(){ return +slides[i].dataset.dur||12 }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n)); elapsed=0; setWait(false);
+    slides.forEach(function(s,k){ s.classList.toggle('active',k===i) });
+    count.textContent=(i+1)+' / '+slides.length;
+    rate();
+    paint();
+  }
+  /* 速さの切り替えを、タイマーだけでなく出現アニメーションにも反映する */
+  function rate(){
+    var v=speeds[sp].v;
+    if(document.getAnimations) document.getAnimations().forEach(function(a){ a.playbackRate=v });
+  }
+  function paint(){
+    fills.forEach(function(f,k){ f.style.width = k<i?'100%': k>i?'0': Math.min(100,elapsed/dur()*100)+'%' });
+  }
+  function setPlaying(p){
+    playing=p; if(window.__onPlay) window.__onPlay(p); playBtn.textContent=p?'⏸':'▶ 再生'; document.body.classList.toggle('paused',!p);
+  }
+  function toggle(){
+    if(waiting){ show(i+1); setPlaying(true); return }   /* 最後の状態で待っているとき：スペース／再生ボタン＝次へ */
+    if(!playing && i===slides.length-1 && elapsed>=dur()){ show(0) }
+    setPlaying(!playing);
+  }
+  function tick(now){
+    var dt=(now-last)/1000; last=now;
+    if(playing && dt<1 && !waiting){
+      elapsed+=dt*speeds[sp].v;
+      if(elapsed>=dur()){
+        if(i<slides.length-1){ if(auto) show(i+1); else { elapsed=dur(); setWait(true); } }   /* 自動送り 切：進まずに最後の状態のまま待つ */
+        else { elapsed=dur(); setPlaying(false); }
+      }
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  /* 最初から：1枚目を表示中でも .active を外して付け直し、出現アニメーションを 0 秒から再生し直す */
+  function restart(){ slides[0].classList.remove('active'); void slides[0].offsetWidth; show(0); setPlaying(true) }
+  document.getElementById('restart').onclick=restart;
+  playBtn.onclick=toggle;
+  speedBtn.onclick=function(){ sp=(sp+1)%speeds.length; speedBtn.textContent='速さ '+speeds[sp].n; rate() };
+  /* 自動送りの入／切（待っている最中に入にしたら、すぐ次へ）。待っている間は body に .waitnext を付けて案内を出す */
+  function setWait(w){ waiting=w; document.body.classList.toggle('waitnext',w) }
+  function autoLabel(){ autoBtn.textContent='自動送り：'+(auto?'入':'切'); autoBtn.setAttribute('aria-pressed',auto?'true':'false') }
+  autoBtn.onclick=function(){
+    auto=!auto; try{ localStorage.setItem('slides.autoAdvance',auto?'1':'0') }catch(err){}
+    autoLabel(); if(auto&&waiting) show(i+1);
+  };
+  autoLabel();
+  document.getElementById('nexthint').onclick=function(){show(i+1)};
+  addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();toggle()}
+    else if(e.key==='ArrowRight') show(i+1);
+    else if(e.key==='ArrowLeft') show(i-1);
+    else if(e.key==='r'||e.key==='R') restart();
+  });
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',function(){ fit(); setTimeout(fit,300); });
+  if(window.visualViewport) visualViewport.addEventListener('resize',fit);
+  /* スマホ対応の追加スクリプト（下）から使う窓口 */
+  window.__deck={toggle:toggle, go:function(d){show(i+d)}, setPlaying:setPlaying, playing:function(){return playing}};
+  fit(); show(0); requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== スマホ対応（タップ・スワイプ操作、横向きの案内、画面の消灯防止、全画面ボタン） =====
+   デスクトップ（マウス・キーボード）の動きは変えない。タップ・スワイプはタッチ入力のときだけ働く。
+   ・左25%をタップ＝前へ、右25%＝次へ、まん中＝再生／一時停止。左右に40px以上スワイプ＝次へ／前へ
+   ・操作バーと進行バーのタップは、それぞれのボタンの意味だけを持つ（ゾーンは反応しない）
+   ・ピンチで拡大している間は、タップ・スワイプで移動しない（拡大した画面を指で動かせるように） */
+(function(){
+  var D=window.__deck, stage=document.getElementById('stage'), ctl=document.getElementById('ctl');
+  if(!D||!stage||!ctl) return;
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+
+  var css=document.createElement('style');
+  css.textContent=[
+    'html,body{overscroll-behavior:none}',
+    'body{position:fixed;inset:0;touch-action:manipulation}',
+    '@supports (height:100dvh){html{height:100dvh}}',
+    '@media (pointer:coarse){#hint{display:none}}',
+    '#tapHint{position:absolute;inset:0;z-index:20;display:flex;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}',
+    '#tapHint.on{opacity:1;visibility:visible;transition:opacity .4s}',
+    '#tapHint .z{display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;background:rgba(7,11,17,.66);border:3px dashed rgba(255,153,0,.8)}',
+    '#tapHint .zl,#tapHint .zr{width:25%} #tapHint .zm{width:50%;background:rgba(7,11,17,.48)}',
+    '#tapHint p{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:40px;font-weight:700;color:#ff9900;text-shadow:0 2px 10px #000}',
+    '#portrait{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;',
+    '  padding:24px;background:rgba(7,11,17,.95);color:#eef3f9;text-align:center;font-size:20px;line-height:1.6}',
+    '#portrait.on{display:flex}',
+    '#portrait .ic{font-size:56px;line-height:1}',
+    '#portrait button{font:inherit;font-size:18px;color:#eef3f9;background:#172233;border:1px solid #ff9900;border-radius:10px;padding:10px 28px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  /* 1) 操作ゾーンの案内（ステージの中に置くので、ステージと一緒に拡大縮小する） */
+  var hint=document.createElement('div'); hint.id='tapHint';
+  hint.innerHTML='<div class="z zl">◀ 前へ</div><div class="z zm">一時停止</div><div class="z zr">次へ ▶</div><p>スワイプでも移動できます</p>';
+  stage.appendChild(hint);
+  var hintDone=false, hintPending=false, hintTimer=0;
+  function showHint(){ if(hintDone) return; hintDone=true; if(portraitOn){ hintPending=true; return; } startHint(); }
+  function startHint(){ hint.classList.add('on'); D.setPlaying(false); clearTimeout(hintTimer); hintTimer=setTimeout(endHint,3000); }
+  function endHint(){ clearTimeout(hintTimer); if(!hint.classList.contains('on')) return; hint.classList.remove('on'); if(!portraitOn) D.setPlaying(true); }
+
+  /* 2) 縦向きの案内（スマホなど指で操作する端末だけ。横にすると自動で消える） */
+  var pel=document.createElement('div'); pel.id='portrait';
+  pel.innerHTML='<div class="ic">📱↻</div><div>スマホを横向きにすると<br>大きく表示されます</div><button type="button">このまま見る</button>';
+  document.body.appendChild(pel);
+  var portraitOn=false, portraitDismissed=false, wasPlaying=true;
+  function isPortrait(){ return innerHeight>innerWidth && innerWidth<700; }
+  function checkPortrait(){
+    if(!coarse) return;
+    if(!isPortrait()) portraitDismissed=false;          /* 横にしたら、次に縦にしたとき また案内する */
+    var want=isPortrait()&&!portraitDismissed;
+    if(want&&!portraitOn){
+      portraitOn=true; wasPlaying=D.playing();
+      if(hint.classList.contains('on')){ clearTimeout(hintTimer); hint.classList.remove('on'); hintPending=true; }
+      D.setPlaying(false); pel.classList.add('on');
+    } else if(!want&&portraitOn) closePortrait();
+  }
+  function closePortrait(){
+    portraitOn=false; pel.classList.remove('on');
+    if(hintPending){ hintPending=false; startHint(); } else if(wasPlaying) D.setPlaying(true);
+  }
+  pel.querySelector('button').addEventListener('click',function(){ portraitDismissed=true; closePortrait(); });
+  addEventListener('resize',checkPortrait);
+  addEventListener('orientationchange',function(){ setTimeout(checkPortrait,250); });
+
+  /* 3) タップ・スワイプ（Touch Events だけを見るので、マウスのクリックでは反応しない） */
+  var t0=null;
+  function zoomed(){ return window.visualViewport && visualViewport.scale>1.01; }
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length>1){ t0=null; return; }        /* 2本指（ピンチ）は操作にしない */
+    var t=e.touches[0]; t0={x:t.clientX,y:t.clientY,el:e.target};
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1) t0=null; },{passive:true});
+  document.addEventListener('touchcancel',function(){ t0=null; },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!t0||e.touches.length) return;
+    var t=e.changedTouches[0], dx=t.clientX-t0.x, dy=t.clientY-t0.y, el=t0.el; t0=null;
+    if(!el||!el.closest) return;
+    if(el.closest('#tapHint')){ endHint(); return; }    /* 案内をタップしたら、すぐ始める */
+    if(el.closest('#ctl,#bars,#portrait')||portraitOn) return;
+    if(!hintDone){ showHint(); return; }                /* 最初のタッチは案内を出すだけ */
+    if(zoomed()) return;
+    if(Math.abs(dx)>=40&&Math.abs(dx)>1.5*Math.abs(dy)){ D.go(dx<0?1:-1); return; }
+    if(Math.abs(dx)<12&&Math.abs(dy)<12){
+      var r=stage.getBoundingClientRect(), f=(t.clientX-r.left)/r.width;
+      if(f<.25) D.go(-1); else if(f>.75) D.go(1); else D.toggle();
+    }
+  },{passive:true});
+
+  /* 4) 再生中は画面を消灯させない（Wake Lock。使えない・断られたときは何もしない） */
+  var wl=null;
+  function wakeOn(){
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+    try{ navigator.wakeLock.request('screen').then(function(l){
+      if(!D.playing()){ l.release().catch(function(){}); return; }
+      wl=l; l.addEventListener('release',function(){ if(wl===l) wl=null; });
+    }).catch(function(){}); }catch(err){}
+  }
+  function wakeOff(){ if(wl){ var l=wl; wl=null; l.release().catch(function(){}); } }
+  window.__onPlay=function(p){ if(p) wakeOn(); else wakeOff(); };
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&D.playing()) wakeOn(); });
+
+  /* 5) 全画面ボタン（全画面に対応したブラウザだけ。iPhone の Safari では出ない） */
+  if(document.fullscreenEnabled){
+    var fb=document.createElement('button'); fb.id='fs'; fb.type='button'; fb.title='全画面表示'; fb.textContent='全画面';
+    ctl.insertBefore(fb,document.getElementById('hint'));
+    fb.onclick=function(){
+      if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else document.documentElement.requestFullscreen().catch(function(){});
+    };
+    document.addEventListener('fullscreenchange',function(){ fb.textContent=document.fullscreenElement?'全画面を終了':'全画面'; });
+  }
+
+  /* 起動時：縦向きなら案内、指で操作する端末なら操作の案内を出す（その間は一時停止） */
+  checkPortrait();
+  if(coarse) showHint();
+  if(D.playing()) wakeOn();
+})();
+</script>
+</body>
+</html>
